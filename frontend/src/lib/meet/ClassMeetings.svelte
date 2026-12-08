@@ -78,8 +78,8 @@
 </script>
 
 <div class="vstack">
-	<form class="card card-border bg-base-100 shadow-sm p-4 sm:p-6 flex flex-wrap items-center gap-2" onsubmit={make}>
-		<input class="input grow min-w-48" bind:value={title} placeholder={tr("New meeting title")} required maxlength="120" aria-label={tr("Meeting title")} />
+	<form class="card card-border bg-base-100 shadow-sm p-4 sm:p-6 flex-row flex-wrap items-center gap-2" onsubmit={make}>
+		<input class="input flex-1 min-w-48" bind:value={title} placeholder={tr("New meeting title")} required maxlength="120" aria-label={tr("Meeting title")} />
 		<TopicSelect {classroomId} bind:value={topicId} />
 		<button class="btn btn-primary" disabled={busy === 'new'}><Icon name="video" size={16} />{tr("Open meeting")}</button>
 	</form>
