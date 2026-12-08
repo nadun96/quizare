@@ -370,6 +370,16 @@ func Build(cfg config.Config, log *slog.Logger, pool *pgxpool.Pool, opt Options)
 	a.Meet.SetGate(a.Oversight.Check)
 	a.Slides.SetGate(a.Oversight.Check)
 	a.Tutor.SetPauses(a.Oversight.Paused)
+	// How a teacher's new polls, meetings and tutoring sessions look (D-169).
+	look := func(ctx context.Context, teacherID string) string {
+		if e, err := a.Settings.Base(ctx, teacherID); err == nil && e.ActivityLook != "" {
+			return e.ActivityLook
+		}
+		return "cartoon"
+	}
+	a.Poll.SetLookDefault(look)
+	a.Meet.SetLookDefault(look)
+	a.Tutor.SetLookDefault(look)
 	a.Eval.SetResultsHook(a.Analytics.OnResults)
 	a.Live.SetHooks(live.Hooks{
 		AttemptFinished: a.Eval.OnAttemptFinished,

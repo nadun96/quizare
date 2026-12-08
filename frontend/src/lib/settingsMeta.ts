@@ -27,7 +27,7 @@ export type Meta = {
 	help?: string;
 };
 
-export type SectionId = 'start' | 'timing' | 'integrity' | 'questions' | 'marking' | 'results' | 'teams' | 'enrolment';
+export type SectionId = 'start' | 'timing' | 'integrity' | 'questions' | 'marking' | 'results' | 'teams' | 'enrolment' | 'activities';
 export const SECTIONS: { id: SectionId; title: string; icon: IconName }[] = [
 	{ id: 'start', title: 'Starting', icon: 'play' },
 	{ id: 'timing', title: 'Timing', icon: 'clock' },
@@ -36,7 +36,8 @@ export const SECTIONS: { id: SectionId; title: string; icon: IconName }[] = [
 	{ id: 'marking', title: 'Marking and feedback', icon: 'check-circle' },
 	{ id: 'results', title: 'Results', icon: 'chart' },
 	{ id: 'teams', title: 'Teams', icon: 'users' },
-	{ id: 'enrolment', title: 'Enrolment', icon: 'user' }
+	{ id: 'enrolment', title: 'Enrolment', icon: 'user' },
+	{ id: 'activities', title: 'Polls, meetings and tutoring', icon: 'sparkles' }
 ];
 
 const ORDER: Option[] = [
@@ -121,7 +122,12 @@ export const SETTINGS: Meta[] = [
 	{ key: 'student_id_required', short: 'Student ID', label: 'Student ID', kind: 'bool', section: 'enrolment', levels: ['classroom'], on: 'Required', off: 'Optional', help: 'Students give their classroom ID when they join.' },
 	{ key: 'student_id_editable', short: 'Own ID', label: 'Students can change their ID', kind: 'bool', section: 'enrolment', levels: ['classroom'], on: 'Allowed', off: 'Teacher only', help: 'Students set or change their own student ID for this classroom on their My classrooms page. IDs stay unique, and quizzes already taken keep the ID they were taken with.' },
 	{ key: 'enrolment_approval', short: 'New students', label: 'New students', kind: 'bool', section: 'enrolment', levels: ['classroom'], on: 'I approve them', off: 'Join directly' },
-	{ key: 'auto_enrol_on_join', short: 'Joining a session', label: 'Joining a session', kind: 'bool', section: 'enrolment', levels: ['classroom'], on: 'Enrols the student', off: 'Doesn’t enrol' }
+	{ key: 'auto_enrol_on_join', short: 'Joining a session', label: 'Joining a session', kind: 'bool', section: 'enrolment', levels: ['classroom'], on: 'Enrols the student', off: 'Doesn’t enrol' },
+	// How new polls, meetings and tutoring sessions look (D-169); each can be changed afterwards.
+	{ key: 'activity_look', short: 'Look', label: 'How new ones look', kind: 'enum', section: 'activities', levels: ['teacher'], help: 'Each poll, meeting or tutoring session can be changed afterwards.', options: [
+		{ v: 'cartoon', label: 'Cartoon', icon: 'sparkles', hint: 'Thick outlines, bright colours and a rounded typeface.' },
+		{ v: 'classic', label: 'Classic', icon: 'square', hint: 'Your usual theme and colours.' }
+	] }
 ];
 
 export const forLevel = (level: Level) => SETTINGS.filter((m) => level === 'platform' || m.levels.includes(level));

@@ -1500,6 +1500,14 @@ paths:
       summary: End a meeting for everyone (D-69)
       parameters: [{ $ref: '#/components/parameters/id' }]
       responses: { '204': { description: 'Ended' }, '404': { $ref: '#/components/responses/NotFound' } }
+  /api/teacher/meetings/{id}/look:
+    parameters: [{ $ref: '#/components/parameters/id' }]
+    put:
+      operationId: putTeacherMeetingLook
+      tags: [meetings]
+      summary: Change how the meeting looks, cartoon or classic (host; D-169). Everyone in it is told over the socket.
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [look], properties: { look: { type: string, enum: [cartoon, classic] } } } } } }
+      responses: { '200': { description: 'Changed', content: { application/json: { schema: { $ref: '#/components/schemas/Meeting' } } } }, '404': { $ref: '#/components/responses/NotFound' }, '422': { $ref: '#/components/responses/Invalid' } }
   /api/teacher/meetings/{id}/attendance:
     get:
       operationId: getTeacherMeetingsAttendance
@@ -4396,6 +4404,7 @@ components:
         created_at: { type: string, format: date-time }
         ended_at: { type: string, format: date-time }
         online: { type: integer, description: 'People in the meeting now' }
+        look: { type: string, enum: [cartoon, classic], description: 'How it looks (D-169)' }
     MeetingAccess:
       type: object
       properties:
@@ -4605,6 +4614,7 @@ components:
         team_mode: { type: string, enum: ['off', manual, random, categories, self], description: 'quiz, session (D-44)' }
         team_acceptance: { type: string, enum: [all, first, captain, best], description: 'quiz, session' }
         team_calc: { type: string, enum: [sum, average, max, min], description: 'quiz, session; team_acceptance=all' }
+        activity_look: { type: string, enum: [cartoon, classic], description: 'teacher: how new polls, meetings and tutoring sessions look (D-169)' }
     Effective:
       description: Fully resolved settings; every key from `Overrides` has a value.
       type: object
@@ -5329,6 +5339,7 @@ components:
         groups: { type: string, enum: ['off', manual, random, categories, self], description: 'How groups form (D-43). categories needs a classroom and participants who log in.' }
         group_acceptance: { type: string, enum: [all, first, captain, best], description: "Which answers count for the group: every member's, the group's first, the captain's, or the best" }
         group_calc: { type: string, enum: [sum, average, max, min], description: 'acceptance=all: how members'' scores combine. Average and lowest count silent members as 0.' }
+        look: { type: string, enum: [cartoon, classic], description: 'How it looks (D-169); left out, a new poll takes the teacher''s activity_look and a changed one keeps its own' }
     PollInput:
       type: object
       properties:

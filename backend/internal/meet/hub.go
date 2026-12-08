@@ -175,6 +175,15 @@ func (h *hub) end(meetingID string) {
 	}
 }
 
+// lookChanged tells everyone in the meeting its new look (D-169).
+func (h *hub) lookChanged(meetingID, look string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if r := h.rooms[meetingID]; r != nil {
+		h.broadcast(r, "", msg(map[string]string{"type": "look", "look": look}))
+	}
+}
+
 type inbound struct {
 	Type    string              `json:"type"`
 	Req     string              `json:"req"` // a whiteboard request, answered with board_ack

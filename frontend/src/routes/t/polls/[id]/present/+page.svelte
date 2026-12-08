@@ -248,7 +248,7 @@
 <svelte:window onkeydown={key} />
 <svelte:head><title>{poll ? tr("{0} · Presenting", [poll.title]) : tr("Presenting")}</title></svelte:head>
 
-<div class="stage toon" data-theme="quiz" style={toonVars}>
+<div class="stage toon" class:classic={poll?.look === 'classic'} data-theme={poll?.look === 'classic' ? undefined : 'quiz'} style={poll?.look === 'classic' ? undefined : toonVars}>
 	<svg class="sky" viewBox="0 0 1200 500" preserveAspectRatio="xMidYMin slice" aria-hidden="true">
 		<path d="M120 150a45 45 0 0 1 8-89 70 70 0 0 1 132-14 58 58 0 0 1 70 56 47 47 0 0 1-8 47z" />
 		<path d="M880 110a36 36 0 0 1 6-71 56 56 0 0 1 106-11 46 46 0 0 1 56 45 38 38 0 0 1-6 37z" />
@@ -362,7 +362,7 @@
 						{#if presenter && poll.show_results === 'presenter' && !poll.revealed}
 							<p class="hidden-note muted"><Icon name="eye-off" size={18} /> {tr("Results are hidden from participants. Press")} <kbd class="kbd kbd-sm">R</kbd> {tr("to reveal them.")}</p>
 						{/if}
-						<PollResults question={q} result={data?.results[q.id]} teacher big toon pollId={id} answerKey={answerShown || poll.status === 'closed' ? q.key : null} />
+						<PollResults question={q} result={data?.results[q.id]} teacher big toon={poll.look !== 'classic'} pollId={id} answerKey={answerShown || poll.status === 'closed' ? q.key : null} />
 					</section>
 				{/key}
 			{:else}
@@ -480,6 +480,11 @@
 	.dot { width: 1.5rem; height: 1.5rem; border-radius: 999px; border: 0; background: transparent; cursor: pointer; padding: 0; display: grid; place-items: center; }
 	.dot::before { content: ''; width: 0.75rem; height: 0.75rem; border-radius: 999px; background: #fff; border: 2px solid var(--toon-ink); transition: transform var(--motion-fast), background-color var(--motion-fast); }
 	.dot.on::before { background: #ffc72e; transform: scale(1.4); }
+	/* The classic look (D-169). */
+	.stage.classic .sky { display: none; }
+	.stage.classic .timer { background: var(--color-base-100); }
+	.stage.classic .qr-box { rotate: none; box-shadow: var(--toon-shadow); }
+	.stage.classic .dot.on::before { background: var(--color-primary); }
 	.keys { text-align: center; margin: 0 0 0.75rem; }
 	.stage-over { position: fixed; inset: 0; z-index: 40; display: flex; flex-direction: column; background: #111; }
 	.stage-bar { display: flex; align-items: center; gap: 0.6rem; padding: 0.5rem 0.9rem; background: var(--color-base-100); color: var(--color-base-content); }

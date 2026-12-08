@@ -15,7 +15,8 @@ export function settingsOf(p: Poll): PollSettings {
 		identity: p.identity, audience: p.audience, pacing: p.pacing, show_results: p.show_results, allow_edit: p.allow_edit,
 		scoring: p.scoring ?? false, speed_bonus: p.speed_bonus ?? false, leaderboard: p.leaderboard ?? 'presenter',
 		show_answers: p.show_answers ?? 'after_close', names: p.names ?? 'nickname',
-		groups: p.groups ?? 'off', group_acceptance: p.group_acceptance ?? 'all', group_calc: p.group_calc ?? 'sum'
+		groups: p.groups ?? 'off', group_acceptance: p.group_acceptance ?? 'all', group_calc: p.group_calc ?? 'sum',
+		look: p.look ?? 'cartoon'
 	};
 }
 

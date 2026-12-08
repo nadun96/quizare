@@ -42,6 +42,20 @@ func (s *Service) TeacherRoutes(r chi.Router) {
 		w.WriteHeader(http.StatusNoContent)
 		return nil
 	}))
+	r.Method("PUT", "/meetings/{id}/look", httpx.Handler(func(w http.ResponseWriter, r *http.Request) error {
+		var in struct {
+			Look string `json:"look"`
+		}
+		if err := httpx.Decode(w, r, &in); err != nil {
+			return err
+		}
+		m, err := s.SetLook(r.Context(), auth.MustUser(r.Context()).ID, chi.URLParam(r, "id"), in.Look)
+		if err != nil {
+			return err
+		}
+		httpx.JSON(w, http.StatusOK, m)
+		return nil
+	}))
 	r.Method("GET", "/meetings/{id}/attendance", httpx.Handler(func(w http.ResponseWriter, r *http.Request) error {
 		rows, err := s.Attendance(r.Context(), auth.MustUser(r.Context()).ID, chi.URLParam(r, "id"))
 		if err != nil {

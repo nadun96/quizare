@@ -1,4 +1,7 @@
 <script lang="ts">
+	import '@fontsource-variable/fredoka';
+	import '$lib/poll/toon.css';
+	import { lookAttrs } from '$lib/look.svelte';
 	import { localeTag, tr } from '$lib/i18n/i18n.svelte';
 	// A tutoring session's room (D-59): the waiting room, the broadcast, the
 	// teacher's controls, raised hands, chat, breakout groups (D-79) and
@@ -404,6 +407,8 @@
 		act(() => client.post(`/api/sessions/${sid()}/end`));
 	}
 	const settings = (s: Record<string, unknown>) => act(() => client.put(`/api/sessions/${sid()}/settings`, s));
+	// Its look (D-169): classic, or the cartoon look of polls.
+	const la = $derived(lookAttrs(view?.session.look ?? 'classic'));
 	const hand = (raised: boolean) => act(() => client.put(`/api/sessions/${sid()}/hand`, { raised }));
 	const help = (on: boolean) => act(() => client.put(`/api/sessions/${sid()}/help`, { on }), on ? 'Your teachers have been asked to come to your group' : undefined);
 	const choose = (groupId: number) => act(() => client.put(`/api/sessions/${sid()}/my-group`, { group_id: groupId }));
@@ -487,6 +492,7 @@
 	</button>
 {/snippet}
 
+<div class="look-root toon" class:classic={!la.cartoon} data-theme={la.theme} style={la.style}>
 {#if problem || closed || !view}
 	<div class="center-screen">
 		{#if problem}
@@ -668,6 +674,10 @@
 								<h3 class="m-0 text-sm">{tr("Chat")}</h3>
 								<label class="small" for="chat-mode">{tr("Who can write")}</label>
 								<select id="chat-mode" class="select select-sm w-full" value={view.session.chat_mode} onchange={(e) => settings({ chat_mode: e.currentTarget.value })}>{#each CHAT_MODES as m (m.id)}<option value={m.id}>{tr(m.label)}</option>{/each}</select>
+								{#if lead}
+									<h3 class="m-0 text-sm">{tr("Look")}</h3>
+									<select class="select select-sm w-full" aria-label={tr("Look")} value={view.session.look ?? 'classic'} onchange={(e) => settings({ look: e.currentTarget.value })}><option value="classic">{tr("Classic")}</option><option value="cartoon">{tr("Cartoon")}</option></select>
+								{/if}
 								<label class="small" for="slow">{tr("Slow mode")}</label>
 								<select id="slow" class="select select-sm w-full" value={String(view.session.slow_seconds)} onchange={(e) => settings({ slow_seconds: Number(e.currentTarget.value) })}>{#each [0, 10, 30, 60, 120] as n (n)}<option value={String(n)}>{n ? tr("One message every {0} s", [n]) : tr("Off")}</option>{/each}</select>
 							{/if}
@@ -738,6 +748,7 @@
 		{/if}
 	</div>
 {/if}
+</div>
 
 <dialog class="modal" open={!!ask} aria-labelledby="ask-h">
 	{#if ask}
@@ -760,6 +771,8 @@
 </dialog>
 
 <style>
+	.look-root.classic { background: none; }
+	.look-root:not(.classic) { min-height: 100dvh; }
 	.center-screen { min-height: 100dvh; display: grid; place-items: center; padding: 1rem; }
 	.center-screen > :global(*) { width: min(100%, 32rem); }
 	/* The room: exactly the screen. The video takes all the width the panel leaves (D-116). */
