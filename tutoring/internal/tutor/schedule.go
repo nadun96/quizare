@@ -61,6 +61,7 @@ type ScheduleInput struct {
 	OpenEarlyMin *int   `json:"open_early_min,omitempty"` // default 10
 	Reminders    *[]int `json:"reminders,omitempty"`      // minutes before; default 24 h and 15 min
 	Repeat       Repeat `json:"repeat"`
+	Look         string `json:"look,omitempty"` // cartoon or classic; empty: the teacher's setting (D-169)
 }
 
 var defaultReminders = []int{1440, 15}
@@ -284,9 +285,9 @@ func (s *Service) insertScheduled(ctx context.Context, tx pgx.Tx, p authn.Person
 	seriesID *string, at time.Time, loc *time.Location, openEarly int, reminders []int) (Session, error) {
 	for range 5 {
 		sess, err := scanSession(tx.QueryRow(ctx, `INSERT INTO tutoring.sessions (teacher_id, teacher_name, classroom_id, classroom_name, title, join_code, admit_mode,
-				scheduled_at, plan, series_id, duration_min, time_zone, open_early_min, reminders, topic_id)
-			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,nullif($15, '')::uuid) ON CONFLICT (join_code) DO NOTHING RETURNING `+sessionCols,
-			p.ID, p.Name, a.ClassroomID, a.ClassroomName, in.Title, newCode(), in.AdmitMode, at.UTC(), planRaw, seriesID, in.DurationMin, loc.String(), openEarly, reminders, in.TopicID))
+				scheduled_at, plan, series_id, duration_min, time_zone, open_early_min, reminders, topic_id, look)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,nullif($15, '')::uuid,$16) ON CONFLICT (join_code) DO NOTHING RETURNING `+sessionCols,
+			p.ID, p.Name, a.ClassroomID, a.ClassroomName, in.Title, newCode(), in.AdmitMode, at.UTC(), planRaw, seriesID, in.DurationMin, loc.String(), openEarly, reminders, in.TopicID, lookOf(in.Look, a)))
 		if errors.Is(err, web.ErrNotFound) {
 			continue // the join code was taken
 		}

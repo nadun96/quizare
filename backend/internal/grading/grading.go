@@ -426,7 +426,8 @@ func (s *Service) Attendance(ctx context.Context, teacherID, classroomID string,
 		LEFT JOIN content.topics tp ON tp.id = q.topic_id LEFT JOIN content.modules md ON md.id = tp.module_id
 		WHERE s.classroom_id = $1 AND coalesce(s.started_at, s.created_at) >= $2 AND coalesce(s.started_at, s.created_at) < $3
 		UNION ALL
-		SELECT 'meeting', m.id::text, m.title, m.created_at, '', '', '', '', '' FROM meet.meetings m
+		SELECT 'meeting', m.id::text, m.title, m.created_at, '', coalesce(tp.id::text, ''), coalesce(tp.name, ''), coalesce(md.id::text, ''), coalesce(md.name, '')
+		FROM meet.meetings m LEFT JOIN content.topics tp ON tp.id = m.topic_id LEFT JOIN content.modules md ON md.id = tp.module_id
 		WHERE m.classroom_id = $1 AND m.created_at >= $2 AND m.created_at < $3
 		ORDER BY 4, 2`, classroomID, from, end)
 	if err != nil {

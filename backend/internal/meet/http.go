@@ -13,6 +13,7 @@ import (
 // TeacherRoutes mounts hosting under /api/teacher.
 func (s *Service) TeacherRoutes(r chi.Router) {
 	s.TeacherLimitsRoute(r)
+	s.classroomRoutes(r) // a classroom's meetings (D-168)
 	r.Method("POST", "/meetings", httpx.Handler(func(w http.ResponseWriter, r *http.Request) error {
 		var in MeetingInput
 		if err := httpx.Decode(w, r, &in); err != nil {
@@ -39,6 +40,20 @@ func (s *Service) TeacherRoutes(r chi.Router) {
 			return err
 		}
 		w.WriteHeader(http.StatusNoContent)
+		return nil
+	}))
+	r.Method("PUT", "/meetings/{id}/look", httpx.Handler(func(w http.ResponseWriter, r *http.Request) error {
+		var in struct {
+			Look string `json:"look"`
+		}
+		if err := httpx.Decode(w, r, &in); err != nil {
+			return err
+		}
+		m, err := s.SetLook(r.Context(), auth.MustUser(r.Context()).ID, chi.URLParam(r, "id"), in.Look)
+		if err != nil {
+			return err
+		}
+		httpx.JSON(w, http.StatusOK, m)
 		return nil
 	}))
 	r.Method("GET", "/meetings/{id}/attendance", httpx.Handler(func(w http.ResponseWriter, r *http.Request) error {

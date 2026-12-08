@@ -147,7 +147,7 @@
 	const answered = $derived(results ? Object.values(results.results).reduce((s, r) => s + r.responses, 0) : 0);
 </script>
 
-<ToonPage>
+<ToonPage look={poll?.look ?? 'cartoon'}>
 <div class="page-container vstack">
 	{#if !poll || !settings}
 		<Skeleton lines={5} />
@@ -238,7 +238,7 @@
 				<section class="card card-border bg-base-100 p-4 shadow-sm sm:p-6">
 					<p class="small muted m-0">{tr("Question {0} · {1}", [i + 1, tr(TYPE_META[q.type].label)])}</p>
 					<RichText text={q.text} format={q.body.format} blanks="chip" class="mb-3 font-semibold" />
-					<PollResults question={q} result={results?.results[q.id]} teacher toon pollId={id} onmoderate={moderate} />
+					<PollResults question={q} result={results?.results[q.id]} teacher toon={poll?.look !== 'classic'} pollId={id} onmoderate={moderate} />
 					<AnswerList pollId={id} questionId={q.id} onmoderate={moderate} />
 				</section>
 			{:else}

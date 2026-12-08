@@ -287,6 +287,143 @@ paths:
       tags: [auth]
       summary: Remove my profile picture
       responses: { '204': { description: 'Removed' }, '401': { $ref: '#/components/responses/Unauthorized' } }
+  /api/rooms/{kind}/{id}/slides:
+    parameters: [{ name: kind, in: path, required: true, schema: { type: string, enum: [meetings, tutoring] } }, { $ref: '#/components/parameters/id' }]
+    get:
+      operationId: getRoomSlides
+      tags: [presentations]
+      summary: 'A meeting''s or tutoring session''s slides as the asker sees them: whether they control them, whether students may upload, the screen, and the decks (D-170)'
+      responses: { '200': { description: 'OK', content: { application/json: { schema: { type: object } } } }, '404': { $ref: '#/components/responses/NotFound' } }
+    put:
+      operationId: putRoomSlides
+      tags: [presentations]
+      summary: 'Register a tutoring session''s room with its classroom, or let students upload slides (the room''s teacher)'
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { classroom_id: { type: string }, student_decks: { type: boolean } } } } } }
+      responses: { '200': { description: 'OK', content: { application/json: { schema: { type: object } } } }, '404': { $ref: '#/components/responses/NotFound' } }
+  /api/rooms/{kind}/{id}/screen:
+    parameters: [{ name: kind, in: path, required: true, schema: { type: string, enum: [meetings, tutoring] } }, { $ref: '#/components/parameters/id' }]
+    get:
+      operationId: getRoomScreen
+      tags: [presentations]
+      summary: 'What''s on the room''s screen, to follow'
+      responses: { '200': { description: 'OK', content: { application/json: { schema: { type: object } } } }, '404': { $ref: '#/components/responses/NotFound' } }
+    put:
+      operationId: putRoomScreen
+      tags: [presentations]
+      summary: 'Show a deck (teacher); presenter owner hands the controls to whoever uploaded it, and showing the deck already on keeps its slide'
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { deck_id: { type: string }, presenter: { type: string, enum: ['', owner] } } } } } }
+      responses: { '200': { description: 'OK', content: { application/json: { schema: { type: object } } } }, '404': { $ref: '#/components/responses/NotFound' } }
+    delete:
+      operationId: deleteRoomScreen
+      tags: [presentations]
+      summary: 'Take it off the screen: the teacher, or the presenter their own'
+      responses: { '204': { description: 'Done' }, '404': { $ref: '#/components/responses/NotFound' } }
+  /api/rooms/{kind}/{id}/screen/slide:
+    parameters: [{ name: kind, in: path, required: true, schema: { type: string, enum: [meetings, tutoring] } }, { $ref: '#/components/parameters/id' }]
+    put:
+      operationId: putRoomScreenSlide
+      tags: [presentations]
+      summary: 'Turn to a slide: the teacher, or the presenter'
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { n: { type: integer, minimum: 1 } } } } } }
+      responses: { '200': { description: 'OK', content: { application/json: { schema: { type: object } } } }, '404': { $ref: '#/components/responses/NotFound' } }
+  /api/rooms/{kind}/{id}/decks:
+    parameters: [{ name: kind, in: path, required: true, schema: { type: string, enum: [meetings, tutoring] } }, { $ref: '#/components/parameters/id' }]
+    post:
+      operationId: postRoomDeck
+      tags: [presentations]
+      summary: 'Start a deck from a file; slides come next (the teacher, or students when allowed)'
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { title: { type: string }, file_name: { type: string }, slides: { type: integer, minimum: 1, maximum: 100 } } } } } }
+      responses: { '201': { description: 'Created', content: { application/json: { schema: { type: object } } } }, '404': { $ref: '#/components/responses/NotFound' } }
+  /api/rooms/{kind}/{id}/presentations:
+    parameters: [{ name: kind, in: path, required: true, schema: { type: string, enum: [meetings, tutoring] } }, { $ref: '#/components/parameters/id' }]
+    get:
+      operationId: getRoomPresentations
+      tags: [presentations]
+      summary: 'The teacher''s presentations that can be shown here'
+      responses: { '200': { description: 'OK', content: { application/json: { schema: { type: object } } } }, '404': { $ref: '#/components/responses/NotFound' } }
+  /api/rooms/{kind}/{id}/decks/from-presentation:
+    parameters: [{ name: kind, in: path, required: true, schema: { type: string, enum: [meetings, tutoring] } }, { $ref: '#/components/parameters/id' }]
+    post:
+      operationId: postRoomDeckFromPresentation
+      tags: [presentations]
+      summary: 'Copy one of the teacher''s presentations into the room, ready to show'
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { presentation_id: { type: string } } } } } }
+      responses: { '201': { description: 'Created', content: { application/json: { schema: { type: object } } } }, '404': { $ref: '#/components/responses/NotFound' } }
+  /api/rooms/{kind}/{id}/decks/convert:
+    parameters: [{ name: kind, in: path, required: true, schema: { type: string, enum: [meetings, tutoring] } }, { $ref: '#/components/parameters/id' }]
+    post:
+      operationId: postRoomDeckConvert
+      tags: [presentations]
+      summary: 'Turn PowerPoint into a PDF through the room''s teacher''s Google Drive'
+      requestBody: { required: true, content: { application/octet-stream: { schema: { type: string, format: binary } } } }
+      responses: { '200': { description: 'The PDF', content: { application/pdf: { schema: { type: string, format: binary } } } }, '404': { $ref: '#/components/responses/NotFound' } }
+  /api/decks/{id}/slides/{n}:
+    parameters: [{ $ref: '#/components/parameters/id' }, { name: n, in: path, required: true, schema: { type: integer, minimum: 1 } }]
+    put:
+      operationId: putDeckSlide
+      tags: [presentations]
+      summary: 'Upload a slide (multipart, the JPEG as image and its text as text), the deck''s owner'
+      requestBody: { required: true, content: { multipart/form-data: { schema: { type: object, properties: { image: { type: string, format: binary }, text: { type: string } } } } } }
+      responses: { '204': { description: 'Done' }, '404': { $ref: '#/components/responses/NotFound' } }
+    get:
+      operationId: getDeckSlide
+      tags: [presentations]
+      summary: 'A slide: the teacher''s of any deck, one''s own, or what''s on the screen'
+      responses: { '200': { description: 'The slide', content: { image/jpeg: { schema: { type: string, format: binary } } } }, '404': { $ref: '#/components/responses/NotFound' } }
+  /api/decks/{id}/finish:
+    parameters: [{ $ref: '#/components/parameters/id' }]
+    post:
+      operationId: postDeckFinish
+      tags: [presentations]
+      summary: 'Every slide is in'
+      responses: { '200': { description: 'OK', content: { application/json: { schema: { type: object } } } }, '404': { $ref: '#/components/responses/NotFound' } }
+  /api/decks/{id}:
+    parameters: [{ $ref: '#/components/parameters/id' }]
+    delete:
+      operationId: deleteDeck
+      tags: [presentations]
+      summary: 'Delete a deck: the teacher any, a student their own while it isn''t on the screen'
+      responses: { '204': { description: 'Done' }, '404': { $ref: '#/components/responses/NotFound' } }
+  /api/teacher/classrooms/{id}/meetings:
+    parameters: [{ $ref: '#/components/parameters/id' }]
+    get:
+      operationId: getTeacherClassroomMeetings
+      tags: [meetings]
+      summary: A classroom's meetings, by any of its teachers, current or archived, with how many came (D-168)
+      parameters:
+        - { name: view, in: query, schema: { type: string, enum: ['', archived] } }
+        - { name: status, in: query, schema: { type: string, enum: ['', open, ended] } }
+        - { name: q, in: query, schema: { type: string } }
+      responses: { '200': { description: 'OK', content: { application/json: { schema: { type: object } } } }, '404': { $ref: '#/components/responses/NotFound' }, '422': { $ref: '#/components/responses/Invalid' } }
+  /api/teacher/classrooms/{id}/icon:
+    parameters: [{ $ref: '#/components/parameters/id' }]
+    put:
+      operationId: putTeacherClassroomIcon
+      tags: [classrooms]
+      summary: Upload the classroom's icon (owner; PNG, JPEG, WebP or GIF, at most 256 KB) (D-167)
+      description: Cropped to a square and re-encoded as a 128×128 JPEG; metadata is not kept.
+      requestBody: { required: true, content: { image/*: { schema: { type: string, format: binary } } } }
+      responses:
+        '200': { description: 'Saved', content: { application/json: { schema: { type: object, properties: { icon: { type: string, description: 'New version' } } } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '413': { description: 'Larger than 256 KB', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '422': { $ref: '#/components/responses/Invalid' }
+    delete:
+      operationId: deleteTeacherClassroomIcon
+      tags: [classrooms]
+      summary: Remove the classroom's icon (owner)
+      responses: { '204': { description: 'Removed' }, '404': { $ref: '#/components/responses/NotFound' } }
+  /api/classrooms/{id}/icon:
+    parameters: [{ $ref: '#/components/parameters/id' }]
+    get:
+      operationId: getClassroomIcon
+      tags: [classrooms]
+      summary: A classroom's icon (JPEG), for its teachers and students; otherwise 404. With ?v={icon version} it is cached for good.
+      parameters: [{ name: v, in: query, schema: { type: string } }]
+      responses:
+        '200': { description: 'The icon', content: { image/jpeg: { schema: { type: string, format: binary } } } }
+        '304': { description: 'Not modified' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /api/auth/users/{id}/avatar:
     parameters: [{ $ref: '#/components/parameters/id' }]
     get:
@@ -1460,6 +1597,14 @@ paths:
       summary: End a meeting for everyone (D-69)
       parameters: [{ $ref: '#/components/parameters/id' }]
       responses: { '204': { description: 'Ended' }, '404': { $ref: '#/components/responses/NotFound' } }
+  /api/teacher/meetings/{id}/look:
+    parameters: [{ $ref: '#/components/parameters/id' }]
+    put:
+      operationId: putTeacherMeetingLook
+      tags: [meetings]
+      summary: Change how the meeting looks, cartoon or classic (host; D-169). Everyone in it is told over the socket.
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [look], properties: { look: { type: string, enum: [cartoon, classic] } } } } } }
+      responses: { '200': { description: 'Changed', content: { application/json: { schema: { $ref: '#/components/schemas/Meeting' } } } }, '404': { $ref: '#/components/responses/NotFound' }, '422': { $ref: '#/components/responses/Invalid' } }
   /api/teacher/meetings/{id}/attendance:
     get:
       operationId: getTeacherMeetingsAttendance
@@ -4356,6 +4501,7 @@ components:
         created_at: { type: string, format: date-time }
         ended_at: { type: string, format: date-time }
         online: { type: integer, description: 'People in the meeting now' }
+        look: { type: string, enum: [cartoon, classic], description: 'How it looks (D-169)' }
     MeetingAccess:
       type: object
       properties:
@@ -4565,6 +4711,7 @@ components:
         team_mode: { type: string, enum: ['off', manual, random, categories, self], description: 'quiz, session (D-44)' }
         team_acceptance: { type: string, enum: [all, first, captain, best], description: 'quiz, session' }
         team_calc: { type: string, enum: [sum, average, max, min], description: 'quiz, session; team_acceptance=all' }
+        activity_look: { type: string, enum: [cartoon, classic], description: 'teacher: how new polls, meetings and tutoring sessions look (D-169)' }
     Effective:
       description: Fully resolved settings; every key from `Overrides` has a value.
       type: object
@@ -5289,6 +5436,7 @@ components:
         groups: { type: string, enum: ['off', manual, random, categories, self], description: 'How groups form (D-43). categories needs a classroom and participants who log in.' }
         group_acceptance: { type: string, enum: [all, first, captain, best], description: "Which answers count for the group: every member's, the group's first, the captain's, or the best" }
         group_calc: { type: string, enum: [sum, average, max, min], description: 'acceptance=all: how members'' scores combine. Average and lowest count silent members as 0.' }
+        look: { type: string, enum: [cartoon, classic], description: 'How it looks (D-169); left out, a new poll takes the teacher''s activity_look and a changed one keeps its own' }
     PollInput:
       type: object
       properties:

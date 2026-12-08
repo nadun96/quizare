@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ClassIcon from '$lib/classroom/ClassIcon.svelte';
 	import { tr } from '$lib/i18n/i18n.svelte';
 	// The teacher's classrooms (D-128): cards with each classroom's course
 	// code, department, year, semester, term and tags, filtered by them and
@@ -166,7 +167,7 @@
 					<a class="room card card-border interactive bg-base-100 text-inherit no-underline shadow-sm" style="--hue:{c.props.department ? hueOf(c.props.department) : 150}" href={'/t/classrooms/' + c.id} in:flyIn={{ delay: Math.min(i, 8) * 40 }}>
 						<div class="p-4 sm:p-5 vstack gap-2">
 							<div class="flex items-center gap-2">
-								{#if c.props.course_code}<span class="code">{c.props.course_code}</span>{:else}<span class="icon" aria-hidden="true"><Icon name="book" size={16} /></span>{/if}
+								{#if c.icon}<ClassIcon id={c.id} icon={c.icon} size={28} />{/if}{#if c.props.course_code}<span class="code">{c.props.course_code}</span>{:else if !c.icon}<span class="icon" aria-hidden="true"><Icon name="book" size={16} /></span>{/if}
 								{#if t}<span class="badge badge-soft badge-sm {TONE[t.state]}">{tr(t.label)}</span>{/if}
 								{#if c.archived}<span class="badge badge-soft badge-sm">{tr("Archived")}</span>{/if}
 								<span class="spacer"></span>
