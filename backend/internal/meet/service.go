@@ -400,10 +400,11 @@ type AttendanceRow struct {
 	Online      bool      `json:"online"`
 }
 
-// Attendance lists who joined a meeting (host only).
+// Attendance lists who joined a meeting, for its host and its classroom's teachers.
 func (s *Service) Attendance(ctx context.Context, hostID, id string) ([]AttendanceRow, error) {
 	var ok bool
-	if err := s.pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM meet.meetings WHERE id=$1 AND host_id=$2)`, id, hostID).Scan(&ok); err != nil || !ok {
+	// Its host, or a teacher of its classroom (D-168).
+	if err := s.pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM meet.meetings WHERE id::text=$1 AND (host_id=$2 OR content.teaches(classroom_id, $2)))`, id, hostID).Scan(&ok); err != nil || !ok {
 		if err == nil {
 			err = httpx.ErrNotFound
 		}

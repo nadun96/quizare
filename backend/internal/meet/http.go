@@ -13,6 +13,7 @@ import (
 // TeacherRoutes mounts hosting under /api/teacher.
 func (s *Service) TeacherRoutes(r chi.Router) {
 	s.TeacherLimitsRoute(r)
+	s.classroomRoutes(r) // a classroom's meetings (D-168)
 	r.Method("POST", "/meetings", httpx.Handler(func(w http.ResponseWriter, r *http.Request) error {
 		var in MeetingInput
 		if err := httpx.Decode(w, r, &in); err != nil {
