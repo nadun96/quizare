@@ -5,6 +5,8 @@
 	import TeachersPanel from '$lib/classroom/TeachersPanel.svelte';
 	import ClassGroups from '$lib/classroom/ClassGroups.svelte';
 	import ClassPresentations from '$lib/classpres/ClassPresentations.svelte';
+	import ClassIcon from '$lib/classroom/ClassIcon.svelte';
+	import IconPicker from '$lib/classroom/IconPicker.svelte';
 	import ClassroomTrends from '$lib/trends/ClassroomTrends.svelte';
 	import RowMenu from '$lib/ui/RowMenu.svelte';
 	import { confirmDialog, promptDialog } from '$lib/ui/dialog.svelte';
@@ -120,7 +122,7 @@ if (!(await confirmDialog({ title: tr("Generate a new join code?"), body: tr("Th
 <div class="page-container vstack">
 	{#if c}
 		<div class="row"><a href="/t">{tr("← Classrooms")}</a></div>
-		<div class="row"><h1 style="margin:0">{c.name}</h1>{#if c.archived}<span class="badge badge-soft">{tr("archived")}</span>{/if}{#if !owner}<span class="badge badge-soft" title={tr("You co-teach this classroom")}>{tr("Co-teacher · owned by {0}", [c.owner_name])}</span>{/if}<span class="spacer"></span>
+		<div class="row"><ClassIcon id={c.id} icon={c.icon} size={40} /><h1 style="margin:0">{c.name}</h1>{#if c.archived}<span class="badge badge-soft">{tr("archived")}</span>{/if}{#if !owner}<span class="badge badge-soft" title={tr("You co-teach this classroom")}>{tr("Co-teacher · owned by {0}", [c.owner_name])}</span>{/if}<span class="spacer"></span>
 			{#if !c.archived}<a class="btn btn-sm" href="/inbox?tab=announcements&classroom={c.id}&new=1"><Icon name="mail" size={16} />{tr("Announce")}</a>{/if}</div>
 		{#if propsLine(c.props) || term(c.props) || c.props?.tags?.length}
 			{@const t = term(c.props)}
@@ -171,6 +173,7 @@ if (!(await confirmDialog({ title: tr("Generate a new join code?"), body: tr("Th
 		{:else if tab === 'files'}
 			<ClassroomFiles classroomId={id} />
 		{:else if tab === 'settings' && owner}
+			<IconPicker classroomId={c.id} icon={c.icon} onchange={(icon) => (c = { ...c!, icon })} />
 			<ClassroomDetails classroom={c} onsaved={(x) => (c = { ...c!, ...x })} />
 			<div class="card card-border bg-base-100 shadow-sm p-4 sm:p-6"><SettingsEditor level="classroom" value={c.settings} effective={c.effective} onsave={saveSettings} {errors} /></div>
 			<div class="card card-border bg-base-100 shadow-sm p-4 sm:p-6 row">

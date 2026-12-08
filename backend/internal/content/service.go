@@ -35,6 +35,8 @@ type Classroom struct {
 	// Optional details for finding it (D-128), and its active students.
 	Props    props.Props `json:"props"`
 	Students int         `json:"students"`
+	// Its icon's version, for /api/classrooms/{id}/icon?v=…; empty: none (D-167).
+	Icon string `json:"icon"`
 	// For the asking teacher (D-121): owner, or coteacher; and the owner's name.
 	Role      string `json:"role,omitempty"`
 	OwnerName string `json:"owner_name,omitempty"`
@@ -185,14 +187,14 @@ func (s *Service) CreateClassroom(ctx context.Context, teacherID string, in Clas
 
 const classroomCols = `c.id, c.teacher_id, c.name, c.description, c.join_code, c.settings, c.archived_at IS NOT NULL, c.created_at,
 	coalesce((SELECT u.name FROM auth.users u WHERE u.id = c.teacher_id), ''),
-	(SELECT count(*)::int FROM content.enrolments e WHERE e.classroom_id = c.id AND e.status = 'active'), `
+	(SELECT count(*)::int FROM content.enrolments e WHERE e.classroom_id = c.id AND e.status = 'active'), coalesce(c.icon_version, ''), `
 
 var propCols = props.Columns("c", true)
 
 func scanClassroom(row pgx.Row) (Classroom, error) {
 	var c Classroom
 	var raw []byte
-	err := row.Scan(append([]any{&c.ID, &c.TeacherID, &c.Name, &c.Description, &c.JoinCode, &raw, &c.Archived, &c.CreatedAt, &c.OwnerName, &c.Students}, c.Props.Dest(true)...)...)
+	err := row.Scan(append([]any{&c.ID, &c.TeacherID, &c.Name, &c.Description, &c.JoinCode, &raw, &c.Archived, &c.CreatedAt, &c.OwnerName, &c.Students, &c.Icon}, c.Props.Dest(true)...)...)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return c, httpx.ErrNotFound
 	}

@@ -55,6 +55,7 @@ type ClassroomWork struct {
 	ClassroomID   string  `json:"classroom_id"`
 	Name          string  `json:"name"`
 	Description   string  `json:"description"`
+	Icon          string  `json:"icon"` // the classroom icon's version; empty: none (D-167)
 	Teacher       string  `json:"teacher"`
 	Status        string  `json:"status"` // active, or pending approval
 	StudentNumber *string `json:"student_number"`
@@ -84,11 +85,11 @@ func dueRank(it Item) int {
 // Classroom builds the view for a student enrolled in the classroom.
 func (s *Service) Classroom(ctx context.Context, userID, classroomID string) (ClassroomWork, error) {
 	w := ClassroomWork{ClassroomID: classroomID, Live: []Item{}, Due: []Item{}, Upcoming: []Item{}, Completed: []Done{}}
-	err := s.pool.QueryRow(ctx, `SELECT c.name, c.description, coalesce(u.name, ''), e.status, e.student_number
+	err := s.pool.QueryRow(ctx, `SELECT c.name, c.description, coalesce(u.name, ''), e.status, e.student_number, coalesce(c.icon_version, '')
 		FROM content.enrolments e JOIN content.classrooms c ON c.id = e.classroom_id AND c.archived_at IS NULL
 		LEFT JOIN auth.users u ON u.id = c.teacher_id
 		WHERE e.classroom_id::text = $1 AND e.user_id = $2 AND e.status IN ('active', 'pending')`, classroomID, userID).
-		Scan(&w.Name, &w.Description, &w.Teacher, &w.Status, &w.StudentNumber)
+		Scan(&w.Name, &w.Description, &w.Teacher, &w.Status, &w.StudentNumber, &w.Icon)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return w, httpx.ErrNotFound
 	}

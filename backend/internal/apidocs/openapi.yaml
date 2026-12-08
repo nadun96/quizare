@@ -287,6 +287,35 @@ paths:
       tags: [auth]
       summary: Remove my profile picture
       responses: { '204': { description: 'Removed' }, '401': { $ref: '#/components/responses/Unauthorized' } }
+  /api/teacher/classrooms/{id}/icon:
+    parameters: [{ $ref: '#/components/parameters/id' }]
+    put:
+      operationId: putTeacherClassroomIcon
+      tags: [classrooms]
+      summary: Upload the classroom's icon (owner; PNG, JPEG, WebP or GIF, at most 256 KB) (D-167)
+      description: Cropped to a square and re-encoded as a 128×128 JPEG; metadata is not kept.
+      requestBody: { required: true, content: { image/*: { schema: { type: string, format: binary } } } }
+      responses:
+        '200': { description: 'Saved', content: { application/json: { schema: { type: object, properties: { icon: { type: string, description: 'New version' } } } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '413': { description: 'Larger than 256 KB', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '422': { $ref: '#/components/responses/Invalid' }
+    delete:
+      operationId: deleteTeacherClassroomIcon
+      tags: [classrooms]
+      summary: Remove the classroom's icon (owner)
+      responses: { '204': { description: 'Removed' }, '404': { $ref: '#/components/responses/NotFound' } }
+  /api/classrooms/{id}/icon:
+    parameters: [{ $ref: '#/components/parameters/id' }]
+    get:
+      operationId: getClassroomIcon
+      tags: [classrooms]
+      summary: A classroom's icon (JPEG), for its teachers and students; otherwise 404. With ?v={icon version} it is cached for good.
+      parameters: [{ name: v, in: query, schema: { type: string } }]
+      responses:
+        '200': { description: 'The icon', content: { image/jpeg: { schema: { type: string, format: binary } } } }
+        '304': { description: 'Not modified' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /api/auth/users/{id}/avatar:
     parameters: [{ $ref: '#/components/parameters/id' }]
     get:
