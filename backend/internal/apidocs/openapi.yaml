@@ -287,6 +287,17 @@ paths:
       tags: [auth]
       summary: Remove my profile picture
       responses: { '204': { description: 'Removed' }, '401': { $ref: '#/components/responses/Unauthorized' } }
+  /api/teacher/classrooms/{id}/meetings:
+    parameters: [{ $ref: '#/components/parameters/id' }]
+    get:
+      operationId: getTeacherClassroomMeetings
+      tags: [meetings]
+      summary: A classroom's meetings, by any of its teachers, current or archived, with how many came (D-168)
+      parameters:
+        - { name: view, in: query, schema: { type: string, enum: ['', archived] } }
+        - { name: status, in: query, schema: { type: string, enum: ['', open, ended] } }
+        - { name: q, in: query, schema: { type: string } }
+      responses: { '200': { description: 'OK', content: { application/json: { schema: { type: object } } } }, '404': { $ref: '#/components/responses/NotFound' }, '422': { $ref: '#/components/responses/Invalid' } }
   /api/teacher/classrooms/{id}/icon:
     parameters: [{ $ref: '#/components/parameters/id' }]
     put:
