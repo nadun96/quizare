@@ -19,6 +19,9 @@
 	import Skeleton from '$lib/ui/Skeleton.svelte';
 	import { confirmDialog } from '$lib/ui/dialog.svelte';
 	import { toast } from '$lib/ui/toast.svelte';
+	import '@fontsource-variable/fredoka';
+	import '$lib/poll/toon.css';
+	import { lookAttrs, type Look } from '$lib/look.svelte';
 
 	const code = (page.params.code ?? '').toUpperCase();
 	let access = $state<MeetingAccess | null>(null);
@@ -136,6 +139,21 @@
 	});
 	const away = $derived(idle && !pinned && !barsHaveFocus);
 
+	// How the meeting looks (D-169): the host can change it for everyone.
+	const look = $derived<Look>(call.meeting?.look ?? access?.meeting.look ?? 'classic');
+	const la = $derived(lookAttrs(look));
+	async function switchLook() {
+		if (!access) return;
+		const next: Look = look === 'cartoon' ? 'classic' : 'cartoon';
+		try {
+			const m = await api.put<MeetingAccess['meeting']>(`/api/teacher/meetings/${access.meeting.id}/look`, { look: next });
+			access = { ...access, meeting: { ...access.meeting, look: m.look } };
+			if (call.meeting) call.meeting = { ...call.meeting, look: m.look };
+		} catch (e) {
+			toast(e instanceof ApiError ? e.message : tr("That didn’t work. Try again."), 'error');
+		}
+	}
+
 	function setBoard(open: boolean) {
 		call.setBoard(open);
 		toast(open ? tr("The whiteboard is showing for everyone") : tr("The whiteboard is hidden"));
@@ -157,6 +175,7 @@
 	<Tile name={call.me?.name ?? 'You'} stream={call.local} rev={call.localRev} video={call.cam} self mic={call.mic} hand={call.hand} host={host} />
 {/snippet}
 
+<div class="look-root toon" class:classic={!la.cartoon} data-theme={la.theme} style={la.style}>
 {#if call.ending}
 	<div class="center-screen">
 		<div class="card card-border vstack bg-base-100 p-6 text-center shadow-sm">
@@ -241,6 +260,7 @@
 			<span class="badge badge-soft"><Icon name="users" size={14} />{count}</span>
 			{#if !call.connected}<span class="badge badge-warning"><Icon name="wifi-off" size={14} />{tr("Reconnecting…")}</span>{/if}
 			<IconBtn icon="link" label={tr("Copy link")} hint={tr("Copy the meeting link")} class="btn-sm btn-ghost" onclick={copyLink} />
+			{#if host}<IconBtn icon={look === 'cartoon' ? 'square' : 'sparkles'} label={look === 'cartoon' ? tr("Classic look") : tr("Cartoon look")} hint={look === 'cartoon' ? tr("Switch everyone to the classic look") : tr("Switch everyone to the cartoon look")} class="btn-sm btn-ghost" onclick={switchLook} />{/if}
 		</header>
 
 		<div class="bar bottom" role="toolbar" aria-label={tr("Call controls")} onfocusin={() => (barsHaveFocus = true)} onfocusout={() => (barsHaveFocus = false)}>
@@ -278,8 +298,11 @@
 		</div>
 	</div>
 {/if}
+</div>
 
 <style>
+	.look-root.classic { background: none; }
+	.look-root:not(.classic) { min-height: 100dvh; }
 	.center-screen { min-height: 100dvh; display: grid; place-items: center; padding: 1rem; overflow: hidden; }
 	.center-screen > :global(*) { width: min(100%, 32rem); }
 	.lobby { max-height: calc(100dvh - 2rem); }

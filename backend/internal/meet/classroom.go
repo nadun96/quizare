@@ -58,7 +58,7 @@ func (s *Service) ClassroomMeetings(ctx context.Context, teacherID, classroomID 
 	}
 	list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (ClassMeeting, error) {
 		var m ClassMeeting
-		err := r.Scan(&m.ID, &m.HostID, &m.HostName, &m.Title, &m.Code, &m.ClassroomID, &m.TopicID, &m.MaxPeople, &m.Status, &m.CreatedAt, &m.EndedAt,
+		err := r.Scan(&m.ID, &m.HostID, &m.HostName, &m.Title, &m.Code, &m.ClassroomID, &m.TopicID, &m.MaxPeople, &m.Status, &m.CreatedAt, &m.EndedAt, &m.Look,
 			&m.Topic, &m.ArchivedAt, &m.Attended)
 		m.Online = s.hub.count(m.ID)
 		m.Mine = m.HostID == teacherID

@@ -46,6 +46,11 @@
 		{ v: 'true', label: 'Allowed', icon: 'pencil', hint: 'Participants can change their answers while the poll is open.' },
 		{ v: 'false', label: 'Locked', icon: 'check', hint: 'An answer is final once sent.' }
 	];
+	// Its look (D-169).
+	const looks: Choice[] = [
+		{ v: 'cartoon', label: 'Cartoon', icon: 'sparkles', hint: 'Thick outlines, bright colours, a shape for each option.' },
+		{ v: 'classic', label: 'Classic', icon: 'square', hint: 'Your usual theme and colours.' }
+	];
 	const scoring: Choice[] = [
 		{ v: 'false', label: 'Off', icon: 'x' },
 		{ v: 'true', label: 'Score answers', icon: 'trophy', hint: 'Questions with a correct answer earn points (100 by default). Opinion questions stay unscored.' }
@@ -123,6 +128,8 @@
 		{@render row('Participants see results', 'You always see live results. Participants never see names.', resultsC)}
 		{#snippet editC()}<OptionGroup label={tr("Changing answers")} options={editing} value={String(settings.allow_edit)} onchange={(v) => (settings.allow_edit = v === 'true')} />{/snippet}
 		{@render row('Changing answers', '', editC)}
+		{#snippet lookC()}<OptionGroup label={tr("Look")} options={looks} value={settings.look ?? 'cartoon'} onchange={(v) => (settings.look = v as PollSettings['look'])} />{/snippet}
+		{@render row('Look', 'What you and participants see, on the presenter screen too.', lookC)}
 	</section>
 
 	<section class="block">

@@ -37,21 +37,22 @@ type Users interface {
 }
 
 type Service struct {
-	pool      *pgxpool.Pool
-	classes   Classrooms
-	users     Users
-	baseURL   string
-	log       *slog.Logger
-	now       func() time.Time
-	hub       *Hub
-	joins     *auth.Limiter  // per IP
-	answers   *auth.Limiter  // per participant
-	boardRate *auth.Limiter  // per participant: board writes
-	uploads   *auth.Limiter  // per participant
-	bc        *boardCache    // whiteboard access and stroke counts
-	reads     boardReads     // whiteboard loads that share a read
-	gate      Gate           // pausing new activities (D-90)
-	convert   SlideConverter // PowerPoint to PDF through the teacher's Drive (D-165)
+	pool        *pgxpool.Pool
+	classes     Classrooms
+	users       Users
+	baseURL     string
+	log         *slog.Logger
+	now         func() time.Time
+	hub         *Hub
+	joins       *auth.Limiter  // per IP
+	answers     *auth.Limiter  // per participant
+	boardRate   *auth.Limiter  // per participant: board writes
+	uploads     *auth.Limiter  // per participant
+	bc          *boardCache    // whiteboard access and stroke counts
+	reads       boardReads     // whiteboard loads that share a read
+	gate        Gate           // pausing new activities (D-90)
+	convert     SlideConverter // PowerPoint to PDF through the teacher's Drive (D-165)
+	lookDefault LookDefault    // a teacher's look for new polls (D-169)
 }
 
 func NewService(pool *pgxpool.Pool, classes Classrooms, users Users, baseURL string, log *slog.Logger) *Service {
@@ -100,6 +101,8 @@ type Settings struct {
 	Groups          string `json:"groups"`           // off | manual | random | categories | self
 	GroupAcceptance string `json:"group_acceptance"` // all | first | captain | best
 	GroupCalc       string `json:"group_calc"`       // sum | average | max | min (acceptance all)
+	// Look: cartoon (D-150) or classic (D-169); empty takes the teacher's setting.
+	Look string `json:"look"`
 }
 
 type Poll struct {
@@ -138,14 +141,14 @@ const pollCols = `p.id, p.teacher_id, p.classroom_id, p.topic_id, p.title, p.joi
 	p.allow_edit, p.status, p.current_index, p.revealed, p.created_at, p.opened_at, p.closed_at,
 	(SELECT count(*) FROM poll.participants x WHERE x.poll_id = p.id),
 	p.scoring, p.speed_bonus, p.leaderboard, p.show_answers, p.names, p.answers_revealed, p.question_started_at,
-	p.groups, p.group_acceptance, p.group_calc, p.board_open`
+	p.groups, p.group_acceptance, p.group_calc, p.board_open, p.look`
 
 func (s *Service) scanPoll(row pgx.Row) (*Poll, error) {
 	var p Poll
 	err := row.Scan(&p.ID, &p.TeacherID, &p.ClassroomID, &p.TopicID, &p.Title, &p.JoinCode, &p.Identity, &p.Audience, &p.Pacing,
 		&p.ShowResults, &p.AllowEdit, &p.Status, &p.CurrentIndex, &p.Revealed, &p.CreatedAt, &p.OpenedAt, &p.ClosedAt, &p.Participants,
 		&p.Scoring, &p.SpeedBonus, &p.Leaderboard, &p.ShowAnswers, &p.Names, &p.AnswersRevealed, &p.QuestionStartedAt,
-		&p.Groups, &p.GroupAcceptance, &p.GroupCalc, &p.BoardOpen)
+		&p.Groups, &p.GroupAcceptance, &p.GroupCalc, &p.BoardOpen, &p.Look)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, httpx.ErrNotFound
 	}
@@ -154,6 +157,19 @@ func (s *Service) scanPoll(row pgx.Row) (*Poll, error) {
 	}
 	p.JoinURL = s.baseURL + "/p/" + p.JoinCode
 	return &p, nil
+}
+
+// LookDefault is a teacher's look for new activities (D-169).
+type LookDefault func(ctx context.Context, teacherID string) string
+
+// SetLookDefault gives the service the teachers' settings.
+func (s *Service) SetLookDefault(f LookDefault) { s.lookDefault = f }
+
+func (s *Service) lookFor(ctx context.Context, teacherID string) string {
+	if s.lookDefault == nil {
+		return "cartoon"
+	}
+	return s.lookDefault(ctx, teacherID)
 }
 
 // fillDefaults gives settings added in v2 their defaults when a client omits them.
@@ -178,6 +194,9 @@ func fillDefaults(st *Settings) {
 	}
 	if st.GroupCalc == "" {
 		st.GroupCalc = "sum"
+	}
+	if st.Look == "" {
+		st.Look = "cartoon"
 	}
 }
 
@@ -233,6 +252,9 @@ func validSettings(st Settings) map[string]string {
 	if !in(st.GroupCalc, "sum", "average", "max", "min") {
 		f["settings.group_calc"] = "group_calc must be sum, average, max or min"
 	}
+	if !in(st.Look, "cartoon", "classic") {
+		f["settings.look"] = "look must be cartoon or classic"
+	}
 	return f
 }
 
@@ -284,6 +306,9 @@ func (s *Service) CreatePoll(ctx context.Context, teacherID string, in PollInput
 	if in.Title != nil {
 		title = strings.TrimSpace(*in.Title)
 	}
+	if st.Look == "" {
+		st.Look = s.lookFor(ctx, teacherID) // the teacher's setting (D-169)
+	}
 	fillDefaults(&st)
 	f := validSettings(st)
 	if n := utf8.RuneCountInString(title); n < 1 || n > 200 {
@@ -306,10 +331,10 @@ func (s *Service) CreatePoll(ctx context.Context, teacherID string, in PollInput
 	for attempt := 0; ; attempt++ {
 		var id string
 		err := s.pool.QueryRow(ctx, `INSERT INTO poll.polls (teacher_id, classroom_id, topic_id, title, join_code, identity, audience, pacing, show_results, allow_edit,
-			scoring, speed_bonus, leaderboard, show_answers, names, groups, group_acceptance, group_calc)
-			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18) RETURNING id`,
+			scoring, speed_bonus, leaderboard, show_answers, names, groups, group_acceptance, group_calc, look)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19) RETURNING id`,
 			teacherID, in.ClassroomID, topic, title, "P"+newCode(5), st.Identity, st.Audience, st.Pacing, st.ShowResults, st.AllowEdit,
-			st.Scoring, st.SpeedBonus, st.Leaderboard, st.ShowAnswers, st.Names, st.Groups, st.GroupAcceptance, st.GroupCalc).Scan(&id)
+			st.Scoring, st.SpeedBonus, st.Leaderboard, st.ShowAnswers, st.Names, st.Groups, st.GroupAcceptance, st.GroupCalc, st.Look).Scan(&id)
 		if err != nil && strings.Contains(err.Error(), "join_code") && attempt < 5 {
 			continue // code collision
 		}
@@ -394,6 +419,9 @@ func (s *Service) UpdatePoll(ctx context.Context, teacherID, id string, in PollI
 	if in.TopicID != nil {
 		topic = in.TopicID
 	}
+	if st.Look == "" {
+		st.Look = p.Look // clients from before D-169 don't send it
+	}
 	fillDefaults(&st)
 	f := validSettings(st)
 	if n := utf8.RuneCountInString(title); n < 1 || n > 200 {
@@ -414,9 +442,9 @@ func (s *Service) UpdatePoll(ctx context.Context, teacherID, id string, in PollI
 	}
 	_, err = s.pool.Exec(ctx, `UPDATE poll.polls SET title=$2, classroom_id=$3, topic_id=$17, identity=$4, audience=$5, pacing=$6, show_results=$7,
 		allow_edit=$8, scoring=$9, speed_bonus=$10, leaderboard=$11, show_answers=$12, names=$13,
-		groups=$14, group_acceptance=$15, group_calc=$16, updated_at=now() WHERE id=$1`,
+		groups=$14, group_acceptance=$15, group_calc=$16, look=$18, updated_at=now() WHERE id=$1`,
 		id, title, classroom, st.Identity, st.Audience, st.Pacing, st.ShowResults, st.AllowEdit,
-		st.Scoring, st.SpeedBonus, st.Leaderboard, st.ShowAnswers, st.Names, st.Groups, st.GroupAcceptance, st.GroupCalc, topic)
+		st.Scoring, st.SpeedBonus, st.Leaderboard, st.ShowAnswers, st.Names, st.Groups, st.GroupAcceptance, st.GroupCalc, topic, st.Look)
 	if err != nil {
 		return nil, err
 	}
@@ -933,6 +961,7 @@ type PublicPoll struct {
 	ServerTime  int64             `json:"server_time"`
 	Code        string            `json:"code"`
 	Title       string            `json:"title"`
+	Look        string            `json:"look"` // cartoon or classic (D-169)
 	Identity    string            `json:"identity"`
 	Audience    string            `json:"audience"`
 	Pacing      string            `json:"pacing"`
@@ -1098,7 +1127,7 @@ func (s *Service) View(ctx context.Context, code string, c Caller) (PublicPoll, 
 		return PublicPoll{}, err
 	}
 	p.Questions = all
-	v := PublicPoll{Type: "poll", ServerTime: s.now().UnixMilli(), Code: p.JoinCode, Title: p.Title, Identity: p.Identity, Audience: p.Audience,
+	v := PublicPoll{Type: "poll", ServerTime: s.now().UnixMilli(), Code: p.JoinCode, Title: p.Title, Look: p.Look, Identity: p.Identity, Audience: p.Audience,
 		Pacing: p.Pacing, ShowResults: p.ShowResults, AllowEdit: p.AllowEdit, Status: p.Status, Index: p.CurrentIndex, Revealed: p.Revealed,
 		Total: len(all), Questions: publicQuestions(p.visibleQuestions(all))}
 	p.competition(&v)
@@ -1188,7 +1217,7 @@ func (s *Service) pollByID(ctx context.Context, id string) (*Poll, error) {
 // no answers, no names, and results only where the poll allows them to be
 // shared ("after answering" is applied by each browser to its own view).
 func (s *Service) publicUpdate(ctx context.Context, p *Poll) (PublicPoll, error) {
-	v := PublicPoll{Type: "update", ServerTime: s.now().UnixMilli(), Code: p.JoinCode, Title: p.Title, Identity: p.Identity, Audience: p.Audience,
+	v := PublicPoll{Type: "update", ServerTime: s.now().UnixMilli(), Code: p.JoinCode, Title: p.Title, Look: p.Look, Identity: p.Identity, Audience: p.Audience,
 		Pacing: p.Pacing, ShowResults: p.ShowResults, AllowEdit: p.AllowEdit, Status: p.Status, Index: p.CurrentIndex, Revealed: p.Revealed,
 		Total: len(p.Questions), Questions: publicQuestions(p.visibleQuestions(p.Questions))}
 	p.competition(&v)

@@ -217,12 +217,14 @@
 	const answeredCount = $derived(v ? v.questions.filter((q) => hasAnswer(q, answers[q.id])).length : 0);
 	const requiredLeft = $derived(v ? v.questions.filter((q) => q.required && !hasAnswer(q, answers[q.id])).length : 0);
 	const canEdit = (q: PollQuestion) => v?.status === 'open' && left(q) !== 0 && (v.allow_edit || !hasAnswer(q, v.answers?.[q.id])) && !(v.scoring && keyOf(q)) && !blockedByTeam(q);
+	// Its look (D-169): cartoon unless the teacher chose classic.
+	const classic = $derived(v?.look === 'classic');
 	const myPoints = $derived(Object.values({ ...(v?.scores ?? {}), ...ownScores }).reduce((s, x) => s + x.points, 0));
 </script>
 
 <svelte:head>{#if !compact}<title>{tr("{0} · Classroom Quiz", [v ? v.title : tr("Poll")])}</title>{/if}</svelte:head>
 
-<div class="poll-page" class:compact class:toon={!compact} data-theme={compact ? undefined : 'quiz'} style={compact ? undefined : toonVars}>
+<div class="poll-page" class:compact class:toon={!compact} class:classic={classic} data-theme={compact || classic ? undefined : 'quiz'} style={compact || classic ? undefined : toonVars}>
 	{#if notFound}
 		<div class="narrow"><div class="card card-border bg-base-100"><EmptyState icon="alert" title={tr("No poll with that code")}>{tr("Check the code with your presenter, or")} <a href="/join">{tr("enter it again")}</a>.</EmptyState></div></div>
 	{:else if notOpen}
@@ -351,7 +353,7 @@
 					{#if result}
 						<div class="results-box" in:flyIn>
 							<p class="small font-semibold m-0 mb-2 flex items-center gap-1"><Icon name="chart" size={14} />{tr("Results so far")}</p>
-							<PollResults question={q} {result} toon={!compact} />
+							<PollResults question={q} {result} toon={!compact && !classic} />
 						</div>
 					{/if}
 				</section>

@@ -93,6 +93,9 @@ export class MeetingCall {
 			case 'state':
 				this.people = applyRoster(this.people, m);
 				return;
+			case 'look': // the host changed how the meeting looks (D-169)
+				if (this.meeting && (m.look === 'cartoon' || m.look === 'classic')) this.meeting = { ...this.meeting, look: m.look };
+				return;
 			case 'signal':
 				this.onSignal(m.from as string, (m.data ?? {}) as SignalData);
 				return;
