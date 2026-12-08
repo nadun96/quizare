@@ -135,13 +135,15 @@ type Session struct {
 	PollID    *string `json:"poll_id,omitempty"`
 	PollCode  *string `json:"poll_code,omitempty"`
 	PollTitle *string `json:"poll_title,omitempty"`
+	// Look: cartoon or classic (D-169).
+	Look string `json:"look"`
 }
 
 const sessionCols = `id, teacher_id, teacher_name, classroom_id, classroom_name, title, join_code, status, admit_mode, locked, chat_mode,
 	slow_seconds, pinned_id, broadcaster_id, broadcast_offer, layout, groups_open, groups_close_at, groups_choose, group_chat,
 	group_mic, group_camera, group_screen, scheduled_at, created_at, started_at, ended_at, plan, auto_off,
 	series_id, duration_min, time_zone, open_early_min, reminders, cancelled_at,
-	board_open, board_mode, board_users::text[], board_cleared, poll_id::text, poll_code, poll_title, topic_id::text, archived_at`
+	board_open, board_mode, board_users::text[], board_cleared, poll_id::text, poll_code, poll_title, topic_id::text, archived_at, look`
 
 func scanSession(row pgx.Row) (Session, error) { return scanSessionWith(row) }
 
@@ -153,7 +155,7 @@ func scanSessionWith(row pgx.Row, extra ...any) (Session, error) {
 		&s.Locked, &s.ChatMode, &s.SlowSeconds, &s.PinnedID, &s.BroadcasterID, &s.BroadcastOffer, &s.Layout,
 		&s.GroupsOpen, &s.GroupsCloseAt, &s.GroupsChoose, &s.GroupChat, &s.GroupMic, &s.GroupCamera, &s.GroupScreen, &s.ScheduledAt, &s.CreatedAt, &s.StartedAt, &s.EndedAt,
 		&plan, &s.AutoOff, &s.SeriesID, &s.DurationMin, &s.TimeZone, &s.OpenEarlyMin, &s.Reminders, &s.CancelledAt,
-		&s.BoardOpen, &s.BoardMode, &s.BoardUsers, &s.boardCleared, &s.PollID, &s.PollCode, &s.PollTitle, &s.TopicID, &s.ArchivedAt}, extra...)
+		&s.BoardOpen, &s.BoardMode, &s.BoardUsers, &s.boardCleared, &s.PollID, &s.PollCode, &s.PollTitle, &s.TopicID, &s.ArchivedAt, &s.Look}, extra...)
 	err := row.Scan(dest...)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return s, web.ErrNotFound
@@ -251,6 +253,7 @@ type CreateInput struct {
 	AdmitMode   string     `json:"admit_mode"`
 	ScheduledAt *time.Time `json:"scheduled_at,omitempty"`
 	Plan        *Plan      `json:"plan,omitempty"` // the lecture default when left out
+	Look        string     `json:"look,omitempty"` // cartoon or classic; empty: the teacher's setting (D-169)
 }
 
 // topicIn checks a topic is in the classroom; nil for none.
@@ -280,6 +283,9 @@ func (s *Service) Create(ctx context.Context, p authn.Person, in CreateInput) (S
 	}
 	if in.AdmitMode != "auto" && in.AdmitMode != "manual" {
 		f["admit_mode"] = "admit automatically or manually"
+	}
+	if in.Look != "" && !validLook(in.Look) {
+		f["look"] = "cartoon or classic"
 	}
 	if len(f) > 0 {
 		return Session{}, web.Invalid(f)
@@ -314,8 +320,8 @@ func (s *Service) Create(ctx context.Context, p authn.Person, in CreateInput) (S
 		return Session{}, err
 	}
 	for range 5 {
-		sess, err := scanSession(s.pool.QueryRow(ctx, `INSERT INTO tutoring.sessions (teacher_id, teacher_name, classroom_id, classroom_name, title, join_code, admit_mode, scheduled_at, plan, topic_id)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING `+sessionCols, p.ID, p.Name, a.ClassroomID, a.ClassroomName, in.Title, newCode(), in.AdmitMode, in.ScheduledAt, planRaw, topic))
+		sess, err := scanSession(s.pool.QueryRow(ctx, `INSERT INTO tutoring.sessions (teacher_id, teacher_name, classroom_id, classroom_name, title, join_code, admit_mode, scheduled_at, plan, topic_id, look)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING `+sessionCols, p.ID, p.Name, a.ClassroomID, a.ClassroomName, in.Title, newCode(), in.AdmitMode, in.ScheduledAt, planRaw, topic, lookOf(in.Look, a)))
 		var pe *pgconn.PgError
 		if errors.As(err, &pe) && pe.Code == "23505" {
 			continue // the join code was taken
@@ -642,6 +648,7 @@ type SettingsInput struct {
 	AdmitMode   *string `json:"admit_mode,omitempty"`
 	ChatMode    *string `json:"chat_mode,omitempty"`
 	SlowSeconds *int    `json:"slow_seconds,omitempty"`
+	Look        *string `json:"look,omitempty"` // cartoon or classic (D-169)
 }
 
 var chatModes = map[string]bool{"off": true, "to_teacher": true, "everyone": true, "announcements": true}
@@ -650,7 +657,7 @@ var chatModes = map[string]bool{"off": true, "to_teacher": true, "everyone": tru
 func (s *Service) Settings(ctx context.Context, p authn.Person, id string, in SettingsInput) error {
 	// Co-teachers moderate the chat; the lock, admission and layout are the lead's.
 	get := s.staffed
-	if in.Locked != nil || in.AdmitMode != nil || in.Layout != nil {
+	if in.Locked != nil || in.AdmitMode != nil || in.Layout != nil || in.Look != nil {
 		get = s.owned
 	}
 	sess, err := get(ctx, p, id)
@@ -670,12 +677,15 @@ func (s *Service) Settings(ctx context.Context, p authn.Person, id string, in Se
 	if in.SlowSeconds != nil && (*in.SlowSeconds < 0 || *in.SlowSeconds > 600) {
 		f["slow_seconds"] = "0 to 600 seconds"
 	}
+	if in.Look != nil && !validLook(*in.Look) {
+		f["look"] = "cartoon or classic"
+	}
 	if len(f) > 0 {
 		return web.Invalid(f)
 	}
 	if _, err := s.pool.Exec(ctx, `UPDATE tutoring.sessions SET locked=coalesce($2, locked), admit_mode=coalesce($3, admit_mode),
-		chat_mode=coalesce($4, chat_mode), slow_seconds=coalesce($5, slow_seconds), layout=coalesce($6, layout) WHERE id=$1`,
-		sess.ID, in.Locked, in.AdmitMode, in.ChatMode, in.SlowSeconds, in.Layout); err != nil {
+		chat_mode=coalesce($4, chat_mode), slow_seconds=coalesce($5, slow_seconds), layout=coalesce($6, layout), look=coalesce($7, look) WHERE id=$1`,
+		sess.ID, in.Locked, in.AdmitMode, in.ChatMode, in.SlowSeconds, in.Layout, in.Look); err != nil {
 		return err
 	}
 	s.logAction(ctx, id, p.ID, "settings_changed", nil, in)
@@ -867,4 +877,18 @@ func (s *Service) LowerHand(ctx context.Context, p authn.Person, id, userID stri
 func (s *Service) CloseOpenVisits(ctx context.Context) error {
 	_, err := s.pool.Exec(ctx, `UPDATE tutoring.visits SET left_at=$1 WHERE left_at IS NULL`, s.now())
 	return err
+}
+
+func validLook(l string) bool { return l == "cartoon" || l == "classic" }
+
+// lookOf is a new session's look: as asked, else the teacher's setting on
+// the platform, else classic (D-169).
+func lookOf(asked string, a platform.Access) string {
+	switch {
+	case validLook(asked):
+		return asked
+	case validLook(a.Look):
+		return a.Look
+	}
+	return "classic"
 }

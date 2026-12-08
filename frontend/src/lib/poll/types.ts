@@ -114,6 +114,8 @@ export type PollSettings = {
 	groups: GroupMode;
 	group_acceptance: GroupAcceptance;
 	group_calc: GroupCalc;
+	/** Cartoon or classic (D-169); left out of a new poll, the teacher's setting. */
+	look?: 'cartoon' | 'classic';
 };
 
 export type Poll = PollSettings & {

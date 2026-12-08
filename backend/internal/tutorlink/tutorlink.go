@@ -79,6 +79,14 @@ type Service struct {
 	mail       Mailer
 	now        func() time.Time
 	pauses     Pauses
+	look       func(ctx context.Context, teacherID string) string
+}
+
+// SetLookDefault tells tutoring how a teacher's new sessions look (D-169).
+func (s *Service) SetLookDefault(f func(ctx context.Context, teacherID string) string) {
+	if s != nil {
+		s.look = f
+	}
 }
 
 // Pauses says why new activities are paused for a teacher (D-90).
@@ -266,6 +274,8 @@ type AccessResult struct {
 	Role          string `json:"role"`
 	// Paused, for a teacher, is why they may not start sessions now (D-90).
 	Paused string `json:"paused,omitempty"`
+	// Look, for a teacher, is how their new sessions look (D-169).
+	Look string `json:"look,omitempty"`
 }
 
 // handleTeacher finds an active teacher by email: their id and name only.
@@ -358,6 +368,9 @@ func (s *Service) handleAccess(w http.ResponseWriter, r *http.Request) error {
 		if paused {
 			res.Paused = oversight.PausedMessage(reason)
 		}
+	}
+	if role != "student" && s.look != nil {
+		res.Look = s.look(r.Context(), in.UserID)
 	}
 	httpx.JSON(w, 200, res)
 	return nil

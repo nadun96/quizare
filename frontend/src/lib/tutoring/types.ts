@@ -2,6 +2,8 @@
 
 export type TutoringSession = {
 	id: string;
+	/** Cartoon or classic (D-169). */
+	look?: 'cartoon' | 'classic';
 	teacher_id: string;
 	teacher_name: string;
 	classroom_id: string;

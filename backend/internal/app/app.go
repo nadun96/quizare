@@ -27,6 +27,7 @@ import (
 	"github.com/nadun96/quizplatform/internal/auth"
 	"github.com/nadun96/quizplatform/internal/content"
 	"github.com/nadun96/quizplatform/internal/dashboard"
+	"github.com/nadun96/quizplatform/internal/deck"
 	"github.com/nadun96/quizplatform/internal/directory"
 	"github.com/nadun96/quizplatform/internal/drive"
 	"github.com/nadun96/quizplatform/internal/eval"
@@ -77,6 +78,7 @@ type App struct {
 	Analytics *analytics.Service
 	Insight   *insight.Service
 	Grading   *grading.Service
+	Deck      *deck.Service // slides in meetings and tutoring sessions (D-170)
 	Archive   *archive.Service
 	LoadTest  *loadtest.Service // the admin's capacity test (D-125)
 	Admin     *admin.Service
@@ -275,6 +277,7 @@ func Build(cfg config.Config, log *slog.Logger, pool *pgxpool.Pool, opt Options)
 	rollupWorker.Service = a.Analytics
 	a.Insight = insight.NewService(pool)
 	a.Grading = grading.NewService(pool)
+	a.Deck = deck.NewService(pool)
 	a.Archive = archive.NewService(pool)
 	a.Archive.OnDelete(archive.KindQuiz, a.Live.Forget)
 	a.LoadTest = loadtest.NewService(pool, a.Auth, selfURL(cfg), cfg.BaseURL, log)
@@ -365,11 +368,22 @@ func Build(cfg config.Config, log *slog.Logger, pool *pgxpool.Pool, opt Options)
 	a.Inbox = inbox.NewService(pool, rc, cfg.BaseURL) // announcements and messages (D-103)
 	a.Live.SetGate(a.Oversight.Check)
 	a.Poll.SetGate(a.Oversight.Check)
-	a.Poll.SetSlideConverter(a.Drive.SlidesToPDF)    // students' PowerPoint through the teacher's Drive (D-165)
+	a.Poll.SetSlideConverter(a.Drive.SlidesToPDF) // students' PowerPoint through the teacher's Drive (D-165)
+	a.Deck.SetSlideConverter(a.Drive.SlidesToPDF)
 	a.Grading.SetSlideConverter(a.Drive.SlidesToPDF) // and in classroom group presentations (D-166)
 	a.Meet.SetGate(a.Oversight.Check)
 	a.Slides.SetGate(a.Oversight.Check)
 	a.Tutor.SetPauses(a.Oversight.Paused)
+	// How a teacher's new polls, meetings and tutoring sessions look (D-169).
+	look := func(ctx context.Context, teacherID string) string {
+		if e, err := a.Settings.Base(ctx, teacherID); err == nil && e.ActivityLook != "" {
+			return e.ActivityLook
+		}
+		return "cartoon"
+	}
+	a.Poll.SetLookDefault(look)
+	a.Meet.SetLookDefault(look)
+	a.Tutor.SetLookDefault(look)
 	a.Eval.SetResultsHook(a.Analytics.OnResults)
 	a.Live.SetHooks(live.Hooks{
 		AttemptFinished: a.Eval.OnAttemptFinished,
@@ -458,6 +472,7 @@ func Build(cfg config.Config, log *slog.Logger, pool *pgxpool.Pool, opt Options)
 			a.Meet.UserRoutes(s)
 			a.Drive.UserRoutes(s)
 			a.Grading.StudentRoutes(s) // offline assignments (D-159)
+			a.Deck.Routes(s)           // slides in meetings and tutoring (D-170)
 		})
 		api.Group(func(s chi.Router) {
 			s.Use(auth.RequireRole(auth.RoleStudent))

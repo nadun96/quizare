@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { teacherLook } from '$lib/look.svelte';
 	import { tr } from '$lib/i18n/i18n.svelte';
 	import { goto } from '$app/navigation';
 	import { api, ApiError } from '$lib/api';
@@ -53,7 +54,7 @@
 	const STATUS = { draft: ['Draft', ''], open: ['Open', 'ok'], closed: ['Closed', 'warn'] } as const;
 </script>
 
-<ToonPage>
+<ToonPage look={teacherLook()}>
 <div class="page-container vstack">
 	<div class="row">
 		<h1 class="m-0">{tr("Polls")}</h1>

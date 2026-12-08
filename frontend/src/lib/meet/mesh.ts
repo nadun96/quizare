@@ -14,6 +14,8 @@ export type Meeting = {
 	created_at: string;
 	ended_at?: string;
 	online: number;
+	/** Cartoon or classic (D-169). */
+	look?: 'cartoon' | 'classic';
 };
 
 export type MeetingAccess = { meeting: Meeting; host: boolean; ice_servers: RTCIceServer[] };

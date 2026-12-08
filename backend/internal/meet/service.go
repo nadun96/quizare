@@ -54,7 +54,8 @@ type Meeting struct {
 	CreatedAt   time.Time  `json:"created_at"`
 	EndedAt     *time.Time `json:"ended_at,omitempty"`
 	// Online is how many are in the meeting right now.
-	Online int `json:"online"`
+	Online int    `json:"online"`
+	Look   string `json:"look"` // cartoon or classic (D-169)
 }
 
 // ICEServer is what RTCPeerConnection takes.
@@ -87,7 +88,8 @@ type Service struct {
 	log        *slog.Logger
 	hub        *hub
 	now        func() time.Time
-	gate       Gate // pausing new activities (D-90)
+	gate       Gate                                               // pausing new activities (D-90)
+	look       func(ctx context.Context, teacherID string) string // a teacher's look for new meetings (D-169)
 }
 
 // Options are the ICE settings (STUN, and TURN with a coturn shared secret).
@@ -152,6 +154,8 @@ type MeetingInput struct {
 	// MaxPeople: nil takes the default; 0 is no limit of the meeting's own,
 	// when the admin allows that.
 	MaxPeople *int `json:"max_people"`
+	// Look: cartoon or classic (D-169); empty takes the teacher's setting.
+	Look string `json:"look"`
 }
 
 // Limits are what an admin allows (D-72); 0 means unlimited.
@@ -200,12 +204,12 @@ func capOf(own, limit int) int {
 	return own
 }
 
-const cols = `m.id, m.host_id, coalesce(u.name, ''), m.title, m.code, m.classroom_id, m.topic_id, m.max_people, m.status, m.created_at, m.ended_at`
+const cols = `m.id, m.host_id, coalesce(u.name, ''), m.title, m.code, m.classroom_id, m.topic_id, m.max_people, m.status, m.created_at, m.ended_at, m.look`
 const from = ` FROM meet.meetings m LEFT JOIN auth.users u ON u.id = m.host_id`
 
 func (s *Service) scan(r pgx.Row) (Meeting, error) {
 	var m Meeting
-	err := r.Scan(&m.ID, &m.HostID, &m.HostName, &m.Title, &m.Code, &m.ClassroomID, &m.TopicID, &m.MaxPeople, &m.Status, &m.CreatedAt, &m.EndedAt)
+	err := r.Scan(&m.ID, &m.HostID, &m.HostName, &m.Title, &m.Code, &m.ClassroomID, &m.TopicID, &m.MaxPeople, &m.Status, &m.CreatedAt, &m.EndedAt, &m.Look)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return m, httpx.ErrNotFound
 	}
@@ -239,6 +243,12 @@ func (s *Service) Create(ctx context.Context, host auth.User, in MeetingInput) (
 		f["max_people"] = fmt.Sprintf("a meeting here holds 2 to %d people", lim.MaxPeople)
 	case lim.MaxPeople == 0 && (size == 1 || size < 0 || size > 1000):
 		f["max_people"] = "2 to 1000 people, or 0 for no limit"
+	}
+	if in.Look == "" {
+		in.Look = s.lookFor(ctx, host.ID)
+	}
+	if in.Look != "cartoon" && in.Look != "classic" {
+		f["look"] = "cartoon or classic"
 	}
 	if in.ClassroomID != nil && *in.ClassroomID == "" {
 		in.ClassroomID = nil
@@ -279,8 +289,8 @@ func (s *Service) Create(ctx context.Context, host auth.User, in MeetingInput) (
 	var id string
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		for range 5 {
-			err := tx.QueryRow(ctx, `INSERT INTO meet.meetings(host_id, title, code, classroom_id, topic_id, max_people) VALUES ($1,$2,$3,$4,$5,$6)
-				ON CONFLICT (code) DO NOTHING RETURNING id`, host.ID, in.Title, newCode(), in.ClassroomID, in.TopicID, size).Scan(&id)
+			err := tx.QueryRow(ctx, `INSERT INTO meet.meetings(host_id, title, code, classroom_id, topic_id, max_people, look) VALUES ($1,$2,$3,$4,$5,$6,$7)
+				ON CONFLICT (code) DO NOTHING RETURNING id`, host.ID, in.Title, newCode(), in.ClassroomID, in.TopicID, size, in.Look).Scan(&id)
 			if err == nil {
 				return audit.Log(ctx, tx, host.ID, "meeting_created", "meeting", id, nil)
 			}
@@ -400,10 +410,11 @@ type AttendanceRow struct {
 	Online      bool      `json:"online"`
 }
 
-// Attendance lists who joined a meeting (host only).
+// Attendance lists who joined a meeting, for its host and its classroom's teachers.
 func (s *Service) Attendance(ctx context.Context, hostID, id string) ([]AttendanceRow, error) {
 	var ok bool
-	if err := s.pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM meet.meetings WHERE id=$1 AND host_id=$2)`, id, hostID).Scan(&ok); err != nil || !ok {
+	// Its host, or a teacher of its classroom (D-168).
+	if err := s.pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM meet.meetings WHERE id::text=$1 AND (host_id=$2 OR content.teaches(classroom_id, $2)))`, id, hostID).Scan(&ok); err != nil || !ok {
 		if err == nil {
 			err = httpx.ErrNotFound
 		}
@@ -434,4 +445,33 @@ func (s *Service) left(ctx context.Context, meetingID, userID string) {
 	if _, err := s.pool.Exec(ctx, `UPDATE meet.attendance SET last_seen=$3 WHERE meeting_id=$1 AND user_id=$2`, meetingID, userID, s.now()); err != nil {
 		s.log.Warn("meeting attendance", "err", err)
 	}
+}
+
+// SetLookDefault gives the service the teachers' look for new meetings (D-169).
+func (s *Service) SetLookDefault(f func(ctx context.Context, teacherID string) string) { s.look = f }
+
+func (s *Service) lookFor(ctx context.Context, teacherID string) string {
+	if s.look == nil {
+		return "classic"
+	}
+	return s.look(ctx, teacherID)
+}
+
+// SetLook changes how a meeting looks, for its host; everyone in it is told.
+func (s *Service) SetLook(ctx context.Context, hostID, id, look string) (Meeting, error) {
+	if look != "cartoon" && look != "classic" {
+		return Meeting{}, httpx.Invalid(map[string]string{"look": "cartoon or classic"})
+	}
+	tag, err := s.pool.Exec(ctx, `UPDATE meet.meetings SET look = $3 WHERE id::text = $1 AND host_id = $2`, id, hostID, look)
+	if err != nil {
+		return Meeting{}, err
+	}
+	if tag.RowsAffected() == 0 {
+		return Meeting{}, httpx.ErrNotFound
+	}
+	m, err := s.scan(s.pool.QueryRow(ctx, `SELECT `+cols+from+` WHERE m.id::text=$1`, id))
+	if err == nil {
+		s.hub.lookChanged(m.ID, look)
+	}
+	return m, err
 }

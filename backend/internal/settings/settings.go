@@ -75,6 +75,9 @@ type Overrides struct {
 	TeamMode       *string `json:"team_mode,omitempty" levels:"quiz,session" enum:"off,manual,random,categories,self"`
 	TeamAcceptance *string `json:"team_acceptance,omitempty" levels:"quiz,session" enum:"all,first,captain,best"`
 	TeamCalc       *string `json:"team_calc,omitempty" levels:"quiz,session" enum:"sum,average,max,min"`
+	// ActivityLook: how new polls, meetings and tutoring sessions look, cartoon
+	// (D-150) or classic; each can be changed afterwards (D-169).
+	ActivityLook *string `json:"activity_look,omitempty" levels:"teacher" enum:"cartoon,classic"`
 }
 
 // Effective is the fully resolved configuration; every field has a value.
@@ -112,6 +115,7 @@ type Effective struct {
 	TeamMode             string `json:"team_mode"`
 	TeamAcceptance       string `json:"team_acceptance"`
 	TeamCalc             string `json:"team_calc"`
+	ActivityLook         string `json:"activity_look"`
 }
 
 // Defaults are the BA §7 defaults; the admin can override them at platform level.
@@ -142,6 +146,7 @@ func Defaults() Effective {
 		TeamMode:            "off",
 		TeamAcceptance:      "all",
 		TeamCalc:            "sum",
+		ActivityLook:        "cartoon", // as polls have looked since D-150
 	}
 }
 

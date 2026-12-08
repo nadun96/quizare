@@ -355,6 +355,7 @@ type StudentClassroom struct {
 	Name          string  `json:"name"`
 	Status        string  `json:"status"`
 	StudentNumber *string `json:"student_number"`
+	Icon          string  `json:"icon"` // the icon's version; empty: none (D-167)
 	// CanEditID: the teacher lets students set their own ID here (D-134).
 	CanEditID bool `json:"can_edit_id"`
 }
@@ -368,14 +369,14 @@ func (s *Service) MyClassrooms(ctx context.Context, userID string, p page.Reques
 	if err := s.pool.QueryRow(ctx, `SELECT count(*)`+where, args...).Scan(&total); err != nil {
 		return nil, 0, err
 	}
-	rows, err := s.pool.Query(ctx, `SELECT c.id, c.name, e.status, e.student_number`+where+
+	rows, err := s.pool.Query(ctx, `SELECT c.id, c.name, e.status, e.student_number, coalesce(c.icon_version, '')`+where+
 		p.OrderBy(page.Sorts{"name": "lower(c.name)"}, "c.id")+p.Limit(), args...)
 	if err != nil {
 		return nil, 0, err
 	}
 	list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (StudentClassroom, error) {
 		var sc StudentClassroom
-		err := r.Scan(&sc.ClassroomID, &sc.Name, &sc.Status, &sc.StudentNumber)
+		err := r.Scan(&sc.ClassroomID, &sc.Name, &sc.Status, &sc.StudentNumber, &sc.Icon)
 		return sc, err
 	})
 	if err != nil {

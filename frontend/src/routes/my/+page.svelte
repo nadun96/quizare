@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ClassIcon from '$lib/classroom/ClassIcon.svelte';
 	import { localeTag, tr } from '$lib/i18n/i18n.svelte';
 	import { goto } from '$app/navigation';
 	import { api, ApiError } from '$lib/api';
@@ -35,7 +36,7 @@
 	});
 
 	type Attempt = { attempt_id: string; session_title: string; quiz_title: string; state: string; released: boolean; created_at: string };
-	type Cls = { classroom_id: string; name: string; status: string; student_number: string | null; can_edit_id?: boolean };
+	type Cls = { classroom_id: string; name: string; status: string; student_number: string | null; can_edit_id?: boolean; icon?: string };
 	// Your own student ID, where the teacher allows it (D-134).
 	async function changeID(c: Cls) {
 		const v = await promptDialog({ title: c.student_number ? tr("Change your student ID") : tr("Add your student ID"), label: tr("Student ID in {0}", [c.name]), value: c.student_number ?? '', maxlength: 64, confirm: tr("Save"), body: tr("Use the ID your school gave you. Quizzes you’ve already taken keep the ID they were taken with.") });
@@ -123,6 +124,7 @@
 			<ul class="attempts" aria-label={tr("My classrooms")}>
 				{#each classes.rows as c (c.classroom_id)}
 					<li>
+						<ClassIcon id={c.classroom_id} icon={c.icon} size={36} />
 						<div class="min-w-0">
 							<p class="m-0 truncate font-semibold">{#if c.status === 'active'}<a href={'/my/classrooms/' + c.classroom_id}>{c.name}</a>{:else}{c.name}{/if}</p>
 							{#if c.student_number || c.can_edit_id}

@@ -25,6 +25,8 @@ type Access struct {
 	Role          string `json:"role"`
 	// Paused, for a teacher, is why the admin has paused new activities (D-90).
 	Paused string `json:"paused,omitempty"`
+	// Look, for a teacher, is how their new sessions look (D-169).
+	Look string `json:"look,omitempty"`
 }
 
 type Client struct {

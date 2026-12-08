@@ -6,6 +6,7 @@
 	import { api, ApiError } from '$lib/api';
 	import MyFiles from '$lib/drive/MyFiles.svelte';
 	import MyGroups from '$lib/classroom/MyGroups.svelte';
+	import ClassIcon from '$lib/classroom/ClassIcon.svelte';
 	import MyClassPresentations from '$lib/classpres/MyClassPresentations.svelte';
 	import { requireLogin } from '$lib/guard.svelte';
 	import { action, dateLine, kindOf, markLine, statusOf, withTutoring, type ClassroomWork, type WorkItem } from '$lib/my/classroomWork';
@@ -84,7 +85,7 @@
 		<Skeleton lines={6} />
 	{:else}
 		<div>
-			<h1 class="m-0">{work.name}</h1>
+			<h1 class="m-0 flex items-center gap-3"><ClassIcon id={work.classroom_id} icon={work.icon} size={40} />{work.name}</h1>
 			<p class="m-0 small muted">{#if work.teacher}{tr("Teacher: {0}", [work.teacher])}{/if}{#if work.student_number}{tr(" · Your student ID:")} <strong class="tabular">{work.student_number}</strong>{/if}</p>
 			{#if work.description}<p class="m-0 mt-1">{work.description}</p>{/if}
 		</div>
