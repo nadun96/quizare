@@ -11,6 +11,7 @@ export type ClassroomWork = {
 	classroom_id: string;
 	name: string;
 	description: string;
+	icon?: string;
 	teacher: string;
 	status: string;
 	student_number: string | null;

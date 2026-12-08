@@ -69,6 +69,7 @@ func (s *Service) TeacherRoutes(r chi.Router) {
 	s.groupRoutes(r)       // the classroom's groups (D-158)
 	s.studentIDRoutes(r)   // a classroom's student ID pattern (D-162)
 	s.randomGroupRoutes(r) // random groups, genders spread evenly (D-162)
+	s.iconTeacherRoutes(r) // the classroom's icon (D-167)
 }
 
 // StudentRoutes mounts endpoints for any logged-in user (enrolment is by code).
@@ -77,6 +78,7 @@ func (s *Service) StudentRoutes(r chi.Router) {
 	r.Method("POST", "/enrolments", httpx.Handler(s.hEnrol))
 	r.Method("GET", "/my/classrooms", httpx.Handler(s.hMyClassrooms))
 	s.myGroupRoutes(r) // choosing and naming groups (D-158)
+	s.iconRoutes(r)    // classroom icons (D-167)
 	// A student's own ID, where the teacher allows it (D-134).
 	r.Method("PUT", "/my/classrooms/{id}/student-number", httpx.Handler(func(w http.ResponseWriter, r *http.Request) error {
 		var in struct {

@@ -1,25 +1,18 @@
 package auth
 
 import (
-	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"image"
-	"image/color"
-	"image/draw"
-	_ "image/gif" // decoders for uploads
-	"image/jpeg"
-	_ "image/png"
 	"io"
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
-	xdraw "golang.org/x/image/draw"
-	_ "golang.org/x/image/webp"
+
+	"github.com/nadun96/quizplatform/internal/platform/picture"
 
 	qmail "github.com/nadun96/quizplatform/internal/mail"
 	"github.com/nadun96/quizplatform/internal/platform/audit"
@@ -84,14 +77,12 @@ const (
 	// MaxAvatarUpload is the largest picture accepted (the stored one is much smaller).
 	MaxAvatarUpload = 512 << 10
 	avatarSize      = 256
-	maxAvatarPixels = 40_000_000 // refuse decompression bombs before decoding
 )
 
 var (
-	errAvatarTooBig  = httpx.NewError(http.StatusRequestEntityTooLarge, "too_large", "pictures must be 512 KB or smaller")
-	errAvatarFormat  = httpx.Invalid(map[string]string{"avatar": "use a PNG, JPEG, WebP or GIF picture"})
-	errAvatarPixels  = httpx.Invalid(map[string]string{"avatar": "that picture is too large; use one under 8000 × 8000 pixels"})
-	allowedAvatarFmt = map[string]bool{"png": true, "jpeg": true, "gif": true, "webp": true}
+	errAvatarTooBig = httpx.NewError(http.StatusRequestEntityTooLarge, "too_large", "pictures must be 512 KB or smaller")
+	errAvatarFormat = httpx.Invalid(map[string]string{"avatar": "use a PNG, JPEG, WebP or GIF picture"})
+	errAvatarPixels = httpx.Invalid(map[string]string{"avatar": "that picture is too large; use one under 8000 × 8000 pixels"})
 )
 
 // Relations says whether two people share a classroom (a teacher and their
@@ -104,34 +95,16 @@ type Relations interface {
 // SetRelations connects the content module (created after auth).
 func (s *Service) SetRelations(r Relations) { s.relations = r }
 
-// processAvatar decodes an upload and re-encodes it as a square 256×256
-// JPEG on white. Only pixels survive: no EXIF (location, camera), no
-// comments, no polyglot tricks.
+// processAvatar re-encodes an upload as a square 256×256 JPEG on white.
 func processAvatar(data []byte) ([]byte, error) {
-	cfg, format, err := image.DecodeConfig(bytes.NewReader(data))
-	if err != nil || !allowedAvatarFmt[format] {
+	img, err := picture.Square(data, avatarSize)
+	switch {
+	case errors.Is(err, picture.ErrFormat):
 		return nil, errAvatarFormat
-	}
-	if cfg.Width < 1 || cfg.Height < 1 || cfg.Width > 8000 || cfg.Height > 8000 || cfg.Width*cfg.Height > maxAvatarPixels {
+	case errors.Is(err, picture.ErrPixels):
 		return nil, errAvatarPixels
 	}
-	src, _, err := image.Decode(bytes.NewReader(data))
-	if err != nil {
-		return nil, errAvatarFormat
-	}
-	// Centre square crop.
-	b := src.Bounds()
-	side := min(b.Dx(), b.Dy())
-	crop := image.Rect(b.Min.X+(b.Dx()-side)/2, b.Min.Y+(b.Dy()-side)/2, 0, 0)
-	crop.Max = crop.Min.Add(image.Pt(side, side))
-	dst := image.NewRGBA(image.Rect(0, 0, avatarSize, avatarSize))
-	draw.Draw(dst, dst.Bounds(), image.NewUniform(color.White), image.Point{}, draw.Src)
-	xdraw.CatmullRom.Scale(dst, dst.Bounds(), src, crop, xdraw.Over, nil)
-	var out bytes.Buffer
-	if err := jpeg.Encode(&out, dst, &jpeg.Options{Quality: 85}); err != nil {
-		return nil, err
-	}
-	return out.Bytes(), nil
+	return img, err
 }
 
 // SetAvatar stores a new profile picture and returns its version.
