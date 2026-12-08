@@ -22,6 +22,9 @@
 	import '@fontsource-variable/fredoka';
 	import '$lib/poll/toon.css';
 	import { lookAttrs, type Look } from '$lib/look.svelte';
+	import { roomPath, ScreenWatch } from '$lib/deck/deck.svelte';
+	import RoomScreen from '$lib/deck/RoomScreen.svelte';
+	import RoomSlides from '$lib/deck/RoomSlides.svelte';
 
 	const code = (page.params.code ?? '').toUpperCase();
 	let access = $state<MeetingAccess | null>(null);
@@ -48,6 +51,13 @@
 		);
 	});
 
+	// Slides on the meeting's screen (D-170), followed while in the call.
+	const slides = new ScreenWatch(() => roomPath('meetings', access?.meeting.id ?? ''));
+	let slidesOpen = $state(false);
+	$effect(() => {
+		if (joined && access) slides.start();
+		return () => slides.stop();
+	});
 	onDestroy(() => call.leave());
 
 	async function toggle(what: 'mic' | 'cam') {
@@ -88,7 +98,7 @@
 	// Participants may look at the people instead while the host shows the board.
 	let peopleView = $state(false);
 	$effect(() => {
-		if (!board.open) peopleView = false;
+		if (!board.open && !slides.screen) peopleView = false;
 	});
 	const showBoard = $derived(board.open && !peopleView);
 
@@ -99,7 +109,7 @@
 	]);
 	// The stage: the board, else shared screens, else everyone's video. People
 	// go to the strip whenever something else has the stage.
-	const stage = $derived(showBoard ? 'board' : screens.length ? 'screens' : 'people');
+	const stage = $derived(slides.screen && !peopleView ? 'slides' : showBoard ? 'board' : screens.length ? 'screens' : 'people');
 	const count = $derived(call.people.length + 1);
 	const linkLabel: Record<string, string> = { new: 'Connecting…', connecting: 'Connecting…', disconnected: 'Reconnecting…', failed: 'Can’t connect: a network blocks it' };
 	// A link only comes up once one side has something to send.
@@ -223,7 +233,9 @@
 		<main class="stage">
 			<!-- The box inside the stage's padding: what the tiles must fit. -->
 			<div class="fitbox" bind:clientWidth={stageW} bind:clientHeight={stageH}>
-			{#if stage === 'board'}
+			{#if stage === 'slides' && slides.screen}
+				<div class="slides-box"><RoomScreen kind="meetings" roomId={access.meeting.id} screen={slides.screen} control={host} onchange={(sc) => (slides.screen = sc)} /></div>
+			{:else if stage === 'board'}
 				<Whiteboard {board} client={call.boardClient} teacher={host} title={tr("{0} whiteboard", [access.meeting.title])} fit />
 			{:else if stage === 'screens'}
 				<div class="tiles" style:--cols={grid.cols} style:--tw="{grid.w}px">
@@ -289,6 +301,14 @@
 					<Icon name={peopleView ? 'brush' : 'users'} size={18} /><span class="lbl">{peopleView ? tr("Whiteboard") : tr("People")}</span>
 				</button>
 			{/if}
+			<button class="btn" class:btn-primary={!!slides.screen} aria-pressed={slidesOpen} onclick={() => (slidesOpen = !slidesOpen)} title={host ? tr("Show slides") : tr("Slides")}>
+				<Icon name="image" size={18} /><span class="lbl">{tr("Slides")}</span>
+			</button>
+			{#if !host && slides.screen}
+				<button class="btn" aria-pressed={!peopleView} onclick={() => (peopleView = !peopleView)} title={peopleView ? tr("Show the slides") : tr("Show the people")}>
+					<Icon name={peopleView ? 'image' : 'users'} size={18} /><span class="lbl">{peopleView ? tr("Slides") : tr("People")}</span>
+				</button>
+			{/if}
 			<button class="btn" class:btn-warning={call.hand} aria-pressed={call.hand} onclick={() => call.setHand(!call.hand)} title={call.hand ? tr("Lower hand") : tr("Raise hand")}>
 				<Icon name="hand" size={18} /><span class="lbl">{call.hand ? tr("Lower hand") : tr("Raise hand")}</span>
 			</button>
@@ -296,11 +316,19 @@
 			{#if host}<button class="btn btn-error btn-outline" onclick={endForAll}><span class="lbl">{tr("End for all")}</span><span class="sm-only">{tr("End")}</span></button>{/if}
 			<button class="btn btn-error" onclick={() => call.leave()} title={tr("Leave")}><Icon name="logout" size={18} /><span class="lbl">{tr("Leave")}</span></button>
 		</div>
+		{#if slidesOpen}
+			<aside class="slides-panel card card-border bg-base-100 p-3 vstack gap-2" aria-label={tr("Slides")}>
+				<div class="flex items-center gap-2"><h2 class="m-0 grow text-sm">{tr("Slides")}</h2><IconBtn icon="x" label={tr("Close")} hint={tr("Close the slides")} class="btn-ghost btn-xs" onclick={() => (slidesOpen = false)} /></div>
+				<RoomSlides kind="meetings" roomId={access.meeting.id} teacher={host} screen={slides.screen} onscreen={(sc) => (slides.screen = sc)} />
+			</aside>
+		{/if}
 	</div>
 {/if}
 </div>
 
 <style>
+	.slides-box { width: 100%; height: 100%; overflow: auto; display: grid; align-items: center; }
+	.slides-panel { position: fixed; right: 0.75rem; top: 4rem; bottom: 5.5rem; width: min(24rem, calc(100vw - 1.5rem)); overflow: auto; z-index: 30; }
 	.look-root.classic { background: none; }
 	.look-root:not(.classic) { min-height: 100dvh; }
 	.center-screen { min-height: 100dvh; display: grid; place-items: center; padding: 1rem; overflow: hidden; }

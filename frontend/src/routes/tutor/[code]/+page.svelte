@@ -2,6 +2,9 @@
 	import '@fontsource-variable/fredoka';
 	import '$lib/poll/toon.css';
 	import { lookAttrs } from '$lib/look.svelte';
+	import { roomPath, ScreenWatch } from '$lib/deck/deck.svelte';
+	import RoomScreen from '$lib/deck/RoomScreen.svelte';
+	import RoomSlides from '$lib/deck/RoomSlides.svelte';
 	import { localeTag, tr } from '$lib/i18n/i18n.svelte';
 	// A tutoring session's room (D-59): the waiting room, the broadcast, the
 	// teacher's controls, raised hands, chat, breakout groups (D-79) and
@@ -51,7 +54,7 @@
 	const media = new SessionMedia(() => audioHost, (m) => toast(m, 'error'));
 	media.forceRelay = page.url.searchParams.get('relay') === '1'; // checking the relay (D-83)
 	let socket: TutorSocket | null = null;
-	type Side = 'chat' | 'people' | 'groups' | 'recordings' | 'attendance' | 'resources' | 'board' | 'poll' | 'settings';
+	type Side = 'chat' | 'people' | 'groups' | 'recordings' | 'attendance' | 'resources' | 'board' | 'poll' | 'slides' | 'settings';
 	let side = $state<Side>('chat');
 	// The side panel (D-116): opened from the toolbar under the video, docked
 	// beside it or floating over it, as the person chose last on this device.
@@ -467,7 +470,14 @@
 		attendance = (await client.get<{ attendance: Attendee[] }>(`/api/sessions/${sid()}/attendance`)).attendance;
 	}
 	const minutes = (s: number) => Math.round(s / 60);
-	const panelTitle = $derived<Record<Side, string>>({ chat: 'Chat', people: 'People', groups: 'Groups', recordings: 'Recordings', attendance: 'Attendance', resources: 'Resources', board: 'Whiteboard', poll: teacher ? 'Polls' : 'Poll', settings: 'Session settings' });
+	const panelTitle = $derived<Record<Side, string>>({ chat: 'Chat', people: 'People', groups: 'Groups', recordings: 'Recordings', attendance: 'Attendance', resources: 'Resources', board: 'Whiteboard', poll: teacher ? 'Polls' : 'Poll', slides: 'Slides', settings: 'Session settings' });
+	// Slides on the session's screen (D-170), followed while here.
+	const roomScreen = new ScreenWatch(() => roomPath('tutoring', view?.session.id ?? ''));
+	const sessionId = $derived(view?.session.id ?? '');
+	$effect(() => {
+		if (sessionId) roomScreen.start();
+		return () => roomScreen.stop();
+	});
 	async function leave() {
 		if (recordingHere && !(await confirmDialog({ title: tr("Leave and stop recording?"), body: tr("The recording runs in this browser, so leaving stops and saves it."), confirm: tr("Leave") }))) return;
 		goto(auth.home());
@@ -584,6 +594,7 @@
 					{/if}
 					{#if view.recording && isBroadcaster(view)}<p class="alert alert-soft alert-error py-2 m-0" role="status">{tr("You’re presenting: your screen and voice are being recorded.")}</p>{/if}
 					{#if media.needsClick}<button class="btn btn-primary" onclick={() => media.startAudio()}>{tr("Click to hear the session")}</button>{/if}
+					{#if roomScreen.screen}<RoomScreen kind="tutoring" roomId={view.session.id} screen={roomScreen.screen} control={teacher} onchange={(sc) => (roomScreen.screen = sc)} />{/if}
 					<div class="main-room" class:mini={!!group}>
 					{#if boardShown}
 						<!-- The board with the broadcast, as the layout says (TS-FR-67). -->
@@ -646,6 +657,8 @@
 							{:else if side === 'recordings'}
 								<RecordingsList {client} {recordings} meId={view.me.user_id} leadOf={(r) => r.lead} onchange={loadRecordings} />
 								{#if !recordings.length && !teacher}<p class="small muted m-0">{tr("Your teacher chooses whether students can watch recordings.")}</p>{/if}
+							{:else if side === 'slides'}
+								<RoomSlides kind="tutoring" roomId={view.session.id} classroomId={view.session.classroom_id} {teacher} screen={roomScreen.screen} onscreen={(sc) => (roomScreen.screen = sc)} />
 							{:else if side === 'poll' && teacher}
 								<SessionPolls {client} {view} />
 							{:else if side === 'poll' && view.session.poll_code}
@@ -729,6 +742,7 @@
 				</div>
 				<div class="group panels" aria-label={tr("Panels")}>
 					{@render tool('chat', 'Chat', () => show('chat'), { on: panelOpen && side === 'chat', pressed: panelOpen && side === 'chat' })}
+					{@render tool('image', 'Slides', () => show('slides'), { on: panelOpen && side === 'slides', pressed: panelOpen && side === 'slides', badge: roomScreen.screen ? 'on' : '' })}
 					{#if teacher || view.session.poll_code}
 						{@render tool('chart', teacher ? 'Polls' : 'Poll', () => show('poll'), { on: panelOpen && side === 'poll', pressed: panelOpen && side === 'poll', badge: view.session.poll_code ? 'live' : '' })}
 					{/if}

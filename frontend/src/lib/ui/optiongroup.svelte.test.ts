@@ -62,7 +62,7 @@ describe('SettingsEditor (D-63)', () => {
 		});
 		flushSync();
 		const titles = [...target.querySelectorAll('.s-title')].map((e) => e.textContent);
-		expect(titles).toEqual(['Starting', 'Marking and feedback']);
+		expect(titles).toEqual(['Starting', 'Marking and feedback', 'Polls, meetings and tutoring']);
 		expect(target.querySelector('.s-sum')!.textContent).toBe('Countdown: 45 s; Start: on admission');
 		expect(target.textContent).toContain('1 set here');
 		const save = [...target.querySelectorAll('button')].find((b) => b.textContent === 'Save settings')!;

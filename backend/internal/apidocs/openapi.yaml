@@ -287,6 +287,103 @@ paths:
       tags: [auth]
       summary: Remove my profile picture
       responses: { '204': { description: 'Removed' }, '401': { $ref: '#/components/responses/Unauthorized' } }
+  /api/rooms/{kind}/{id}/slides:
+    parameters: [{ name: kind, in: path, required: true, schema: { type: string, enum: [meetings, tutoring] } }, { $ref: '#/components/parameters/id' }]
+    get:
+      operationId: getRoomSlides
+      tags: [presentations]
+      summary: 'A meeting''s or tutoring session''s slides as the asker sees them: whether they control them, whether students may upload, the screen, and the decks (D-170)'
+      responses: { '200': { description: 'OK', content: { application/json: { schema: { type: object } } } }, '404': { $ref: '#/components/responses/NotFound' } }
+    put:
+      operationId: putRoomSlides
+      tags: [presentations]
+      summary: 'Register a tutoring session''s room with its classroom, or let students upload slides (the room''s teacher)'
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { classroom_id: { type: string }, student_decks: { type: boolean } } } } } }
+      responses: { '200': { description: 'OK', content: { application/json: { schema: { type: object } } } }, '404': { $ref: '#/components/responses/NotFound' } }
+  /api/rooms/{kind}/{id}/screen:
+    parameters: [{ name: kind, in: path, required: true, schema: { type: string, enum: [meetings, tutoring] } }, { $ref: '#/components/parameters/id' }]
+    get:
+      operationId: getRoomScreen
+      tags: [presentations]
+      summary: 'What''s on the room''s screen, to follow'
+      responses: { '200': { description: 'OK', content: { application/json: { schema: { type: object } } } }, '404': { $ref: '#/components/responses/NotFound' } }
+    put:
+      operationId: putRoomScreen
+      tags: [presentations]
+      summary: 'Show a deck (teacher); presenter owner hands the controls to whoever uploaded it, and showing the deck already on keeps its slide'
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { deck_id: { type: string }, presenter: { type: string, enum: ['', owner] } } } } } }
+      responses: { '200': { description: 'OK', content: { application/json: { schema: { type: object } } } }, '404': { $ref: '#/components/responses/NotFound' } }
+    delete:
+      operationId: deleteRoomScreen
+      tags: [presentations]
+      summary: 'Take it off the screen: the teacher, or the presenter their own'
+      responses: { '204': { description: 'Done' }, '404': { $ref: '#/components/responses/NotFound' } }
+  /api/rooms/{kind}/{id}/screen/slide:
+    parameters: [{ name: kind, in: path, required: true, schema: { type: string, enum: [meetings, tutoring] } }, { $ref: '#/components/parameters/id' }]
+    put:
+      operationId: putRoomScreenSlide
+      tags: [presentations]
+      summary: 'Turn to a slide: the teacher, or the presenter'
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { n: { type: integer, minimum: 1 } } } } } }
+      responses: { '200': { description: 'OK', content: { application/json: { schema: { type: object } } } }, '404': { $ref: '#/components/responses/NotFound' } }
+  /api/rooms/{kind}/{id}/decks:
+    parameters: [{ name: kind, in: path, required: true, schema: { type: string, enum: [meetings, tutoring] } }, { $ref: '#/components/parameters/id' }]
+    post:
+      operationId: postRoomDeck
+      tags: [presentations]
+      summary: 'Start a deck from a file; slides come next (the teacher, or students when allowed)'
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { title: { type: string }, file_name: { type: string }, slides: { type: integer, minimum: 1, maximum: 100 } } } } } }
+      responses: { '201': { description: 'Created', content: { application/json: { schema: { type: object } } } }, '404': { $ref: '#/components/responses/NotFound' } }
+  /api/rooms/{kind}/{id}/presentations:
+    parameters: [{ name: kind, in: path, required: true, schema: { type: string, enum: [meetings, tutoring] } }, { $ref: '#/components/parameters/id' }]
+    get:
+      operationId: getRoomPresentations
+      tags: [presentations]
+      summary: 'The teacher''s presentations that can be shown here'
+      responses: { '200': { description: 'OK', content: { application/json: { schema: { type: object } } } }, '404': { $ref: '#/components/responses/NotFound' } }
+  /api/rooms/{kind}/{id}/decks/from-presentation:
+    parameters: [{ name: kind, in: path, required: true, schema: { type: string, enum: [meetings, tutoring] } }, { $ref: '#/components/parameters/id' }]
+    post:
+      operationId: postRoomDeckFromPresentation
+      tags: [presentations]
+      summary: 'Copy one of the teacher''s presentations into the room, ready to show'
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { presentation_id: { type: string } } } } } }
+      responses: { '201': { description: 'Created', content: { application/json: { schema: { type: object } } } }, '404': { $ref: '#/components/responses/NotFound' } }
+  /api/rooms/{kind}/{id}/decks/convert:
+    parameters: [{ name: kind, in: path, required: true, schema: { type: string, enum: [meetings, tutoring] } }, { $ref: '#/components/parameters/id' }]
+    post:
+      operationId: postRoomDeckConvert
+      tags: [presentations]
+      summary: 'Turn PowerPoint into a PDF through the room''s teacher''s Google Drive'
+      requestBody: { required: true, content: { application/octet-stream: { schema: { type: string, format: binary } } } }
+      responses: { '200': { description: 'The PDF', content: { application/pdf: { schema: { type: string, format: binary } } } }, '404': { $ref: '#/components/responses/NotFound' } }
+  /api/decks/{id}/slides/{n}:
+    parameters: [{ $ref: '#/components/parameters/id' }, { name: n, in: path, required: true, schema: { type: integer, minimum: 1 } }]
+    put:
+      operationId: putDeckSlide
+      tags: [presentations]
+      summary: 'Upload a slide (multipart, the JPEG as image and its text as text), the deck''s owner'
+      requestBody: { required: true, content: { multipart/form-data: { schema: { type: object, properties: { image: { type: string, format: binary }, text: { type: string } } } } } }
+      responses: { '204': { description: 'Done' }, '404': { $ref: '#/components/responses/NotFound' } }
+    get:
+      operationId: getDeckSlide
+      tags: [presentations]
+      summary: 'A slide: the teacher''s of any deck, one''s own, or what''s on the screen'
+      responses: { '200': { description: 'The slide', content: { image/jpeg: { schema: { type: string, format: binary } } } }, '404': { $ref: '#/components/responses/NotFound' } }
+  /api/decks/{id}/finish:
+    parameters: [{ $ref: '#/components/parameters/id' }]
+    post:
+      operationId: postDeckFinish
+      tags: [presentations]
+      summary: 'Every slide is in'
+      responses: { '200': { description: 'OK', content: { application/json: { schema: { type: object } } } }, '404': { $ref: '#/components/responses/NotFound' } }
+  /api/decks/{id}:
+    parameters: [{ $ref: '#/components/parameters/id' }]
+    delete:
+      operationId: deleteDeck
+      tags: [presentations]
+      summary: 'Delete a deck: the teacher any, a student their own while it isn''t on the screen'
+      responses: { '204': { description: 'Done' }, '404': { $ref: '#/components/responses/NotFound' } }
   /api/teacher/classrooms/{id}/meetings:
     parameters: [{ $ref: '#/components/parameters/id' }]
     get:

@@ -65,6 +65,7 @@ When a session is created, defaults, platform, teacher and the classroom-to-quiz
 | `team_mode` | quiz, session | `off` | `off`, `manual`, `random`, `categories`, `self` (D-44) |
 | `team_acceptance` | quiz, session | `all` | `all`, `first`, `captain`, `best` |
 | `team_calc` | quiz, session | `sum` | `sum`, `average`, `max`, `min` (with `team_acceptance=all`) |
+| `activity_look` | teacher | `cartoon` | `cartoon`, `classic`: how the teacher's new polls, meetings and tutoring sessions look; each can be changed afterwards (D-169) |
 
 **Not settings.** Time extensions and pauses *accumulate* rather than override, so they live on the session (`extension_sec`) and the attempt (`extension_sec`, remaining ms), not in `Overrides` (D-10).
 
