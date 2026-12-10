@@ -33,7 +33,7 @@ var lists = []string{ListLive, ListUpcoming, ListOverdue, ListPending}
 
 // Item is one thing on the dashboard.
 type Item struct {
-	Kind      string     `json:"kind"` // quiz, tutorial, presentation, meeting, poll, marking, enrolment
+	Kind      string     `json:"kind"` // quiz, tutorial, presentation, meeting, poll, marking, enrolment, group_presentation, peer_review
 	ID        string     `json:"id"`
 	Title     string     `json:"title"`
 	Classroom string     `json:"classroom"`
