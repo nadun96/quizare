@@ -1,4 +1,5 @@
 <script lang="ts">
+	import LectureBanner from '$lib/lecture/LectureBanner.svelte';
 	import { tr } from '$lib/i18n/i18n.svelte';
 	// A student in a live presentation (D-77, PR-FR-11): the teacher's slide,
 	// and, when the teacher allows, looking back on one's own with a button to
@@ -117,6 +118,7 @@
 <svelte:document onfullscreenchange={() => (full = !!document.fullscreenElement)} />
 
 <div class="page-container viewer">
+	<LectureBanner presentationId={id} />
 	{#if problem}
 		<div class="card card-border bg-base-100 shadow-sm p-6 text-center vstack" role="alert">
 			<h1 class="m-0">{tr("Can’t join")}</h1>

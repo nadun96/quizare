@@ -110,9 +110,11 @@ type Poll struct {
 	TeacherID   string  `json:"teacher_id"`
 	ClassroomID *string `json:"classroom_id"`
 	TopicID     *string `json:"topic_id"` // under this topic of the classroom (D-147)
-	Title       string  `json:"title"`
-	JoinCode    string  `json:"join_code"`
-	JoinURL     string  `json:"join_url"`
+	// PresentationID: a lecture presentation it belongs to (D-176).
+	PresentationID *string `json:"presentation_id"`
+	Title          string  `json:"title"`
+	JoinCode       string  `json:"join_code"`
+	JoinURL        string  `json:"join_url"`
 	Settings
 	Status            string     `json:"status"`
 	CurrentIndex      int        `json:"current_index"`
@@ -128,27 +130,29 @@ type Poll struct {
 }
 
 type PollInput struct {
-	Title       *string   `json:"title"`
-	ClassroomID *string   `json:"classroom_id"`
-	TopicID     *string   `json:"topic_id"` // sets the classroom too; "" takes it out of a topic
-	Settings    *Settings `json:"settings"`
+	Title       *string `json:"title"`
+	ClassroomID *string `json:"classroom_id"`
+	TopicID     *string `json:"topic_id"` // sets the classroom too; "" takes it out of a topic
+	// PresentationID: on a new poll, a presentation it belongs to; brings its topic (D-176).
+	PresentationID *string   `json:"presentation_id"`
+	Settings       *Settings `json:"settings"`
 }
 
 // PollFilter narrows a teacher's list of polls.
-type PollFilter struct{ Status, ClassroomID, TopicID string }
+type PollFilter struct{ Status, ClassroomID, TopicID, PresentationID string }
 
 const pollCols = `p.id, p.teacher_id, p.classroom_id, p.topic_id, p.title, p.join_code, p.identity, p.audience, p.pacing, p.show_results,
 	p.allow_edit, p.status, p.current_index, p.revealed, p.created_at, p.opened_at, p.closed_at,
 	(SELECT count(*) FROM poll.participants x WHERE x.poll_id = p.id),
 	p.scoring, p.speed_bonus, p.leaderboard, p.show_answers, p.names, p.answers_revealed, p.question_started_at,
-	p.groups, p.group_acceptance, p.group_calc, p.board_open, p.look`
+	p.groups, p.group_acceptance, p.group_calc, p.board_open, p.look, p.presentation_id::text`
 
 func (s *Service) scanPoll(row pgx.Row) (*Poll, error) {
 	var p Poll
 	err := row.Scan(&p.ID, &p.TeacherID, &p.ClassroomID, &p.TopicID, &p.Title, &p.JoinCode, &p.Identity, &p.Audience, &p.Pacing,
 		&p.ShowResults, &p.AllowEdit, &p.Status, &p.CurrentIndex, &p.Revealed, &p.CreatedAt, &p.OpenedAt, &p.ClosedAt, &p.Participants,
 		&p.Scoring, &p.SpeedBonus, &p.Leaderboard, &p.ShowAnswers, &p.Names, &p.AnswersRevealed, &p.QuestionStartedAt,
-		&p.Groups, &p.GroupAcceptance, &p.GroupCalc, &p.BoardOpen, &p.Look)
+		&p.Groups, &p.GroupAcceptance, &p.GroupCalc, &p.BoardOpen, &p.Look, &p.PresentationID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, httpx.ErrNotFound
 	}
@@ -320,6 +324,20 @@ func (s *Service) CreatePoll(ctx context.Context, teacherID string, in PollInput
 	if in.ClassroomID != nil && *in.ClassroomID == "" {
 		in.ClassroomID = nil
 	}
+	var presentation *string
+	if in.PresentationID != nil && *in.PresentationID != "" {
+		// A lecture's poll (D-176): in the presentation's topic.
+		var topicID string
+		err := s.pool.QueryRow(ctx, `SELECT topic_id::text FROM presentation.presentations WHERE id::text = $1 AND content.teaches_topic(topic_id, $2)`,
+			*in.PresentationID, teacherID).Scan(&topicID)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, httpx.Invalid(map[string]string{"presentation_id": "one of your presentations"})
+		}
+		if err != nil {
+			return nil, err
+		}
+		in.TopicID, in.ClassroomID, presentation = &topicID, nil, in.PresentationID
+	}
 	topic, classroom, err := s.bindTopic(ctx, teacherID, in.TopicID, in.ClassroomID)
 	if err != nil {
 		return nil, err
@@ -331,10 +349,10 @@ func (s *Service) CreatePoll(ctx context.Context, teacherID string, in PollInput
 	for attempt := 0; ; attempt++ {
 		var id string
 		err := s.pool.QueryRow(ctx, `INSERT INTO poll.polls (teacher_id, classroom_id, topic_id, title, join_code, identity, audience, pacing, show_results, allow_edit,
-			scoring, speed_bonus, leaderboard, show_answers, names, groups, group_acceptance, group_calc, look)
-			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19) RETURNING id`,
+			scoring, speed_bonus, leaderboard, show_answers, names, groups, group_acceptance, group_calc, look, presentation_id)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20) RETURNING id`,
 			teacherID, in.ClassroomID, topic, title, "P"+newCode(5), st.Identity, st.Audience, st.Pacing, st.ShowResults, st.AllowEdit,
-			st.Scoring, st.SpeedBonus, st.Leaderboard, st.ShowAnswers, st.Names, st.Groups, st.GroupAcceptance, st.GroupCalc, st.Look).Scan(&id)
+			st.Scoring, st.SpeedBonus, st.Leaderboard, st.ShowAnswers, st.Names, st.Groups, st.GroupAcceptance, st.GroupCalc, st.Look, presentation).Scan(&id)
 		if err != nil && strings.Contains(err.Error(), "join_code") && attempt < 5 {
 			continue // code collision
 		}
@@ -372,8 +390,8 @@ var PollSorts = page.Sorts{"created": "p.created_at", "title": "lower(p.title)",
 // code and filtered by status, and how many there are.
 func (s *Service) ListPolls(ctx context.Context, teacherID string, f PollFilter, pg page.Request) ([]*Poll, int, error) {
 	where := ` FROM poll.polls p WHERE p.teacher_id=$1 AND p.archived_at IS NULL AND ($2 = '' OR p.title ILIKE $2 OR p.join_code ILIKE $2) AND ($3 = '' OR p.status = $3)
-		AND ($4 = '' OR p.classroom_id::text = $4) AND ($5 = '' OR p.topic_id::text = $5)`
-	args := []any{teacherID, pg.Like(), f.Status, f.ClassroomID, f.TopicID}
+		AND ($4 = '' OR p.classroom_id::text = $4) AND ($5 = '' OR p.topic_id::text = $5) AND ($6 = '' OR p.presentation_id::text = $6)`
+	args := []any{teacherID, pg.Like(), f.Status, f.ClassroomID, f.TopicID, f.PresentationID}
 	var total int
 	if err := s.pool.QueryRow(ctx, `SELECT count(*)`+where, args...).Scan(&total); err != nil {
 		return nil, 0, err
@@ -1673,4 +1691,29 @@ func (s *Service) Moderate(ctx context.Context, teacherID, pollID string, in Mod
 	}
 	s.hub.markDirty(pollID, q.ID)
 	return nil
+}
+
+// LecturePoll is a poll open in a lecture presentation, for its students (D-176).
+type LecturePoll struct {
+	Title     string `json:"title"`
+	JoinCode  string `json:"join_code"`
+	BoardOpen bool   `json:"board_open"`
+	Groups    string `json:"groups"`
+}
+
+// LecturePolls are a presentation's open polls, for a student of its course.
+func (s *Service) LecturePolls(ctx context.Context, userID, presentationID string) ([]LecturePoll, error) {
+	rows, err := s.pool.Query(ctx, `SELECT p.title, p.join_code, p.board_open, p.groups FROM poll.polls p
+		JOIN presentation.presentations pr ON pr.id = p.presentation_id
+		JOIN content.topics tp ON tp.id = pr.topic_id JOIN content.modules m ON m.id = tp.module_id
+		WHERE p.presentation_id::text = $1 AND p.status = 'open'
+			AND (content.teaches(m.classroom_id, $2) OR EXISTS (SELECT 1 FROM content.enrolments e WHERE e.classroom_id = m.classroom_id AND e.user_id = $2 AND e.status = 'active'))
+		ORDER BY p.opened_at DESC NULLS LAST`, presentationID, userID)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (LecturePoll, error) {
+		var l LecturePoll
+		return l, r.Scan(&l.Title, &l.JoinCode, &l.BoardOpen, &l.Groups)
+	})
 }

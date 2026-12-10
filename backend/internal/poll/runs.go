@@ -41,10 +41,11 @@ type RunReport struct {
 
 // RunQuestion is a question as it was in the run.
 type RunQuestion struct {
-	ID     string  `json:"id"`
-	Text   string  `json:"text"`
-	Type   string  `json:"type"`
-	Points float64 `json:"points"`
+	ID     string          `json:"id"`
+	Text   string          `json:"text"`
+	Type   string          `json:"type"`
+	Points float64         `json:"points"`
+	Body   json.RawMessage `json:"body,omitempty"` // its options, to name the choices
 }
 
 // RunParticipant is one person's part in a run.
@@ -70,7 +71,7 @@ func endRun(ctx context.Context, tx pgx.Tx, pollID string, at time.Time) error {
 			participants = (SELECT count(*) FROM poll.participants x WHERE x.poll_id = $1),
 			answers = (SELECT count(*) FROM poll.responses r WHERE r.poll_id = $1),
 			snapshot = jsonb_build_object(
-				'questions', coalesce((SELECT jsonb_agg(jsonb_build_object('id', q.id, 'text', q.text, 'type', q.type, 'points', q.points) ORDER BY q.position)
+				'questions', coalesce((SELECT jsonb_agg(jsonb_build_object('id', q.id, 'text', q.text, 'type', q.type, 'points', q.points, 'body', q.body) ORDER BY q.position)
 					FROM poll.questions q WHERE q.poll_id = $1), '[]'::jsonb),
 				'people', coalesce((SELECT jsonb_agg(jsonb_build_object('id', pa.id, 'user_id', pa.user_id, 'name', coalesce(u.name, pa.nickname, ''),
 						'score', coalesce((SELECT sum(r.score) FROM poll.responses r WHERE r.participant_id = pa.id AND NOT r.hidden), 0),

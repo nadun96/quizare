@@ -76,7 +76,7 @@ export function fill(text: string, params?: Record<string, string | number>): st
 
 /** The text for key in the current language, with {placeholders} filled. */
 export function t(key: Key, params?: Record<string, string | number>): string {
-	const own = DICTS[i18n.locale][key];
+	const own = i18n.locale === 'en' ? undefined : DICTS[i18n.locale][key];
 	return fill(own ?? courseWords(en[key]), params);
 }
 

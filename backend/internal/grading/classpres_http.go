@@ -149,6 +149,7 @@ func (s *Service) presTeacherRoutes(r chi.Router) {
 }
 
 func (s *Service) presStudentRoutes(r chi.Router) {
+	s.myPeerRoutes(r) // peer reviews (D-174)
 	r.Method("GET", "/my/classrooms/{id}/presentations", httpx.Handler(func(w http.ResponseWriter, r *http.Request) error {
 		v, err := s.MyPresentations(r.Context(), uid(r), chi.URLParam(r, "id"))
 		return jsonOr(w, http.StatusOK, v, err)

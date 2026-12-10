@@ -54,7 +54,7 @@ describe('LiveLinks', () => {
 	});
 	test('a session link offers student IDs and leaves teams out when there are none', async () => {
 		const v = await render({ scope: 'live_session', targetId: 's1', teams: false });
-		expect(v.target.textContent).toContain('Classroom student IDs');
+		expect(v.target.textContent).toContain('Course student IDs');
 		expect(v.target.textContent).not.toContain('Teams');
 		v.target.querySelector<HTMLInputElement>('input[value="student_id"]')!.click();
 		v.target.querySelector('form')!.requestSubmit();

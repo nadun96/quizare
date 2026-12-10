@@ -120,6 +120,10 @@ export type PollSettings = {
 
 export type Poll = PollSettings & {
 	id: string;
+	/** Its whiteboard is open (D-47). */
+	board_open?: boolean;
+	/** The lecture presentation it belongs to (D-176). */
+	presentation_id?: string | null;
 	teacher_id: string;
 	classroom_id: string | null;
 	topic_id: string | null;
