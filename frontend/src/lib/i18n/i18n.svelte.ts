@@ -76,7 +76,17 @@ export function fill(text: string, params?: Record<string, string | number>): st
 
 /** The text for key in the current language, with {placeholders} filled. */
 export function t(key: Key, params?: Record<string, string | number>): string {
-	return fill(DICTS[i18n.locale][key] ?? en[key], params);
+	const own = DICTS[i18n.locale][key];
+	return fill(own ?? courseWords(en[key]), params);
+}
+
+/**
+ * Classrooms are called courses (D-172): English text, and any phrase not
+ * translated yet, says "course" for "classroom". The product's name stays.
+ */
+export function courseWords(s: string): string {
+	if (!s.includes('lassroom')) return s;
+	return s.replace(/\b(Classroom Quiz)\b|\b([Cc])lassroom(s?)\b/g, (_m, brand: string | undefined, c: string, pl: string) => brand ?? (c === 'C' ? 'Course' : 'course') + pl);
 }
 
 /**
@@ -85,7 +95,7 @@ export function t(key: Key, params?: Record<string, string | number>): string {
  */
 export function tr(text: string | null | undefined, params?: unknown[]): string {
 	if (text == null) return '';
-	const s = i18n.phrases[text] ?? text;
+	const s = i18n.phrases[text] ?? courseWords(text);
 	return params ? s.replace(/\{(\d+)\}/g, (m, i: string) => String(params[Number(i)] ?? '')) : s;
 }
 

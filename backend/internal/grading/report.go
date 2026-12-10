@@ -346,6 +346,13 @@ func (s *Service) ScopedReport(ctx context.Context, teacherID, classroomID, scop
 		WHERE p.classroom_id = $1 AND p.scoring AND p.identity <> 'anonymous' AND p.status <> 'draft' AND mx.points > 0
 		GROUP BY pa.user_id, p.id, mx.points
 		UNION ALL
+		-- Earlier runs of the poll, kept when they ended (D-173).
+		SELECT pe->>'user_id', 'poll:' || p.id::text, (pe->>'score')::float8, mx.points::float8, 100 * (pe->>'score')::float8 / mx.points::float8, true
+		FROM poll.polls p JOIN poll.runs ru ON ru.poll_id = p.id AND ru.snapshot IS NOT NULL
+		CROSS JOIN LATERAL jsonb_array_elements(ru.snapshot->'people') pe
+		CROSS JOIN LATERAL (SELECT sum(x.points) AS points FROM poll.questions x WHERE x.poll_id = p.id AND x.key IS NOT NULL) mx
+		WHERE p.classroom_id = $1 AND p.scoring AND p.identity <> 'anonymous' AND p.status <> 'draft' AND mx.points > 0 AND pe->>'user_id' IS NOT NULL
+		UNION ALL
 		SELECT o.user_id, 'offline:' || o.assignment_id, o.score, o.max_marks, 100 * o.score / o.max_marks, true
 		FROM (`+offlineMarksSQL+`) o
 		UNION ALL

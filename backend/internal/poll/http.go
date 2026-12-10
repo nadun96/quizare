@@ -36,6 +36,7 @@ func (s *Service) TeacherRoutes(r chi.Router) {
 	r.Method("POST", "/polls/{id}/status", httpx.Handler(s.hStatus))
 	r.Method("POST", "/polls/{id}/present", httpx.Handler(s.hPresent))
 	r.Method("POST", "/polls/{id}/reset", httpx.Handler(s.hReset))
+	s.runRoutes(r) // poll sessions (D-173)
 	r.Method("POST", "/polls/{id}/questions", httpx.Handler(s.hAddQuestion))
 	r.Method("PUT", "/polls/{id}/questions/order", httpx.Handler(s.hReorder))
 	r.Method("PUT", "/poll-questions/{id}", httpx.Handler(s.hUpdateQuestion))

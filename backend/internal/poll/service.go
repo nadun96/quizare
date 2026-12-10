@@ -496,9 +496,19 @@ func (s *Service) SetStatus(ctx context.Context, teacherID, id, status string) (
 		if n == 0 {
 			return nil, httpx.Conflict("add at least one question before opening the poll")
 		}
-		_, err = s.pool.Exec(ctx, `UPDATE poll.polls SET status='open', opened_at=coalesce(opened_at, $2), closed_at=NULL, updated_at=now() WHERE id=$1`, id, s.now())
+		err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+			if _, err := tx.Exec(ctx, `UPDATE poll.polls SET status='open', opened_at=coalesce(opened_at, $2), closed_at=NULL, updated_at=now() WHERE id=$1`, id, s.now()); err != nil {
+				return err
+			}
+			return beginRun(ctx, tx, id, s.now()) // a session of the poll (D-173)
+		})
 	case "closed":
-		_, err = s.pool.Exec(ctx, `UPDATE poll.polls SET status='closed', closed_at=$2, updated_at=now() WHERE id=$1`, id, s.now())
+		err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+			if _, err := tx.Exec(ctx, `UPDATE poll.polls SET status='closed', closed_at=$2, updated_at=now() WHERE id=$1`, id, s.now()); err != nil {
+				return err
+			}
+			return endRun(ctx, tx, id, s.now()) // keeps who took part and their answers
+		})
 	case "draft":
 		_, err = s.pool.Exec(ctx, `UPDATE poll.polls SET status='draft', updated_at=now() WHERE id=$1`, id)
 	default:
