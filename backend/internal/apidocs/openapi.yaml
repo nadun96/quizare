@@ -384,6 +384,97 @@ paths:
       tags: [presentations]
       summary: 'Delete a deck: the teacher any, a student their own while it isn''t on the screen'
       responses: { '204': { description: 'Done' }, '404': { $ref: '#/components/responses/NotFound' } }
+  /api/admin/org:
+    get:
+      operationId: getAdminOrg
+      tags: [admin]
+      summary: 'Every university with its faculties, departments and batches, with counts (admins; D-171)'
+      responses: { '200': { description: 'OK', content: { application/json: { schema: { type: object } } } }, '404': { $ref: '#/components/responses/NotFound' } }
+  /api/admin/org/universities:
+    post:
+      operationId: postAdminOrgUniversity
+      tags: [admin]
+      summary: 'Add a university'
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { name: { type: string }, short_name: { type: string }, intake_year: { type: integer, nullable: true } } } } } }
+      responses: { '201': { description: 'Created', content: { application/json: { schema: { type: object } } } }, '404': { $ref: '#/components/responses/NotFound' } }
+  /api/admin/org/{parent}/{id}/{child}:
+    parameters: [{ name: parent, in: path, required: true, schema: { type: string, enum: [universities, faculties, departments] } }, { $ref: '#/components/parameters/id' }, { name: child, in: path, required: true, schema: { type: string, enum: [faculties, departments, batches] } }]
+    post:
+      operationId: postAdminOrgChild
+      tags: [admin]
+      summary: 'Add a faculty to a university, a department to a faculty, or a batch to a department'
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { name: { type: string }, short_name: { type: string }, intake_year: { type: integer, nullable: true } } } } } }
+      responses: { '201': { description: 'Created', content: { application/json: { schema: { type: object } } } }, '404': { $ref: '#/components/responses/NotFound' } }
+  /api/admin/org/{kind}/{id}:
+    parameters: [{ name: kind, in: path, required: true, schema: { type: string, enum: [universities, faculties, departments, batches] } }, { $ref: '#/components/parameters/id' }]
+    patch:
+      operationId: patchAdminOrgNode
+      tags: [admin]
+      summary: 'Rename one'
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { name: { type: string }, short_name: { type: string }, intake_year: { type: integer, nullable: true } } } } } }
+      responses: { '204': { description: 'Done' }, '404': { $ref: '#/components/responses/NotFound' } }
+    delete:
+      operationId: deleteAdminOrgNode
+      tags: [admin]
+      summary: 'Delete one with everything under it; people and enrolments stay'
+      responses: { '204': { description: 'Done' }, '404': { $ref: '#/components/responses/NotFound' } }
+  /api/admin/org/batches/{id}/members:
+    parameters: [{ $ref: '#/components/parameters/id' }]
+    get:
+      operationId: getAdminOrgBatchMembers
+      tags: [admin]
+      summary: 'A batch''s students'
+      responses: { '200': { description: 'OK', content: { application/json: { schema: { type: object } } } }, '404': { $ref: '#/components/responses/NotFound' } }
+    post:
+      operationId: postAdminOrgBatchMembers
+      tags: [admin]
+      summary: 'Put students in the batch by email (new lines, commas or semicolons); they join its courses'
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { emails: { type: string } } } } } }
+      responses: { '200': { description: 'OK', content: { application/json: { schema: { type: object } } } }, '404': { $ref: '#/components/responses/NotFound' } }
+  /api/admin/org/users/{id}:
+    parameters: [{ $ref: '#/components/parameters/id' }]
+    get:
+      operationId: getAdminOrgUser
+      tags: [admin]
+      summary: 'Where a person is: department and batch ids'
+      responses: { '200': { description: 'OK', content: { application/json: { schema: { type: object } } } }, '404': { $ref: '#/components/responses/NotFound' } }
+    put:
+      operationId: putAdminOrgUser
+      tags: [admin]
+      summary: 'Put a person in a department and, a student, a batch (which brings its department and courses)'
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { department_id: { type: string, nullable: true }, batch_id: { type: string, nullable: true } } } } } }
+      responses: { '204': { description: 'Done' }, '404': { $ref: '#/components/responses/NotFound' } }
+  /api/teacher/batches:
+    get:
+      operationId: getTeacherBatches
+      tags: [classrooms]
+      summary: 'Every batch with its university, faculty and department, to link to a course'
+      responses: { '200': { description: 'OK', content: { application/json: { schema: { type: object } } } }, '404': { $ref: '#/components/responses/NotFound' } }
+  /api/teacher/classrooms/{id}/batches:
+    parameters: [{ $ref: '#/components/parameters/id' }]
+    get:
+      operationId: getTeacherClassroomBatches
+      tags: [classrooms]
+      summary: 'The batches a course is taught to'
+      responses: { '200': { description: 'OK', content: { application/json: { schema: { type: object } } } }, '404': { $ref: '#/components/responses/NotFound' } }
+  /api/teacher/classrooms/{id}/batches/{batch}:
+    parameters: [{ $ref: '#/components/parameters/id' }, { name: batch, in: path, required: true, schema: { type: string, format: uuid } }]
+    put:
+      operationId: putTeacherClassroomBatch
+      tags: [classrooms]
+      summary: 'Teach the course to a batch: its students are enrolled, and later members follow'
+      responses: { '204': { description: 'Done' }, '404': { $ref: '#/components/responses/NotFound' } }
+    delete:
+      operationId: deleteTeacherClassroomBatch
+      tags: [classrooms]
+      summary: 'Stop teaching it to the batch; enrolled students stay'
+      responses: { '204': { description: 'Done' }, '404': { $ref: '#/components/responses/NotFound' } }
+  /api/my/org:
+    get:
+      operationId: getMyOrg
+      tags: [auth]
+      summary: 'My university, faculty, department and batch'
+      responses: { '200': { description: 'OK', content: { application/json: { schema: { type: object } } } }, '404': { $ref: '#/components/responses/NotFound' } }
   /api/teacher/classrooms/{id}/meetings:
     parameters: [{ $ref: '#/components/parameters/id' }]
     get:

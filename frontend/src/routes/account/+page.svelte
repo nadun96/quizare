@@ -1,4 +1,5 @@
 <script lang="ts">
+	import MyPlace from '$lib/org/MyPlace.svelte';
 	import { tr } from '$lib/i18n/i18n.svelte';
 	import { goto } from '$app/navigation';
 	import { api, ApiError } from '$lib/api';
@@ -29,6 +30,7 @@
 	<div class="acct">
 		<div class="vstack">
 		<ProfileCard />
+		<MyPlace />
 		<AccountSecurity />
 		</div>
 		<div class="vstack">

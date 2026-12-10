@@ -43,6 +43,7 @@ import (
 	"github.com/nadun96/quizplatform/internal/media"
 	"github.com/nadun96/quizplatform/internal/meet"
 	"github.com/nadun96/quizplatform/internal/oidc"
+	"github.com/nadun96/quizplatform/internal/org"
 	"github.com/nadun96/quizplatform/internal/oversight"
 	"github.com/nadun96/quizplatform/internal/platform/config"
 	"github.com/nadun96/quizplatform/internal/platform/db"
@@ -79,6 +80,7 @@ type App struct {
 	Insight   *insight.Service
 	Grading   *grading.Service
 	Deck      *deck.Service // slides in meetings and tutoring sessions (D-170)
+	Org       *org.Service  // universities, faculties, departments, batches (D-171)
 	Archive   *archive.Service
 	LoadTest  *loadtest.Service // the admin's capacity test (D-125)
 	Admin     *admin.Service
@@ -278,6 +280,7 @@ func Build(cfg config.Config, log *slog.Logger, pool *pgxpool.Pool, opt Options)
 	a.Insight = insight.NewService(pool)
 	a.Grading = grading.NewService(pool)
 	a.Deck = deck.NewService(pool)
+	a.Org = org.NewService(pool)
 	a.Archive = archive.NewService(pool)
 	a.Archive.OnDelete(archive.KindQuiz, a.Live.Forget)
 	a.LoadTest = loadtest.NewService(pool, a.Auth, selfURL(cfg), cfg.BaseURL, log)
@@ -433,8 +436,9 @@ func Build(cfg config.Config, log *slog.Logger, pool *pgxpool.Pool, opt Options)
 			a.Oversight.AdminRoutes(ad, a.Auth)
 			a.Content.OverseeRoutes(ad, a.Auth) // every classroom (D-101)
 			a.Mailing.AdminRoutes(ad, a.Auth)
-			a.LLM.LocalAdminRoutes(ad, a.Auth) // the school's Ollama server (D-115)
-			a.LoadTest.AdminRoutes(ad)         // the capacity test (D-125)
+			a.LLM.LocalAdminRoutes(ad, a.Auth)  // the school's Ollama server (D-115)
+			a.LoadTest.AdminRoutes(ad)          // the capacity test (D-125)
+			ad.Route("/org", a.Org.AdminRoutes) // the institution (D-171)
 		})
 		api.Route("/teacher", func(t chi.Router) {
 			t.Use(auth.RequireRole(auth.RoleTeacher))
@@ -447,6 +451,7 @@ func Build(cfg config.Config, log *slog.Logger, pool *pgxpool.Pool, opt Options)
 			a.LLM.LocalTeacherRoutes(t)
 			a.Analytics.TeacherRoutes(t)
 			a.Analytics.TrendRoutes(t) // long-term trends (D-119)
+			a.Org.TeacherRoutes(t)     // batches taught a course (D-171)
 			a.Grading.TeacherRoutes(t) // gradebook, weights and attendance (D-122)
 			a.Archive.TeacherRoutes(t) // finished activities (D-149)
 			a.Poll.TeacherRoutes(t)
@@ -473,6 +478,7 @@ func Build(cfg config.Config, log *slog.Logger, pool *pgxpool.Pool, opt Options)
 			a.Drive.UserRoutes(s)
 			a.Grading.StudentRoutes(s) // offline assignments (D-159)
 			a.Deck.Routes(s)           // slides in meetings and tutoring (D-170)
+			a.Org.UserRoutes(s)        // one's university, department and batch (D-171)
 		})
 		api.Group(func(s chi.Router) {
 			s.Use(auth.RequireRole(auth.RoleStudent))

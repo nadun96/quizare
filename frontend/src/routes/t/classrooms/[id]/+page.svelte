@@ -1,4 +1,5 @@
 <script lang="ts">
+	import CourseBatches from '$lib/org/CourseBatches.svelte';
 	import { tr } from '$lib/i18n/i18n.svelte';
 	import ClassPool from '$lib/pools/ClassPool.svelte';
 	import ClassActivities from '$lib/classroom/ClassActivities.svelte';
@@ -156,6 +157,7 @@ if (!(await confirmDialog({ title: tr("Generate a new join code?"), body: tr("Th
 		{:else if tab === 'pool'}
 			<ClassPool classroomId={id} classroomName={c.name} />
 		{:else if tab === 'students'}
+			<CourseBatches classroomId={id} />
 			<StudentsPanel classroomId={id} bind:count={studentCount} oneditnumber={editNumber} onstatus={setEnrolment} canRemove={owner} />
 		{:else if tab === 'groups'}
 			<ClassGroups classroomId={id} />

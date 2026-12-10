@@ -1,4 +1,6 @@
 <script lang="ts">
+	import OrgPanel from '$lib/admin/OrgPanel.svelte';
+	import PlaceDialog from '$lib/admin/PlaceDialog.svelte';
 	import { localeTag, tr } from '$lib/i18n/i18n.svelte';
 	import DirectoryPanel from '$lib/admin/DirectoryPanel.svelte';
 	import SsoPanel from '$lib/admin/SsoPanel.svelte';
@@ -47,6 +49,7 @@
 	type Ev = { id: number; actor_name: string; actor_role?: string; action: string; target_type: string; target_id: string; details: unknown; created_at: string };
 	const ready = requireStaff();
 	const tabs = $derived(consoleTabs(auth.user));
+	let placing = $state<{ id: string; name: string; role: string } | null>(null);
 	let role = $state(Paged.fromUrl(urlState, 'role'));
 	let status = $state(Paged.fromUrl(urlState, 'status'));
 	let actor = $state(Paged.fromUrl(urlState, 'actor', 'log'));
@@ -244,8 +247,9 @@
 								<td>
 									<div class="flex items-center justify-end gap-1">
 										{#if canActOn(auth.user, u) && u.status === 'pending_approval'}<button class="btn btn-sm btn-primary" onclick={() => setStatus(u, 'active')}>{tr("Approve")}</button>{/if}
-										{#if canActOn(auth.user, u) || (isAdmin(auth.user) && u.role === 'teacher' && u.status === 'active' && !u.manager)}
+										{#if canActOn(auth.user, u) || (isAdmin(auth.user) && u.role !== 'admin')}
 											<RowMenu hint={tr("More actions for {0}", [u.name])} actions={[
+												...(isAdmin(auth.user) && u.role !== 'admin' ? [{ label: 'Department and batch', icon: 'book' as const, onclick: () => (placing = u) }] : []),
 												...(isAdmin(auth.user) && u.role === 'teacher' && u.status === 'active' && !u.manager ? [{ label: 'Make manager', icon: 'users' as const, onclick: () => makeManager(u) }] : []),
 												...roleActions(u),
 												...(canActOn(auth.user, u)
@@ -311,6 +315,8 @@
 				<LivePanel />
 			{:else if tab === 'classes'}
 				<ClassesPanel />
+			{:else if tab === 'org'}
+				<OrgPanel />
 			{:else if tab === 'email'}
 				<EmailPanel />
 			{:else if tab === 'explore'}
@@ -340,6 +346,7 @@
 	{/if}
 </div>
 <ManagerDialog bind:open={makeOpen} teacher={makeTeacher} onsaved={loadUsers} />
+<PlaceDialog bind:user={placing} />
 
 <style>
 	.group-h { margin: 0.5rem 0 0; font-size: 0.8rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--color-muted); }
