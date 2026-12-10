@@ -28,7 +28,10 @@ export const KIND: Record<string, { label: string; icon: IconName }> = {
 	meeting: { label: 'Meeting', icon: 'video' },
 	poll: { label: 'Poll', icon: 'chart' },
 	tutoring: { label: 'Tutoring', icon: 'users' },
-	offline: { label: 'Offline assignment', icon: 'pencil' }
+	offline: { label: 'Offline assignment', icon: 'pencil' },
+	// Group work (D-177): a presentation to upload or give, one to peer review.
+	group_presentation: { label: 'Group presentation', icon: 'monitor' },
+	peer_review: { label: 'Peer review', icon: 'users' }
 };
 export const kindOf = (k: string) => KIND[k] ?? { label: k, icon: 'list' as IconName };
 
@@ -68,6 +71,8 @@ export function dateLine(it: { status: string; at?: string }): string {
 /** The button on an item: what following its link does. */
 export function action(it: WorkItem): string {
 	if (it.kind === 'quiz') return it.status === 'missed' ? '' : it.href.startsWith('/attempt/') ? 'Continue' : 'Join';
+	if (it.kind === 'peer_review') return 'Review';
+	if (it.kind === 'group_presentation') return it.status === 'live' ? 'Watch' : 'Open';
 	if (it.status === 'live') return 'Join';
 	return it.status === 'in_progress' ? 'Continue' : 'Open';
 }
