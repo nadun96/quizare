@@ -1,4 +1,5 @@
 <script lang="ts">
+	import LecturePolls from '$lib/lecture/LecturePolls.svelte';
 	import { tr } from '$lib/i18n/i18n.svelte';
 	// Presenting live (D-77, PR-FR-13): the current and next slides, a timer,
 	// the code to join, and the class's attention. Arrow keys move the slides.
@@ -126,6 +127,7 @@
 			</section>
 
 			<aside class="side">
+				<LecturePolls presentationId={id} compact />
 				{#if showQr}
 					<div class="card card-border bg-base-100 p-3 text-center vstack gap-1">
 						<QrCode text={joinUrl} size={220} />

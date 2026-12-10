@@ -13,7 +13,7 @@ func TestScopedReport(t *testing.T) {
 	f := newReportFx(t)
 	one, two := f.quiz(t, "One"), f.quiz(t, "Two")
 	amaya := f.student(t)
-	f.student(t) // Ben, who takes nothing
+	f.student(t)             // Ben, who takes nothing
 	f.take(t, amaya, one, 1) // first run: 50 %
 	f.take(t, amaya, one, 2) // second run: 100 %
 	f.take(t, amaya, two, 2)
@@ -89,7 +89,7 @@ func TestScopedReport(t *testing.T) {
 	if r := get("module:" + m.ID + "&attended=1"); len(r.Students) != 1 {
 		t.Fatalf("module, attended only: %d", len(r.Students))
 	}
-	if len(get("session:" + first).Students) != 2 {
+	if len(get("session:"+first).Students) != 2 {
 		t.Fatal("everyone by default")
 	}
 	var cur grading.ClassReport

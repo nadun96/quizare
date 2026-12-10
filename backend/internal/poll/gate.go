@@ -34,6 +34,9 @@ func (s *Service) ForceClose(ctx context.Context, actorID, id string) error {
 		if tag.RowsAffected() == 0 {
 			return httpx.ErrNotFound
 		}
+		if err := endRun(ctx, tx, id, s.now()); err != nil { // D-173
+			return err
+		}
 		return audit.Log(ctx, tx, actorID, "poll_closed", "poll", id, nil)
 	})
 	if err == nil {
