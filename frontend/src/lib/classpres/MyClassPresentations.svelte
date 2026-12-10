@@ -1,4 +1,5 @@
 <script lang="ts">
+	import MyPeerReview from './MyPeerReview.svelte';
 	import { localeTag, tr } from '$lib/i18n/i18n.svelte';
 	// A student's group presentations in their classroom (D-166): what each
 	// task asks, their group's upload, Present once the teacher allows it, and
@@ -123,6 +124,7 @@
 						{/if}
 					</div>
 				{/each}
+				<MyPeerReview taskId={t.id} refreshKey={stage?.submission_id ?? ''} />
 			</div>
 		{/each}
 	</section>

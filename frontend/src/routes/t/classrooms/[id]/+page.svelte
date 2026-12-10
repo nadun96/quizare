@@ -1,4 +1,6 @@
 <script lang="ts">
+	import CourseAssessments from '$lib/classroom/CourseAssessments.svelte';
+	import CourseBatches from '$lib/org/CourseBatches.svelte';
 	import { tr } from '$lib/i18n/i18n.svelte';
 	import ClassPool from '$lib/pools/ClassPool.svelte';
 	import ClassActivities from '$lib/classroom/ClassActivities.svelte';
@@ -43,8 +45,8 @@
 	let studentCount = $state(0);
 	// ?tab=files: back from connecting Google Drive (D-71).
 	// ?tab=groups: from the class report (D-158).
-	let tab = $state<'content' | 'pool' | 'students' | 'groups' | 'presentations' | 'meetings' | 'results' | 'report' | 'trends' | 'teachers' | 'attendance' | 'files' | 'settings' | 'join'>(
-		(['files', 'groups', 'presentations', 'meetings', 'report'] as const).find((t) => t === page.url.searchParams.get('tab')) ?? 'content'
+	let tab = $state<'content' | 'assessments' | 'pool' | 'students' | 'groups' | 'presentations' | 'meetings' | 'results' | 'report' | 'trends' | 'teachers' | 'attendance' | 'files' | 'settings' | 'join'>(
+		(['files', 'groups', 'presentations', 'meetings', 'report', 'assessments'] as const).find((t) => t === page.url.searchParams.get('tab')) ?? 'content'
 	);
 	let newModule = $state('');
 	let errors = $state<Record<string, string>>({});
@@ -131,7 +133,7 @@ if (!(await confirmDialog({ title: tr("Generate a new join code?"), body: tr("Th
 		{/if}
 		{#if notice}<p class="alert alert-soft alert-warning">{notice}</p>{/if}
 		<div class="tabs tabs-border tabs-scroll" role="tablist">
-			{#each [['content', 'Modules & topics'], ['pool', 'Question pool'], ['students', `Students (${studentCount})`], ['groups', 'Groups'], ['presentations', 'Presentations'], ['meetings', 'Meetings'], ['results', 'Results'], ['report', 'Class report'], ['trends', 'Trends'], ['teachers', 'Teachers'], ['attendance', 'Attendance'], ['files', 'Files'], ...(owner ? [['settings', 'Settings']] : []), ['join', 'Join code']] as [k, l] (k)}
+			{#each [['content', 'Modules & topics'], ['assessments', 'Assessments'], ['pool', 'Question pool'], ['students', `Students (${studentCount})`], ['groups', 'Groups'], ['presentations', 'Presentations'], ['meetings', 'Meetings'], ['results', 'Results'], ['report', 'Class report'], ['trends', 'Trends'], ['teachers', 'Teachers'], ['attendance', 'Attendance'], ['files', 'Files'], ...(owner ? [['settings', 'Settings']] : []), ['join', 'Join code']] as [k, l] (k)}
 				<button class="tab" role="tab" aria-selected={tab === k} class:tab-active={tab === k} onclick={() => (tab = k as typeof tab)}>{l}</button>
 			{/each}
 		</div>
@@ -153,9 +155,12 @@ if (!(await confirmDialog({ title: tr("Generate a new join code?"), body: tr("Th
 				<button class="btn btn-primary">{tr("Add module")}</button>
 			</form>
 			<ClassActivities classroomId={id} />
+		{:else if tab === 'assessments'}
+			<CourseAssessments classroomId={id} />
 		{:else if tab === 'pool'}
 			<ClassPool classroomId={id} classroomName={c.name} />
 		{:else if tab === 'students'}
+			<CourseBatches classroomId={id} />
 			<StudentsPanel classroomId={id} bind:count={studentCount} oneditnumber={editNumber} onstatus={setEnrolment} canRemove={owner} />
 		{:else if tab === 'groups'}
 			<ClassGroups classroomId={id} />

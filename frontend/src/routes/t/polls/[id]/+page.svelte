@@ -1,4 +1,5 @@
 <script lang="ts">
+	import RunsPanel from '$lib/poll/RunsPanel.svelte';
 	import { tr } from '$lib/i18n/i18n.svelte';
 	import AnswerList from '$lib/poll/AnswerList.svelte';
 	import SaveToDrive from '$lib/drive/SaveToDrive.svelte';
@@ -37,7 +38,7 @@
 	let poll = $state<Poll | null>(null);
 	let results = $state<TeacherResults | null>(null);
 	let classrooms = $state<Classroom[]>([]);
-	let tab = $state<'questions' | 'results' | 'groups' | 'presentations' | 'settings' | 'share' | 'people'>('questions');
+	let tab = $state<'questions' | 'results' | 'groups' | 'presentations' | 'runs' | 'settings' | 'share' | 'people'>('questions');
 	// Bumped on each live message, so the presentations tab refreshes (D-165).
 	let liveVersion = $state(0);
 	let editing = $state<PollQuestion | 'new' | null>(null);
@@ -174,7 +175,7 @@
 		</div>
 
 		<div class="tabs tabs-border tabs-scroll" role="tablist">
-			{#each [['questions', `Questions (${questions.length})`], ['results', 'Live results'], ['people', `Participants (${poll.participants})`], ...(poll.groups !== 'off' ? [['groups', 'Groups']] : []), ['presentations', 'Presentations'], ['settings', 'Settings'], ['share', 'Share']] as [k, l] (k)}
+			{#each [['questions', `Questions (${questions.length})`], ['results', 'Live results'], ['people', `Participants (${poll.participants})`], ...(poll.groups !== 'off' ? [['groups', 'Groups']] : []), ['presentations', 'Presentations'], ['runs', 'Sessions'], ['settings', 'Settings'], ['share', 'Share']] as [k, l] (k)}
 				<button class="tab" role="tab" aria-selected={tab === k} class:tab-active={tab === k} onclick={() => (tab = k as typeof tab)}>{l}</button>
 			{/each}
 		</div>
@@ -250,6 +251,8 @@
 			<GroupsPanel pollId={id} settings={settingsOf(poll)} hasClassroom={!!poll.classroom_id} participants={poll.participants} />
 		{:else if tab === 'presentations'}
 			<PresentationsPanel pollId={id} hasClassroom={!!poll.classroom_id} version={liveVersion} />
+		{:else if tab === 'runs'}
+			<RunsPanel pollId={id} status={poll.status} onchange={load} />
 		{:else if tab === 'settings'}
 			<div class="card card-border vstack bg-base-100 p-4 shadow-sm sm:p-6">
 				<PollSettingsForm bind:settings bind:classroomId bind:topicId {classrooms} locked={poll.participants > 0} />
