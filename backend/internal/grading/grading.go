@@ -28,7 +28,7 @@ func NewService(pool *pgxpool.Pool) *Service { return &Service{pool: pool} }
 
 // Item is a quiz or tutorial that can count towards the final result.
 type Item struct {
-	Kind  string `json:"kind"` // quiz or tutorial
+	Kind  string `json:"kind"` // quiz, tutorial, offline, poll, presentation or peer (D-177)
 	ID    string `json:"id"`
 	Title string `json:"title"`
 	Topic string `json:"topic"`
@@ -135,6 +135,35 @@ func (s *Service) Gradebook(ctx context.Context, teacherID, classroomID string) 
 		FROM grading.offline_assignments a JOIN content.topics tp ON tp.id = a.topic_id JOIN content.modules m ON m.id = tp.module_id
 		LEFT JOIN grading.weights w ON w.classroom_id = $1 AND w.kind = 'offline' AND w.item_id = a.id
 		WHERE a.classroom_id = $1
+		UNION ALL
+		-- Every marked kind (D-177): scored polls, presentations (a poll's and a
+		-- course's tasks) and peer reviews, as in the class report.
+		SELECT 'poll', p.id::text, p.title, coalesce(tp.name, ''), w.weight::float8, coalesce(p.opened_at, p.created_at),
+			coalesce(tp.id::text, ''), coalesce(m.id::text, ''), coalesce(m.name, '')
+		FROM poll.polls p LEFT JOIN content.topics tp ON tp.id = p.topic_id LEFT JOIN content.modules m ON m.id = tp.module_id
+		LEFT JOIN grading.weights w ON w.classroom_id = $1 AND w.kind = 'poll' AND w.item_id = p.id
+		WHERE p.classroom_id = $1 AND p.scoring AND p.identity <> 'anonymous' AND p.status <> 'draft'
+			AND EXISTS (SELECT 1 FROM poll.questions x WHERE x.poll_id = p.id AND x.key IS NOT NULL AND x.points > 0)
+		UNION ALL
+		SELECT 'presentation', p.id::text, p.title, coalesce(tp.name, ''), w.weight::float8, coalesce(p.opened_at, p.created_at),
+			coalesce(tp.id::text, ''), coalesce(m.id::text, ''), coalesce(m.name, '')
+		FROM poll.polls p JOIN poll.pres_settings ps ON ps.poll_id = p.id AND ps.mode <> 'off' AND ps.out_of > 0
+		LEFT JOIN content.topics tp ON tp.id = p.topic_id LEFT JOIN content.modules m ON m.id = tp.module_id
+		LEFT JOIN grading.weights w ON w.classroom_id = $1 AND w.kind = 'presentation' AND w.item_id = p.id
+		WHERE p.classroom_id = $1 AND EXISTS (SELECT 1 FROM poll.submissions x WHERE x.poll_id = p.id AND x.mark IS NOT NULL)
+		UNION ALL
+		SELECT 'presentation', t.id::text, t.title, coalesce(tp.name, ''), w.weight::float8, coalesce(t.due_at, t.created_at),
+			coalesce(tp.id::text, ''), coalesce(m.id::text, ''), coalesce(m.name, '')
+		FROM grading.pres_tasks t LEFT JOIN content.topics tp ON tp.id = t.topic_id LEFT JOIN content.modules m ON m.id = tp.module_id
+		LEFT JOIN grading.weights w ON w.classroom_id = $1 AND w.kind = 'presentation' AND w.item_id = t.id
+		WHERE t.classroom_id = $1 AND t.out_of > 0 AND EXISTS (SELECT 1 FROM grading.pres_submissions x WHERE x.task_id = t.id AND x.mark IS NOT NULL)
+		UNION ALL
+		SELECT 'peer', t.id::text, t.title, coalesce(tp.name, ''), w.weight::float8, coalesce(t.due_at, t.created_at),
+			coalesce(tp.id::text, ''), coalesce(m.id::text, ''), coalesce(m.name, '')
+		FROM grading.pres_tasks t JOIN grading.peer_configs pc ON pc.task_id = t.id AND jsonb_array_length(pc.criteria) > 0
+		LEFT JOIN content.topics tp ON tp.id = t.topic_id LEFT JOIN content.modules m ON m.id = tp.module_id
+		LEFT JOIN grading.weights w ON w.classroom_id = $1 AND w.kind = 'peer' AND w.item_id = t.id
+		WHERE t.classroom_id = $1 AND EXISTS (SELECT 1 FROM grading.peer_scores ps JOIN grading.pres_submissions x ON x.id = ps.submission_id WHERE x.task_id = t.id)
 		ORDER BY 6, 2`, classroomID)
 	if err != nil {
 		return g, err
@@ -175,7 +204,46 @@ func (s *Service) Gradebook(ctx context.Context, teacherID, classroomID string) 
 		WHERE m.classroom_id = $1 AND ru.finished_at IS NOT NULL
 			AND (SELECT sum(x.marks) FROM quiz.questions x WHERE x.quiz_id = t.quiz_id) > 0
 		UNION ALL
-		SELECT o.user_id, 'offline:' || o.assignment_id, 100 * o.score / o.max_marks, o.score, o.max_marks FROM (`+offlineMarksSQL+`) o`, classroomID)
+		SELECT o.user_id, 'offline:' || o.assignment_id, 100 * o.score / o.max_marks, o.score, o.max_marks FROM (`+offlineMarksSQL+`) o
+		UNION ALL
+		SELECT pa.user_id::text, 'poll:' || p.id::text,
+			100 * coalesce(sum(r.score) FILTER (WHERE NOT r.hidden), 0)::float8 / mx.points::float8, coalesce(sum(r.score) FILTER (WHERE NOT r.hidden), 0)::float8, mx.points::float8
+		FROM poll.polls p
+		JOIN poll.participants pa ON pa.poll_id = p.id AND pa.user_id IS NOT NULL
+		JOIN poll.responses r ON r.participant_id = pa.id
+		CROSS JOIN LATERAL (SELECT sum(x.points) AS points FROM poll.questions x WHERE x.poll_id = p.id AND x.key IS NOT NULL) mx
+		WHERE p.classroom_id = $1 AND p.scoring AND p.identity <> 'anonymous' AND p.status <> 'draft' AND mx.points > 0
+		GROUP BY pa.user_id, p.id, mx.points
+		UNION ALL
+		SELECT pe->>'user_id', 'poll:' || p.id::text, 100 * (pe->>'score')::float8 / mx.points::float8, (pe->>'score')::float8, mx.points::float8
+		FROM poll.polls p JOIN poll.runs ru ON ru.poll_id = p.id AND ru.snapshot IS NOT NULL
+		CROSS JOIN LATERAL jsonb_array_elements(ru.snapshot->'people') pe
+		CROSS JOIN LATERAL (SELECT sum(x.points) AS points FROM poll.questions x WHERE x.poll_id = p.id AND x.key IS NOT NULL) mx
+		WHERE p.classroom_id = $1 AND p.scoring AND p.identity <> 'anonymous' AND p.status <> 'draft' AND mx.points > 0 AND pe->>'user_id' IS NOT NULL
+		UNION ALL
+		SELECT m.user_id, 'presentation:' || x.poll_id::text, 100 * x.mark::float8 / ps.out_of::float8, x.mark::float8, ps.out_of::float8
+		FROM poll.submissions x JOIN poll.pres_settings ps ON ps.poll_id = x.poll_id JOIN poll.polls p ON p.id = x.poll_id
+		CROSS JOIN LATERAL (
+			SELECT pa.user_id::text AS user_id FROM poll.participants pa WHERE x.owner_kind = 'student' AND pa.id = x.owner_id AND pa.user_id IS NOT NULL
+			UNION SELECT pa.user_id::text FROM poll.participants pa WHERE x.owner_kind = 'poll_group' AND pa.group_id = x.owner_id AND pa.user_id IS NOT NULL
+			UNION SELECT e.user_id::text FROM content.enrolment_categories ec JOIN content.enrolments e ON e.id = ec.enrolment_id
+				WHERE x.owner_kind = 'class_group' AND ec.category_id = x.owner_id) m
+		WHERE p.classroom_id = $1 AND x.mark IS NOT NULL AND ps.out_of > 0
+		UNION ALL
+		SELECT e.user_id::text, 'presentation:' || t.id::text, 100 * x.mark::float8 / t.out_of::float8, x.mark::float8, t.out_of::float8
+		FROM grading.pres_submissions x JOIN grading.pres_tasks t ON t.id = x.task_id
+		JOIN content.enrolment_categories ec ON ec.category_id = x.category_id JOIN content.enrolments e ON e.id = ec.enrolment_id
+		WHERE t.classroom_id = $1 AND x.mark IS NOT NULL AND t.out_of > 0
+		UNION ALL
+		SELECT e.user_id::text, 'peer:' || t.id::text, 100 * pm.avg / pm.mx,
+			CASE WHEN pc.combine = 'sum' THEN pm.total ELSE pm.avg END, CASE WHEN pc.combine = 'sum' THEN pm.mx * pm.n ELSE pm.mx END
+		FROM grading.pres_tasks t JOIN grading.peer_configs pc ON pc.task_id = t.id
+		JOIN grading.pres_submissions x ON x.task_id = t.id
+		CROSS JOIN LATERAL (SELECT sum(ps.total)::float8 AS total, avg(ps.total)::float8 AS avg, count(*)::float8 AS n,
+				(SELECT sum((c->>'max')::numeric) FROM jsonb_array_elements(pc.criteria) c)::float8 AS mx
+			FROM grading.peer_scores ps WHERE ps.submission_id = x.id) pm
+		JOIN content.enrolment_categories ec ON ec.category_id = x.category_id JOIN content.enrolments e ON e.id = ec.enrolment_id
+		WHERE t.classroom_id = $1 AND pm.n > 0 AND pm.mx > 0`, classroomID)
 	if err != nil {
 		return g, err
 	}
@@ -191,6 +259,9 @@ func (s *Service) Gradebook(ctx context.Context, teacherID, classroomID string) 
 		}
 		m.pct = round(math.Max(0, math.Min(100, m.pct)), 1)
 		m.score, m.max = round(m.score, 2), round(m.max, 2)
+		if had, ok := marks[user][key]; ok && had.pct >= m.pct {
+			continue // the best: a poll's runs, a student in two groups
+		}
 		marks[user][key] = m
 	}
 	rows.Close()

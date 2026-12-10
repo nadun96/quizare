@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CalendarEntry } from '../tutoring/types';
-import { action, dateLine, markLine, withTutoring, type ClassroomWork, type WorkItem } from './classroomWork';
+import { action, dateLine, kindOf, markLine, withTutoring, type ClassroomWork, type WorkItem } from './classroomWork';
 
 const item = (more: Partial<WorkItem>): WorkItem => ({ kind: 'tutorial', id: 'x', title: 'T', classroom: 'C', status: 'not_started', href: '/learn/x', ...more });
 const work = (): ClassroomWork => ({ classroom_id: 'c1', name: 'Science', description: '', teacher: 'Ms P', status: 'active', student_number: null, live: [], due: [], upcoming: [], completed: [{ kind: 'quiz', id: 'a', title: 'Old quiz', at: '2026-10-01T09:00:00Z', status: 'submitted', released: true, score: 3, max: 4, pct: 75 }] });
@@ -43,5 +43,14 @@ describe('a student’s classroom (D-138)', () => {
 		expect(w.upcoming.map((x) => x.id)).toEqual(['later']);
 		expect(w.upcoming[0].href).toBe(''); // not open yet
 		expect(w.completed.map((x) => x.title)).toEqual(['Came', 'Old quiz']); // newest first; absent left out
+	});
+});
+
+describe('group work in the to-do list (D-177)', () => {
+	it('names it and says what to do', () => {
+		expect(kindOf('peer_review').label).toBe('Peer review');
+		expect(kindOf('group_presentation').label).toBe('Group presentation');
+		expect(action({ kind: 'peer_review', id: 'x', title: 'T', status: 'due', href: '/my/classrooms/c#pres-h' } as never)).toBe('Review');
+		expect(action({ kind: 'group_presentation', id: 'stage', title: 'T', status: 'live', href: '/my/classrooms/c#pres-h' } as never)).toBe('Watch');
 	});
 });

@@ -107,6 +107,9 @@ func (s *Service) Classroom(ctx context.Context, userID, classroomID string) (Cl
 	if err := s.offline(ctx, userID, classroomID, &w); err != nil {
 		return w, err
 	}
+	if err := s.groupWork(ctx, userID, classroomID, &w); err != nil { // D-177
+		return w, err
+	}
 	w.Live = append(w.Live, lists[ListLive]...)
 	w.Due = append(append(w.Due, lists[ListOverdue]...), lists[ListPending]...)
 	for _, it := range lists[ListUpcoming] {
