@@ -18,6 +18,7 @@ export const GROUPS: { key: ToolGroup; label: string }[] = [
 
 export const TOOLS: Record<ConsoleTab, Tool> = {
 	users: { key: 'users', label: 'Users', icon: 'users', blurb: 'Accounts, roles, approvals and suspensions', group: 'people' },
+	org: { key: 'org', label: 'Institution', icon: 'grid', blurb: 'Universities, faculties, departments and batches', group: 'people' },
 	classes: { key: 'classes', label: 'Classes', icon: 'book', blurb: 'Every classroom, its teacher and students', group: 'people' },
 	managers: { key: 'managers', label: 'Managers', icon: 'shield', blurb: 'Teachers given parts of the console', group: 'people' },
 	live: { key: 'live', label: 'Live activity', icon: 'activity', blurb: 'Quizzes, polls and sessions running now', group: 'activity' },

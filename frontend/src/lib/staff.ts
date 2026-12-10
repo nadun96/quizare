@@ -63,13 +63,15 @@ export function roleLabel(u: Person): string {
 	return u.manager && u.role !== 'manager' ? r + ' · manager' : r;
 }
 
-export type ConsoleTab = 'users' | 'classes' | 'email' | 'ai' | 'usage' | 'explore' | 'live' | 'settings' | 'signin' | 'drive' | 'audit' | 'storage' | 'backups' | 'recordings' | 'managers' | 'capacity';
+export type ConsoleTab = 'users' | 'classes' | 'email' | 'ai' | 'usage' | 'explore' | 'live' | 'settings' | 'signin' | 'drive' | 'audit' | 'storage' | 'backups' | 'recordings' | 'managers' | 'capacity' | 'org';
 
 /** The admin console's tabs this person can open, in order. */
 export function consoleTabs(u: Person | null | undefined): ConsoleTab[] {
 	const tabs: ConsoleTab[] = [];
 	if (can(u, 'view_users')) tabs.push('users');
 	if (can(u, 'manage_classes')) tabs.push('classes');
+	// The institution (D-171): admins only.
+	if (isAdmin(u)) tabs.push('org');
 	if (can(u, 'send_email')) tabs.push('email');
 	// The school's AI server (D-115): admins only, like other server addresses.
 	if (isAdmin(u)) tabs.push('ai');
