@@ -202,7 +202,7 @@
 				</div>
 				<div class="overflow-x-auto">
 					<table class="table table-sm">
-						<thead><tr><th>{tr("In report")}</th><th>{tr("Quiz, tutorial or poll")}</th><th>{tr("Mark used")}</th><th>{tr("Weight")}</th><th>{tr("Group mark")}</th><th>{tr("Students see")}</th><th>{tr("Review time")}</th></tr></thead>
+						<thead><tr><th>{tr("In report")}</th><th>{tr("Quiz, tutorial or poll")}</th><th>{tr("Mark used")}</th><th>{tr("Weight")}</th><th title={tr("The percent of the mark every student who took part gets")}>{tr("For taking part")}</th><th>{tr("Group mark")}</th><th>{tr("Students see")}</th><th>{tr("Review time")}</th></tr></thead>
 						<tbody>
 							{#each rep.items as it (itemKey(it))}
 								{@const d = draft.items[itemKey(it)]}
@@ -215,9 +215,12 @@
 										{:else}<span class="small muted">{tr("One submission")}</span>{/if}
 									</td>
 									<td><input class="input input-sm w-20 tabular" type="number" min="0" max="1" step="any" placeholder="0.4" bind:value={d.weight} aria-label={tr("Weight of {0}", [it.title])} /></td>
+									<td><label class="flex items-center gap-1"><input class="input input-sm w-16 tabular" type="number" min="0" max="100" step="any" placeholder="0" bind:value={d.participation} aria-label={tr("Percent for taking part in {0}", [it.title])} /><span class="small muted">%</span></label></td>
 									<td><select class="select select-sm w-28" bind:value={d.groupRule} aria-label={tr("Group mark for {0}", [it.title])}>{#each GROUP_RULES as o (o.v)}<option value={o.v}>{tr(o.label)}</option>{/each}</select></td>
 									{#if it.kind === 'poll'}
 										<td colspan="2"><span class="small muted">{tr("The poll’s own settings")}</span></td>
+									{:else if it.kind === 'peer'}
+										<td colspan="2"><span class="small muted">{tr("Students’ marks on the task’s peer review")}</span></td>
 									{:else if it.kind === 'presentation'}
 										<td colspan="2"><span class="small muted">{tr("Marks on the poll’s Presentations tab")}</span></td>
 									{:else if it.kind === 'offline'}

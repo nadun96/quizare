@@ -36,6 +36,7 @@ func (s *Service) TeacherRoutes(r chi.Router) {
 	r.Method("POST", "/polls/{id}/status", httpx.Handler(s.hStatus))
 	r.Method("POST", "/polls/{id}/present", httpx.Handler(s.hPresent))
 	r.Method("POST", "/polls/{id}/reset", httpx.Handler(s.hReset))
+	s.runRoutes(r) // poll sessions (D-173)
 	r.Method("POST", "/polls/{id}/questions", httpx.Handler(s.hAddQuestion))
 	r.Method("PUT", "/polls/{id}/questions/order", httpx.Handler(s.hReorder))
 	r.Method("PUT", "/poll-questions/{id}", httpx.Handler(s.hUpdateQuestion))
@@ -151,7 +152,7 @@ func caller(r *http.Request) Caller {
 
 func (s *Service) hList(w http.ResponseWriter, r *http.Request) error {
 	pg := page.Parse(r, PollSorts, "created", true)
-	l, total, err := s.ListPolls(r.Context(), teacherID(r), PollFilter{Status: r.URL.Query().Get("status"), ClassroomID: r.URL.Query().Get("classroom_id"), TopicID: r.URL.Query().Get("topic_id")}, pg)
+	l, total, err := s.ListPolls(r.Context(), teacherID(r), PollFilter{Status: r.URL.Query().Get("status"), ClassroomID: r.URL.Query().Get("classroom_id"), TopicID: r.URL.Query().Get("topic_id"), PresentationID: r.URL.Query().Get("presentation_id")}, pg)
 	if err != nil {
 		return err
 	}
@@ -709,4 +710,16 @@ func (s *Service) wsPresenter(w http.ResponseWriter, r *http.Request) {
 	msg, _ := json.Marshal(res)
 	c.push(msg)
 	s.pump(ctx, conn, c)
+}
+
+// UserRoutes mounts what signed-in people see of lecture polls under /api (D-176).
+func (s *Service) UserRoutes(r chi.Router) {
+	r.Method("GET", "/lecture-polls/{id}", httpx.Handler(func(w http.ResponseWriter, r *http.Request) error {
+		list, err := s.LecturePolls(r.Context(), auth.MustUser(r.Context()).ID, chi.URLParam(r, "id"))
+		if err != nil {
+			return err
+		}
+		httpx.JSON(w, http.StatusOK, map[string]any{"polls": list})
+		return nil
+	}))
 }

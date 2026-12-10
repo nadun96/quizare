@@ -479,6 +479,7 @@ func Build(cfg config.Config, log *slog.Logger, pool *pgxpool.Pool, opt Options)
 			a.Grading.StudentRoutes(s) // offline assignments (D-159)
 			a.Deck.Routes(s)           // slides in meetings and tutoring (D-170)
 			a.Org.UserRoutes(s)        // one's university, department and batch (D-171)
+			a.Poll.UserRoutes(s)       // a lecture presentation's polls (D-176)
 		})
 		api.Group(func(s chi.Router) {
 			s.Use(auth.RequireRole(auth.RoleStudent))

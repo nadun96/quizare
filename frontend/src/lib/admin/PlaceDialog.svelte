@@ -44,7 +44,7 @@
 			<h2 id="place-h" class="m-0 text-lg">{tr("Where {0} is", [user.name])}</h2>
 			{#if !depts.length}<p class="m-0 small muted">{tr("Add your university, faculties and departments under Institution first.")}</p>{/if}
 			<label class="vstack gap-1 small">{tr("Department")}
-				<select class="select w-full" bind:value={dept} onchange={() => (batch = '')}><option value="">{tr("None")}</option>{#each depts as d (d.id)}<option value={d.id}>{d.label}</option>{/each}</select>
+				<select class="select w-full" bind:value={dept} onchange={() => (batch = '')}><option value="">{tr("None")}</option>{#each depts as d (d.id)}<option value={d.id}>{tr(d.label)}</option>{/each}</select>
 			</label>
 			{#if user.role === 'student'}
 				<label class="vstack gap-1 small">{tr("Batch")}

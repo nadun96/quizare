@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PeerReviewSetup from './PeerReviewSetup.svelte';
 	import { localeTag, tr } from '$lib/i18n/i18n.svelte';
 	// A classroom's group presentations, for its teachers (D-166): tasks, each
 	// group's upload, letting a group present, what's on the screen, marks,
@@ -247,6 +248,7 @@
 				</div>
 			{/if}
 		</section>
+		<PeerReviewSetup taskId={t.id} />
 
 		{#if preview}
 			{@const pv = preview}

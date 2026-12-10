@@ -1,4 +1,5 @@
 <script lang="ts">
+	import LecturePolls from '$lib/lecture/LecturePolls.svelte';
 	import { tr } from '$lib/i18n/i18n.svelte';
 	// A presentation's page for its teacher (D-76): its slides and file, its
 	// settings, and who saw which slides for how long.
@@ -28,7 +29,7 @@
 	const id = $derived(appPage.params.id ?? '');
 	let p = $state<Presentation | null>(null);
 	let slides = $state<Slide[]>([]);
-	let tab = $state<'slides' | 'settings' | 'students' | 'analysis'>('slides');
+	let tab = $state<'slides' | 'activities' | 'settings' | 'students' | 'analysis'>('slides');
 	let errors = $state<Record<string, string>>({});
 
 	let liveNow = $state(false);
@@ -171,7 +172,7 @@
 			{:else}<button class="btn btn-primary" disabled={!p.slide_count} onclick={() => setStatus('published')}><Icon name="check" size={16} />{tr("Publish to the class")}</button>{/if}
 		</div>
 		<div class="tabs tabs-border" role="tablist">
-			{#each [['slides', p.slide_count ? `Slides (${p.slide_count})` : 'Slides'], ['settings', 'Settings'], ['students', 'Students'], ['analysis', 'Against marks']] as [k, l] (k)}
+			{#each [['slides', p.slide_count ? `Slides (${p.slide_count})` : 'Slides'], ['activities', 'Polls and whiteboards'], ['settings', 'Settings'], ['students', 'Students'], ['analysis', 'Against marks']] as [k, l] (k)}
 				<button class="tab" role="tab" aria-selected={tab === k} class:tab-active={tab === k} onclick={() => (tab = k as typeof tab)}>{l}</button>
 			{/each}
 		</div>
@@ -238,6 +239,8 @@
 				<p class="small muted m-0">{tr("Students are told that you see which slides they view and for how long.")}</p>
 				<div class="flex flex-wrap gap-2"><button class="btn btn-primary">{tr("Save settings")}</button><span class="spacer"></span><button type="button" class="btn btn-error btn-outline" onclick={remove}>{tr("Delete presentation")}</button></div>
 			</form>
+		{:else if tab === 'activities'}
+			<LecturePolls presentationId={id} />
 		{:else if tab === 'analysis'}
 			<PresentationAnalysis {id} />
 		{:else if tab === 'students'}

@@ -100,6 +100,8 @@ type ReportItem struct {
 	Detail        string    `json:"detail"`
 	ReviewMinutes int       `json:"review_minutes"`
 	GroupRule     string    `json:"group_rule"` // how a group's mark comes from its members' (D-141)
+	// Participation: the percent of the mark every student who took part gets (D-175).
+	Participation float64 `json:"participation"`
 	Taken         int       `json:"taken"`
 	Avg           *float64  `json:"avg"`
 	High          *float64  `json:"high"`
@@ -299,9 +301,16 @@ func (s *Service) ScopedReport(ctx context.Context, teacherID, classroomID, scop
 			FROM grading.pres_tasks t
 			LEFT JOIN content.topics tp ON tp.id = t.topic_id LEFT JOIN content.modules m ON m.id = tp.module_id
 			WHERE t.classroom_id = $1 AND t.out_of > 0 AND EXISTS (SELECT 1 FROM grading.pres_submissions x WHERE x.task_id = t.id AND x.mark IS NOT NULL)
+			UNION ALL
+			-- Peer marks of a presentation task, once someone has reviewed (D-174).
+			SELECT 'peer', t.id, t.title, coalesce(tp.name, ''), coalesce(m.name, ''), coalesce(t.due_at, t.created_at),
+				coalesce(tp.id::text, ''), coalesce(m.id::text, '')
+			FROM grading.pres_tasks t JOIN grading.peer_configs pc ON pc.task_id = t.id AND jsonb_array_length(pc.criteria) > 0
+			LEFT JOIN content.topics tp ON tp.id = t.topic_id LEFT JOIN content.modules m ON m.id = tp.module_id
+			WHERE t.classroom_id = $1 AND EXISTS (SELECT 1 FROM grading.peer_scores ps JOIN grading.pres_submissions x ON x.id = ps.submission_id WHERE x.task_id = t.id)
 		)
 		SELECT i.kind, i.id::text, i.title, i.topic, i.module, coalesce(ri.included, true),
-			coalesce(ri.weight, w.weight / 100, 0)::float8, coalesce(ri.pick, 'high'), coalesce(ri.detail, ''), coalesce(ri.review_minutes, 0), coalesce(ri.group_rule, 'average'), i.at,
+			coalesce(ri.weight, w.weight / 100, 0)::float8, coalesce(ri.pick, 'high'), coalesce(ri.detail, ''), coalesce(ri.review_minutes, 0), coalesce(ri.group_rule, 'average'), i.at, coalesce(ri.participation, 0)::float8,
 			i.topic_id, i.module_id
 		FROM items i
 		LEFT JOIN grading.report_items ri ON ri.classroom_id = $1 AND ri.kind = i.kind AND ri.item_id = i.id
@@ -312,7 +321,7 @@ func (s *Service) ScopedReport(ctx context.Context, teacherID, classroomID, scop
 	}
 	if rep.Items, err = pgx.CollectRows(rows, func(r pgx.CollectableRow) (ReportItem, error) {
 		var it ReportItem
-		return it, r.Scan(&it.Kind, &it.ID, &it.Title, &it.Topic, &it.Module, &it.Included, &it.Weight, &it.Pick, &it.Detail, &it.ReviewMinutes, &it.GroupRule, &it.Date, &it.TopicID, &it.ModuleID)
+		return it, r.Scan(&it.Kind, &it.ID, &it.Title, &it.Topic, &it.Module, &it.Included, &it.Weight, &it.Pick, &it.Detail, &it.ReviewMinutes, &it.GroupRule, &it.Date, &it.Participation, &it.TopicID, &it.ModuleID)
 	}); err != nil {
 		return rep, err
 	}
@@ -346,6 +355,13 @@ func (s *Service) ScopedReport(ctx context.Context, teacherID, classroomID, scop
 		WHERE p.classroom_id = $1 AND p.scoring AND p.identity <> 'anonymous' AND p.status <> 'draft' AND mx.points > 0
 		GROUP BY pa.user_id, p.id, mx.points
 		UNION ALL
+		-- Earlier runs of the poll, kept when they ended (D-173).
+		SELECT pe->>'user_id', 'poll:' || p.id::text, (pe->>'score')::float8, mx.points::float8, 100 * (pe->>'score')::float8 / mx.points::float8, true
+		FROM poll.polls p JOIN poll.runs ru ON ru.poll_id = p.id AND ru.snapshot IS NOT NULL
+		CROSS JOIN LATERAL jsonb_array_elements(ru.snapshot->'people') pe
+		CROSS JOIN LATERAL (SELECT sum(x.points) AS points FROM poll.questions x WHERE x.poll_id = p.id AND x.key IS NOT NULL) mx
+		WHERE p.classroom_id = $1 AND p.scoring AND p.identity <> 'anonymous' AND p.status <> 'draft' AND mx.points > 0 AND pe->>'user_id' IS NOT NULL
+		UNION ALL
 		SELECT o.user_id, 'offline:' || o.assignment_id, o.score, o.max_marks, 100 * o.score / o.max_marks, true
 		FROM (`+offlineMarksSQL+`) o
 		UNION ALL
@@ -361,7 +377,19 @@ func (s *Service) ScopedReport(ctx context.Context, teacherID, classroomID, scop
 		SELECT e.user_id::text, 'presentation:' || t.id::text, x.mark::float8, t.out_of::float8, 100 * x.mark::float8 / t.out_of::float8, true
 		FROM grading.pres_submissions x JOIN grading.pres_tasks t ON t.id = x.task_id
 		JOIN content.enrolment_categories ec ON ec.category_id = x.category_id JOIN content.enrolments e ON e.id = ec.enrolment_id
-		WHERE t.classroom_id = $1 AND x.mark IS NOT NULL AND t.out_of > 0`, classroomID, rep.Scope.SessionID())
+		WHERE t.classroom_id = $1 AND x.mark IS NOT NULL AND t.out_of > 0
+		UNION ALL
+		SELECT e.user_id::text, 'peer:' || t.id::text,
+			CASE WHEN pc.combine = 'sum' THEN pm.total ELSE pm.avg END,
+			CASE WHEN pc.combine = 'sum' THEN pm.mx * pm.n ELSE pm.mx END,
+			100 * pm.avg / pm.mx, true
+		FROM grading.pres_tasks t JOIN grading.peer_configs pc ON pc.task_id = t.id
+		JOIN grading.pres_submissions x ON x.task_id = t.id
+		CROSS JOIN LATERAL (SELECT sum(ps.total)::float8 AS total, avg(ps.total)::float8 AS avg, count(*)::float8 AS n,
+				(SELECT sum((c->>'max')::numeric) FROM jsonb_array_elements(pc.criteria) c)::float8 AS mx
+			FROM grading.peer_scores ps WHERE ps.submission_id = x.id) pm
+		JOIN content.enrolment_categories ec ON ec.category_id = x.category_id JOIN content.enrolments e ON e.id = ec.enrolment_id
+		WHERE t.classroom_id = $1 AND pm.n > 0 AND pm.mx > 0`, classroomID, rep.Scope.SessionID())
 	if err != nil {
 		return rep, err
 	}
@@ -414,7 +442,7 @@ func (s *Service) ScopedReport(ctx context.Context, teacherID, classroomID, scop
 				continue
 			}
 			x := pickMark(list, it.Pick)
-			pct := round(min(100, max(0, x.pct)), 1)
+			pct := round(min(100, max(0, withParticipation(x.pct, it.Participation))), 1)
 			if it.Taken == 0 || pct > high {
 				high = pct
 			}
@@ -427,7 +455,7 @@ func (s *Service) ScopedReport(ctx context.Context, teacherID, classroomID, scop
 			if !it.Included {
 				continue
 			}
-			m := ReportMark{Score: round(x.score, 2), Max: round(x.max, 2), Pct: pct, Submissions: len(list), Pending: !x.complete, exact: x.exactPct()}
+			m := ReportMark{Score: round(x.score, 2), Max: round(x.max, 2), Pct: pct, Submissions: len(list), Pending: !x.complete, exact: withParticipation(x.exactPct(), it.Participation)}
 			if counted {
 				p := round(m.exact*it.Weight, 2)
 				m.Points = &p
@@ -490,6 +518,16 @@ type ReportItemInput struct {
 	Detail        string  `json:"detail"`
 	ReviewMinutes int     `json:"review_minutes"`
 	GroupRule     string  `json:"group_rule"`
+	Participation float64 `json:"participation"` // percent for taking part (D-175)
+}
+
+// withParticipation is a mark when a share of it is for taking part (D-175):
+// that share in full, and the rest by the score.
+func withParticipation(pct, share float64) float64 {
+	if share <= 0 {
+		return pct
+	}
+	return share + (100-share)*pct/100
 }
 
 // ReportSetup is the whole setup; it replaces what was saved.
@@ -528,13 +566,15 @@ func (s *Service) SetClassReport(ctx context.Context, teacherID, classroomID str
 			bad["items"] = "an item is listed twice"
 		case it.Weight < 0 || it.Weight > maxReportWeight:
 			bad["items"] = fmt.Sprintf("a weight must be between 0 and %d, such as 0.4", maxReportWeight)
+		case it.Participation < 0 || it.Participation > 100:
+			bad["items"] = "marks for taking part are 0 to 100 percent"
 		case it.Pick != PickHigh && it.Pick != PickLow:
 			bad["items"] = "choose the highest or the lowest mark"
 		case !validDetail(it.Detail):
 			bad["items"] = "choose what students see"
 		case it.ReviewMinutes < 0 || it.ReviewMinutes > maxReviewMinutes:
 			bad["items"] = "a review time can be up to a year"
-		case (it.Kind == "poll" || it.Kind == KindOffline || it.Kind == "presentation") && (it.Detail != "" || it.ReviewMinutes != 0):
+		case (it.Kind == "poll" || it.Kind == KindOffline || it.Kind == "presentation" || it.Kind == KindPeer) && (it.Detail != "" || it.ReviewMinutes != 0):
 			bad["items"] = "what students see of a poll or an offline assignment follows its own settings"
 		case it.GroupRule != "" && it.GroupRule != RuleAverage && it.GroupRule != RuleTotal && it.GroupRule != RuleHighest && it.GroupRule != RuleLowest:
 			bad["items"] = "choose how a group's mark is worked out"
@@ -545,7 +585,7 @@ func (s *Service) SetClassReport(ctx context.Context, teacherID, classroomID str
 	for _, x := range in.Exceptions {
 		k := Key(x.Kind, x.ID) + ":" + x.UserID
 		switch {
-		case !known[Key(x.Kind, x.ID)] || x.Kind == "poll" || x.Kind == KindOffline || x.Kind == "presentation":
+		case !known[Key(x.Kind, x.ID)] || x.Kind == "poll" || x.Kind == KindOffline || x.Kind == "presentation" || x.Kind == KindPeer:
 			bad["exceptions"] = "one of these isn't a quiz or tutorial of this classroom"
 		case !students[x.UserID]:
 			bad["exceptions"] = "one of these students isn't in this classroom"
@@ -574,8 +614,8 @@ func (s *Service) SetClassReport(ctx context.Context, teacherID, classroomID str
 			if it.GroupRule == "" {
 				it.GroupRule = RuleAverage
 			}
-			if _, err := tx.Exec(ctx, `INSERT INTO grading.report_items (classroom_id, kind, item_id, included, weight, pick, detail, review_minutes, group_rule, updated_by)
-				VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`, classroomID, it.Kind, it.ID, it.Included, round(it.Weight, 4), it.Pick, it.Detail, it.ReviewMinutes, it.GroupRule, teacherID); err != nil {
+			if _, err := tx.Exec(ctx, `INSERT INTO grading.report_items (classroom_id, kind, item_id, included, weight, pick, detail, review_minutes, group_rule, updated_by, participation)
+				VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`, classroomID, it.Kind, it.ID, it.Included, round(it.Weight, 4), it.Pick, it.Detail, it.ReviewMinutes, it.GroupRule, teacherID, round(it.Participation, 2)); err != nil {
 				return err
 			}
 		}

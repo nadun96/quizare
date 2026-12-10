@@ -475,6 +475,67 @@ paths:
       tags: [auth]
       summary: 'My university, faculty, department and batch'
       responses: { '200': { description: 'OK', content: { application/json: { schema: { type: object } } } }, '404': { $ref: '#/components/responses/NotFound' } }
+  /api/teacher/classrooms/{id}/assessments:
+    parameters: [{ $ref: '#/components/parameters/id' }]
+    get:
+      operationId: getTeacherClassroomAssessments
+      tags: [classrooms]
+      summary: 'A course''''s assessments of every kind (quiz, tutorial, poll, presentation, meeting, reading, offline) with their sessions and people (D-172)'
+      responses: { '200': { description: 'OK', content: { application/json: { schema: { type: object } } } }, '404': { $ref: '#/components/responses/NotFound' } }
+  /api/teacher/polls/{id}/runs:
+    parameters: [{ $ref: '#/components/parameters/id' }]
+    get:
+      operationId: getTeacherPollRuns
+      tags: [polls]
+      summary: 'A poll''''s sessions, newest first (D-173)'
+      responses: { '200': { description: 'OK', content: { application/json: { schema: { type: object } } } }, '404': { $ref: '#/components/responses/NotFound' } }
+    post:
+      operationId: postTeacherPollRun
+      tags: [polls]
+      summary: 'Run a closed poll again: a fresh start; earlier sessions keep their answers'
+      responses: { '200': { description: 'OK', content: { application/json: { schema: { type: object } } } }, '404': { $ref: '#/components/responses/NotFound' } }
+  /api/teacher/poll-runs/{id}:
+    parameters: [{ $ref: '#/components/parameters/id' }]
+    get:
+      operationId: getTeacherPollRun
+      tags: [polls]
+      summary: 'A poll session''''s report: its questions and each person''''s answers and score, kept when it ended'
+      responses: { '200': { description: 'OK', content: { application/json: { schema: { type: object } } } }, '404': { $ref: '#/components/responses/NotFound' } }
+  /api/teacher/presentation-tasks/{id}/peer-review:
+    parameters: [{ $ref: '#/components/parameters/id' }]
+    get:
+      operationId: getTeacherPeerReview
+      tags: [classrooms]
+      summary: 'A task''''s peer review: criteria, how marks combine, what students see, and every group''''s reviews (D-174)'
+      responses: { '200': { description: 'OK', content: { application/json: { schema: { type: object } } } }, '404': { $ref: '#/components/responses/NotFound' } }
+    put:
+      operationId: putTeacherPeerReview
+      tags: [classrooms]
+      summary: 'Set a task''''s peer review'
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { criteria: { type: array, items: { type: object, properties: { id: { type: string }, name: { type: string }, max: { type: number } } } }, combine: { type: string, enum: [sum, average, percent] }, show_names: { type: boolean }, per_criterion: { type: boolean }, show_comments: { type: boolean }, release: { type: string, enum: [immediate, presented, manual] }, released_at: { type: string, format: date-time, nullable: true } } } } } }
+      responses: { '200': { description: 'OK', content: { application/json: { schema: { type: object } } } }, '404': { $ref: '#/components/responses/NotFound' } }
+  /api/my/presentation-tasks/{id}/peer-review:
+    parameters: [{ $ref: '#/components/parameters/id' }]
+    get:
+      operationId: getMyPeerReview
+      tags: [student]
+      summary: 'A student''''s side of a task''''s peer review: classmates'''' presentations to review, and their group''''s reviews as the teacher allows'
+      responses: { '200': { description: 'OK', content: { application/json: { schema: { type: object } } } }, '404': { $ref: '#/components/responses/NotFound' } }
+  /api/my/group-presentations/{id}/peer-review:
+    parameters: [{ $ref: '#/components/parameters/id' }]
+    put:
+      operationId: putMyPeerReview
+      tags: [student]
+      summary: 'Review a classmates'''' presentation: a mark for each criterion and a comment'
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { scores: { type: object, additionalProperties: { type: number } }, comment: { type: string, maxLength: 1000 } } } } } }
+      responses: { '204': { description: 'Done' }, '404': { $ref: '#/components/responses/NotFound' } }
+  /api/lecture-polls/{id}:
+    parameters: [{ $ref: '#/components/parameters/id' }]
+    get:
+      operationId: getLecturePolls
+      tags: [polls]
+      summary: 'A lecture presentation''''s open polls, for its course''''s students (D-176)'
+      responses: { '200': { description: 'OK', content: { application/json: { schema: { type: object } } } }, '404': { $ref: '#/components/responses/NotFound' } }
   /api/teacher/classrooms/{id}/meetings:
     parameters: [{ $ref: '#/components/parameters/id' }]
     get:
@@ -5534,6 +5595,7 @@ components:
         title: { type: string }
         classroom_id: { type: [string, 'null'], format: uuid }
         topic_id: { type: [string, 'null'], description: "a topic, which brings its classroom; empty takes the poll out of its topic (D-147)" }
+        presentation_id: { type: [string, 'null'], description: 'a new poll only: the lecture presentation it belongs to, which brings its topic (D-176)' }
         settings: { $ref: '#/components/schemas/PollSettings' }
     Poll:
       allOf:
