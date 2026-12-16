@@ -10,7 +10,7 @@
 	import KeyEditor from './KeyEditor.svelte';
 	import { TYPE_META, TYPES_BY_GROUP, withIds } from './meta';
 	import PollInput from './PollInput.svelte';
-	import { cleanKey, SCORABLE } from './scoring';
+	import { cleanKey, listedOrder, SCORABLE } from './scoring';
 	import type { PollAnswer, PollBody, PollKey, PollQuestion, PollType } from './types';
 
 	let { pollId, question = null, scoring = false, pacing = 'self', extra = {}, onsaved, oncancel }: {
@@ -30,7 +30,7 @@
 	let type = $state<PollType | null>(initial?.type ?? null);
 	let text = $state(initial?.text ?? '');
 	let required = $state(initial?.required ?? false);
-	let body = $state<PollBody>(structuredClone($state.snapshot(initial?.body) ?? {}));
+	let body = $state<PollBody>(withIds(structuredClone($state.snapshot(initial?.body) ?? {}) as PollBody));
 	const format = initial?.body?.format ?? '';
 	let errors = $state<Record<string, string>>({});
 	let saving = $state(false);
@@ -42,7 +42,7 @@
 	function choose(t: PollType) {
 		type = t;
 		key = {};
-		body = TYPE_META[t].body();
+		body = withIds(TYPE_META[t].body());
 		if (!text.trim()) text = TYPE_META[t].text;
 		previewValue = {};
 	}
@@ -64,11 +64,13 @@
 		saving = true;
 		errors = {};
 		const b = { ...$state.snapshot(body), format: 'markdown' } as PollBody;
+		// Whole numbers are all the server takes here; an emptied box is its default.
+		for (const k of ['max_choices', 'max_length', 'max_words', 'max_entries', 'max_mb', 'max_seconds'] as const) if (b[k] != null) b[k] = Math.round(Number(b[k]) || 0);
 		const payload = {
 			type, text, required, body: b,
-			key: cleanKey(type, { ...withIds(b), blanks }, $state.snapshot(key) as PollKey),
-			points: Number(points) || 0,
-			time_limit_sec: pacing === 'presenter' && timeLimit ? Number(timeLimit) : null
+			key: cleanKey(type, { ...withIds(b), blanks }, listedOrder(type, withIds(b), $state.snapshot(key) as PollKey)),
+			points: Math.round(Number(points) || 0),
+			time_limit_sec: pacing === 'presenter' && timeLimit ? Math.round(Number(timeLimit)) : null
 		};
 		try {
 			const q = initial
@@ -143,7 +145,7 @@
 			{:else if type === 'DRAG'}
 				<div class="join">
 					<button type="button" class="btn btn-sm join-item" class:btn-primary={!body.zones} onclick={() => (body.zones = undefined)}>{tr("Rank in order")}</button>
-					<button type="button" class="btn btn-sm join-item" class:btn-primary={!!body.zones} onclick={() => (body.zones = body.zones ?? [{ id: '', text: 'Box 1' }, { id: '', text: 'Box 2' }])}>{tr("Sort into boxes")}</button>
+					<button type="button" class="btn btn-sm join-item" class:btn-primary={!!body.zones} onclick={() => (body.zones = body.zones ?? [{ id: 'z1', text: 'Box 1' }, { id: 'z2', text: 'Box 2' }])}>{tr("Sort into boxes")}</button>
 				</div>
 				<ChoiceList bind:items={body.options} label={tr("Items")} noun="item" />
 				{#if body.zones}<ChoiceList bind:items={body.zones} label={tr("Boxes")} noun="box" max={10} />{/if}

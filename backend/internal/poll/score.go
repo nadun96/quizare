@@ -69,8 +69,9 @@ func (q Question) ValidateKey(k *Key) map[string]string {
 		}
 	case Match:
 		l, r := ids(b.Left), ids(b.Right)
-		if len(k.Pairs) != len(b.Left) {
-			f["key.pairs"] = "pair every left item"
+		// A left item without a pair isn't scored, as the editor offers.
+		if len(k.Pairs) == 0 {
+			f["key.pairs"] = "pair at least one left item"
 		}
 		for a, z := range k.Pairs {
 			if !l[a] || !r[z] {
@@ -79,10 +80,11 @@ func (q Question) ValidateKey(k *Key) map[string]string {
 		}
 	case BlankOpt, BlankText:
 		opt := ids(b.Options)
+		scored := 0
 		for _, bl := range b.Blanks {
 			v := k.Blanks[bl]
-			if len(v) == 0 {
-				f["key.blanks."+bl] = "give the answer for blank " + bl
+			if len(v) > 0 {
+				scored++ // a blank without an answer isn't scored
 			}
 			for _, x := range v {
 				if q.Type == BlankOpt && (!opt[x] || len(v) != 1) {
@@ -92,6 +94,9 @@ func (q Question) ValidateKey(k *Key) map[string]string {
 					f["key.blanks."+bl] = "accepted answers must be 1-100 characters"
 				}
 			}
+		}
+		if scored == 0 {
+			f["key.blanks"] = "give the answer for at least one blank"
 		}
 		for bl := range k.Blanks {
 			if !contains(b.Blanks, bl) {
@@ -113,8 +118,8 @@ func (q Question) ValidateKey(k *Key) map[string]string {
 			}
 		} else {
 			z := ids(b.Zones)
-			if len(k.Pairs) != len(b.Options) {
-				f["key.pairs"] = "put every item in a box"
+			if len(k.Pairs) == 0 {
+				f["key.pairs"] = "put at least one item in a box"
 			}
 			for item, zone := range k.Pairs {
 				if !opt[item] || !z[zone] {

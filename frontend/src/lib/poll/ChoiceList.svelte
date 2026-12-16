@@ -20,8 +20,14 @@
 	};
 	let inputs: HTMLInputElement[] = $state([]);
 
+	// A new choice gets its id here, not when saved, so an answer key made
+	// now still points at it after the list is reordered (D-178). Ids of
+	// removed choices aren't used again.
+	let last = 0;
 	function add(after = items.length - 1) {
-		items.splice(after + 1, 0, { id: '', text: '' });
+		const prefix = items.map((c) => c.id.match(/^([a-z]+)\d+$/)?.[1]).find(Boolean);
+		last = Math.max(last, ...items.map((c) => Number(c.id.match(/\d+$/)?.[0] ?? 0))) + 1;
+		items.splice(after + 1, 0, { id: prefix ? prefix + last : '', text: '' });
 		queueMicrotask(() => inputs[after + 1]?.focus());
 	}
 	function move(i: number, d: number) {
@@ -55,7 +61,7 @@
 				{#if textHasMath(c.text)}<span class="pv small" style="order: 9"><MathText text={c.text} /></span>{/if}
 				<IconBtn icon="arrow-up" label={tr("Up")} hint={tr("Move {0} {1} up", [noun, i + 1])} disabled={i === 0} onclick={() => move(i, -1)} />
 				<IconBtn icon="arrow-down" label={tr("Down")} hint={tr("Move {0} {1} down", [noun, i + 1])} disabled={i === items.length - 1} onclick={() => move(i, 1)} />
-				<IconBtn icon="x" label={tr("Remove")} hint={tr("Remove {0} {1}", [noun, i + 1])} size={15} disabled={items.length <= min} onclick={() => items.splice(i, 1)} />
+				<IconBtn icon="x" label={tr("Remove")} hint={tr("Remove {0} {1}", [noun, i + 1])} size={15} disabled={items.length <= min} onclick={() => { last = Math.max(last, Number(c.id.match(/\d+$/)?.[0] ?? 0)); items.splice(i, 1); }} />
 			</li>
 		{/each}
 	</ol>
