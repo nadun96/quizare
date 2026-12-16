@@ -22,8 +22,9 @@ func TestValidateKey(t *testing.T) {
 	}{
 		"single two right":    {single, Key{Correct: []string{"o1", "o2"}}},
 		"unknown option":      {single, Key{Correct: []string{"o9"}}},
-		"match incomplete":    {q(Match, "M", Body{Left: opts("x", "y"), Right: opts("1", "2")}), Key{Pairs: map[string]string{"l1": "r1"}}},
-		"blank missing":       {q(BlankText, "a [[1]] b [[2]]", Body{}), Key{Blanks: map[string][]string{"1": {"x"}}}},
+		"match empty":         {q(Match, "M", Body{Left: opts("x", "y"), Right: opts("1", "2")}), Key{}},
+		"match unknown":       {q(Match, "M", Body{Left: opts("x", "y"), Right: opts("1", "2")}), Key{Pairs: map[string]string{"l1": "r9"}}},
+		"blanks empty":        {q(BlankText, "a [[1]] b [[2]]", Body{}), Key{}},
 		"drag order short":    {q(Drag, "R", Body{Options: opts("a", "b", "c")}), Key{Order: []string{"o1", "o2"}}},
 		"number no value":     {q(Number, "N", Body{}), Key{}},
 		"date format":         {q(Date, "D", Body{}), Key{Accepted: []string{"05/10/2026"}}},
@@ -32,6 +33,19 @@ func TestValidateKey(t *testing.T) {
 		k := c.k
 		if len(c.q.ValidateKey(&k)) == 0 {
 			t.Errorf("%s: accepted", name)
+		}
+	}
+	// Parts left "Not scored" in the editor are fine (D-178).
+	for name, c := range map[string]struct {
+		q Question
+		k Key
+	}{
+		"one pair":  {q(Match, "M", Body{Left: opts("x", "y"), Right: opts("1", "2")}), Key{Pairs: map[string]string{"l1": "r1"}}},
+		"one blank": {q(BlankText, "a [[1]] b [[2]]", Body{}), Key{Blanks: map[string][]string{"1": {"x"}}}},
+	} {
+		k := c.k
+		if f := c.q.ValidateKey(&k); len(f) != 0 {
+			t.Errorf("%s: %v", name, f)
 		}
 	}
 }

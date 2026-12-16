@@ -12,6 +12,7 @@
 	import { goto } from '$app/navigation';
 	import Sortable from 'sortablejs';
 	import { api, ApiError } from '$lib/api';
+	import { homing, rowIds } from '$lib/dragAnswer';
 	import { describeKey } from '$lib/answerText';
 	import { plain } from '$lib/pools/pools';
 	import { confirmDialog, promptDialog } from '$lib/ui/dialog.svelte';
@@ -80,12 +81,21 @@
 	$effect(() => {
 		// Reordering needs the whole list, so it's off while a category filter is on.
 		if (!listEl || tab !== 'questions' || filter !== null) return;
+		const rows = homing();
 		const s = Sortable.create(listEl, {
 			handle: '.handle',
 			animation: 150,
-			onEnd: async () => {
-				const ids = [...listEl!.querySelectorAll<HTMLElement>('[data-id]')].map((el) => el.dataset.id!);
-				await api.put('/api/teacher/quizzes/' + id + '/questions/order', { ids });
+			onStart: (e) => rows.start(e.item),
+			onEnd: async (e) => {
+				const ids = rowIds(listEl!);
+				rows.back(e.item);
+				questions = ids.map((qid) => questions.find((q) => q.id === qid)).filter((q) => q !== undefined);
+				try {
+					await api.put('/api/teacher/quizzes/' + id + '/questions/order', { ids });
+				} catch (err) {
+					// Usually a question was added or deleted in another tab.
+					toast(err instanceof ApiError && err.status !== 400 ? err.message : tr("The questions changed since this page was opened. The list is up to date now; please move the question again."), 'error');
+				}
 				load();
 			}
 		});

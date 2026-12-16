@@ -5,6 +5,7 @@
 	import { api, ApiError } from './api';
 	import { QTYPES, QTYPE_LABEL, type QType, type Question } from './types';
 	import RichTextEditor from './richtext/RichTextEditor.svelte';
+	import { pairsFrom, pairsTo, type Pair } from './matchPairs';
 	import { driveStatus, pickFiles, shareByLink } from './drive';
 	import { toast } from './ui/toast.svelte';
 
@@ -64,9 +65,10 @@
 		const byId = Object.fromEntries(q.body.options!.map((o) => [o.id, o.text]));
 		rows = q.key.order.map((id) => ({ text: byId[id], correct: false, zone: '' }));
 	}
-	let pairs = $state<{ left: string; right: string }[]>(
-		q?.type === 'MATCH' ? q.body.left!.map((l) => ({ left: l.text, right: q.body.right!.find((r) => r.id === q.key.pairs?.[l.id])?.text ?? '' })) : [{ left: '', right: '' }, { left: '', right: '' }]
-	);
+	const matches = q?.type === 'MATCH' ? pairsFrom(q.body.left ?? [], q.body.right ?? [], q.key.pairs) : null;
+	let pairs = $state<Pair[]>(matches?.pairs ?? [{ left: '', right: '' }, { left: '', right: '' }]);
+	// Choices on the right that match nothing.
+	let extras = $state<string[]>(matches?.extras ?? []);
 	let zones = $state<string[]>(q?.body?.zones?.map((z) => z.text) ?? ['', '']);
 	let blankKeys = $state<Record<string, string>>(
 		Object.fromEntries(
@@ -88,11 +90,13 @@
 				body.options = opt;
 				key.correct = rows.flatMap((r, i) => (r.correct ? ['o' + (i + 1)] : []));
 				break;
-			case 'MATCH':
-				body.left = pairs.map((p, i) => ({ id: 'l' + (i + 1), text: p.left }));
-				body.right = pairs.map((p, i) => ({ id: 'r' + (i + 1), text: p.right }));
-				key.pairs = Object.fromEntries(pairs.map((_, i) => ['l' + (i + 1), 'r' + (i + 1)]));
+			case 'MATCH': {
+				const m = pairsTo(pairs, extras);
+				body.left = m.left;
+				body.right = m.right;
+				key.pairs = m.pairs;
 				break;
+			}
 			case 'BLANK_OPT':
 				body.options = opt;
 				key.blanks = Object.fromEntries(blanks.map((b) => [b, blankKeys[b] !== undefined && blankKeys[b] !== '' ? ['o' + (Number(blankKeys[b]) + 1)] : []]));
@@ -112,13 +116,13 @@
 				} else key.order = opt.map((o) => o.id);
 				break;
 			case 'ESSAY':
-				body.word_limit = wordLimit || 0;
+				body.word_limit = Math.round(wordLimit || 0);
 				key.model_answer = modelAnswer;
 				key.rubric = rubric;
 				break;
 		}
 		const settings: Record<string, unknown> = {};
-		if (timeLimit !== '' && Number(timeLimit) > 0) settings.question_time_limit_sec = Number(timeLimit);
+		if (timeLimit !== '' && Number(timeLimit) > 0) settings.question_time_limit_sec = Math.round(Number(timeLimit));
 		if (evaluation) settings.evaluation_method = evaluation;
 		return {
 			code, type, text, body, key, category: category.trim(), marks: Number(marks), negative_marks: Number(negative) || 0,
@@ -210,6 +214,11 @@
 					<button type="button" class="btn btn-sm" onclick={() => pairs.splice(i, 1)} disabled={pairs.length <= 2}>✕</button></div>
 			{/each}
 			<button type="button" class="btn btn-sm" onclick={() => pairs.push({ left: '', right: '' })}>{tr("Add pair")}</button>
+			<p class="small muted m-0">{tr("Items can share a match: write the same text on the right. Extra choices match nothing and make guessing harder.")}</p>
+			{#each extras as _x, i (i)}
+				<div class="row items-start"><FormulaInput label={tr("Extra choice {0}", [i + 1])} bind:value={extras[i]} /><button type="button" class="btn btn-sm" aria-label={tr("Remove extra choice {0}", [i + 1])} onclick={() => extras.splice(i, 1)}>✕</button></div>
+			{/each}
+			<button type="button" class="btn btn-sm" onclick={() => extras.push('')}>{tr("Add an extra choice")}</button>
 		</fieldset>
 	{/if}
 

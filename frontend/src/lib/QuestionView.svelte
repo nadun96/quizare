@@ -2,12 +2,13 @@
 	import { tr } from '$lib/i18n/i18n.svelte';
 	// Renders one question of any of the seven types (FR-QZ-03) and reports
 	// every change, so answers save as they are given (NFR-11).
-	import { onMount } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import Sortable from 'sortablejs';
 	import type { Response, StudentQuestion } from './types';
 	import RichText from './richtext/RichText.svelte';
 	import MathText from './richtext/MathText.svelte';
 	import { optionLabel, textHasMath } from './richtext/plain';
+	import { homing, orderFor, pairsFor } from './dragAnswer';
 
 	let {
 		question,
@@ -23,10 +24,23 @@
 		if (question.id !== qid) {
 			qid = question.id;
 			r = structuredClone($state.snapshot(value) ?? {}) as Response;
-			if (question.type === 'DRAG' && !question.body.zones?.length && !r.order?.length) {
-				r.order = (question.body.options ?? []).map((o) => o.id);
-			}
 		}
+	});
+	// The items in the student's order. It becomes an answer once they move
+	// one, or say the order is right as it is.
+	const ordering = $derived(question.type === 'DRAG' && !question.body.zones?.length);
+	const order = $derived(orderFor((question.body.options ?? []).map((o) => o.id), r.order));
+
+	// The teacher may change a question while people answer it (a live poll,
+	// the editor's preview): placings of things that are gone go too.
+	$effect.pre(() => {
+		const b = question.body;
+		const ids = (cs?: { id: string }[]) => (cs ?? []).map((c) => c.id);
+		const [from, to] = question.type === 'MATCH' ? [ids(b.left), ids(b.right)] : [ids(b.options), ids(b.zones)];
+		untrack(() => {
+			const kept = pairsFor(from, to, r.pairs);
+			if (kept && Object.keys(kept).length !== Object.keys(r.pairs ?? {}).length) r.pairs = kept;
+		});
 	});
 
 	function emit() {
@@ -83,12 +97,19 @@
 		for (const s of sortables) s.destroy();
 		sortables = [];
 		if (question.type !== 'DRAG' || disabled) return;
-		if (!question.body.zones?.length && orderList) {
+		const home = homing();
+		const onStart = (ev: Sortable.SortableEvent) => home.start(ev.item);
+		if (ordering) {
+			if (!orderList) return;
 			sortables.push(
 				Sortable.create(orderList, {
 					animation: 150,
-					onEnd: () => {
-						r.order = [...orderList!.querySelectorAll<HTMLElement>('[data-id]')].map((el) => el.dataset.id!);
+					onStart,
+					onEnd: (ev) => {
+						const moved = [...orderList!.querySelectorAll<HTMLElement>('[data-id]')].map((el) => el.dataset.id!);
+						home.back(ev.item);
+						if (moved.join() === order.join()) return;
+						r.order = moved;
 						emit();
 					}
 				})
@@ -101,9 +122,12 @@
 				Sortable.create(el, {
 					group: 'drag-' + question.id,
 					animation: 150,
+					sort: false, // the order inside a box isn't part of the answer
+					onStart,
 					onAdd: (ev) => {
 						const id = (ev.item as HTMLElement).dataset.id!;
 						const zone = (ev.to as HTMLElement).dataset.zone ?? '';
+						home.back(ev.item);
 						setPair(id, zone);
 					}
 				})
@@ -112,8 +136,9 @@
 	}
 	onMount(() => () => sortables.forEach((s) => s.destroy()));
 	$effect(() => {
-		void question.id;
-		queueMicrotask(mountSortables);
+		// Again when the question, its boxes or whether it can be answered change.
+		void [question.id, question.type, disabled, (question.body.zones ?? []).map((z) => z.id).join()];
+		queueMicrotask(() => untrack(mountSortables));
 	});
 
 	const placed = (zone: string) => opts.filter((o) => r.pairs?.[o.id] === zone);
@@ -183,8 +208,11 @@
 		{#if !question.body.zones?.length}
 			<p class="muted small">{tr("Drag the items into the right order.")}</p>
 			<ol class="drag-list" bind:this={orderList}>
-				{#each r.order ?? [] as id (id)}<li class="drag-item" data-id={id}>☰ <MathText text={optText[id]} /></li>{/each}
+				{#each order as id (id)}<li class="drag-item" class:fixed={disabled} data-id={id}>☰ <MathText text={optText[id] ?? ''} /></li>{/each}
 			</ol>
+			{#if !r.order?.length && !disabled}
+				<button type="button" class="btn btn-sm self-start" onclick={() => { r.order = [...order]; emit(); }}>{tr("This order is right")}</button>
+			{/if}
 		{:else}
 			<p class="muted small">{tr("Drag each item into the right box.")}</p>
 			<div class="drag-pool" bind:this={poolEl} data-zone="">
@@ -243,6 +271,7 @@
 	@media (max-width: 480px) { .match { grid-template-columns: 1fr; gap: 0.25rem; margin-bottom: 1rem; } }
 	.drag-list { padding: 0; list-style: none; display: grid; gap: 0.5rem; }
 	.drag-item { padding: 0.75rem 1rem; min-height: 3rem; display: flex; align-items: center; border: 1.5px solid var(--color-base-300); border-radius: var(--radius-field); background: var(--color-base-100); cursor: grab; touch-action: none; user-select: none; transition: box-shadow var(--motion-fast), border-color var(--motion-fast); }
+	.drag-item.fixed { cursor: default; }
 	.drag-item:hover { border-color: color-mix(in oklab, var(--color-primary) 45%, var(--color-base-300)); }
 	:global(.sortable-chosen) { box-shadow: 0 8px 24px -8px color-mix(in oklab, var(--color-base-content) 35%, transparent); border-color: var(--color-primary) !important; }
 	.drag-pool, .zone-drop { min-height: 3.5rem; padding: 0.5rem; border: 2px dashed var(--color-field); border-radius: var(--radius-box); display: grid; gap: 0.5rem; transition: background-color var(--motion-fast); }
