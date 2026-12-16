@@ -106,6 +106,8 @@ Per question: `key` (shape by type, below), `points` (0–10,000, default 100) a
 | `NUMBER`, `SLIDER` | `value`, `tolerance` | None |
 | `DATE`, `TIME` | `accepted` | None |
 
+Items of a scored `DRAG` or `MATCH` question are shown mixed (D-178), the same way for everyone and never already right. A key may leave some pairs, blanks or items out; those aren't scored.
+
 Ranking: points, then right answers, then who gave their last scored answer first, then join order. Equal points and right answers share a rank (1, 2, 2, 4). Hidden (moderated) answers don't count.
 
 **Keeping keys secret.** The key is stripped from every participant-facing question. Revealed keys travel in `keys`:

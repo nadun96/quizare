@@ -9,7 +9,8 @@ export class ApiError extends Error {
 		message: string,
 		public fields: Record<string, string> = {}
 	) {
-		super(tr(message));
+		// "validation failed" says nothing: say what's wrong (D-178).
+		super(tr((code === 'validation_failed' && Object.values(fields)[0]) || message));
 		for (const k of Object.keys(fields)) this.fields[k] = tr(fields[k]);
 	}
 }

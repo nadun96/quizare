@@ -28,7 +28,8 @@
 	}
 	const words = (s: string) => s.split(/[,\n]/).map((x) => x.trim()).filter(Boolean);
 	const num = (v: string) => (v === '' ? undefined : Number(v));
-	const rankedAsListed = $derived(!!key.order?.length && key.order.join() === opts.map((o) => o.id).join());
+	// The listed order is the key, wherever items are moved to (see listedOrder).
+	const rankedAsListed = $derived(!!key.order?.length);
 </script>
 
 <fieldset class="key m-0 vstack">
