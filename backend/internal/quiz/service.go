@@ -660,7 +660,7 @@ func (s *Service) Preview(ctx context.Context, teacherID, quizID string) ([]Stud
 	}
 	out := make([]StudentQuestion, len(qs))
 	for i, q := range qs {
-		out[i] = q.StudentView()
+		out[i] = q.Mixed("preview")
 	}
 	return out, nil
 }

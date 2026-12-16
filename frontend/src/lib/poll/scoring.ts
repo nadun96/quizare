@@ -24,6 +24,11 @@ export function settingsOf(p: Poll): PollSettings {
 export const groupRanks = (gs: GroupRank[] | undefined): Rank[] =>
 	(gs ?? []).map((g) => ({ rank: g.rank, key: g.id, name: g.name, score: g.score, correct: 0, answered: g.answered, color: g.color, members: g.members }));
 
+/** A ranking's key is the order its items are listed in, as the editor says: moving one changes the key (D-178). */
+export function listedOrder(type: PollType, body: PollBody, k: PollKey): PollKey {
+	return type === 'DRAG' && !body.zones?.length && k.order?.length ? { ...k, order: (body.options ?? []).map((o) => o.id) } : k;
+}
+
 /** Drops parts of a key that no longer match the question (deleted options, blanks). */
 export function cleanKey(type: PollType, body: PollBody, k: PollKey | null | undefined): PollKey | null {
 	if (!k || !SCORABLE.has(type)) return null;

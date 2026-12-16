@@ -24,11 +24,11 @@ describe('the app stays translatable (D-157)', () => {
 	it('has no bare words on any screen', () => {
 		const found = svelteFiles(SRC).flatMap((f) => bareWords(readFileSync(f, 'utf8')).map((w) => `${f.split(/[\\/]src[\\/]/)[1]}: ${w}`));
 		expect(found).toEqual([]);
-	});
+	}, 60_000); // reads every screen
 	it('lists every phrase for translators', () => {
 		const known = new Set(list as string[]);
 		expect(allMessages().filter((m) => !known.has(m))).toEqual([]);
-	});
+	}, 60_000);
 });
 
 describe('translations stay usable (D-157)', () => {

@@ -1,5 +1,6 @@
 // Interactive tutorials (D-74): what the editor and the student's player share.
 import type { IconName } from '../ui/Icon.svelte';
+import { holdsAnswer } from '../dragAnswer';
 import type { Key, Question, Response, StudentQuestion } from '../types';
 
 export type BlockType = 'text' | 'image' | 'video' | 'document' | 'link';
@@ -173,7 +174,7 @@ export function changed(questions: QuestionView[], drafts: Record<string, Respon
 	const out: Record<string, Response> = {};
 	for (const q of questions) {
 		const d = drafts[q.id];
-		if (!d || q.locked) continue;
+		if (!d || !holdsAnswer(d) || q.locked) continue; // chosen, then cleared: nothing to check
 		if (!q.checked || JSON.stringify(d) !== JSON.stringify(q.response ?? {})) out[q.id] = d;
 	}
 	return out;

@@ -357,7 +357,7 @@ func (s *Service) pageView(r *run, i int) *PageView {
 		if !ok {
 			continue
 		}
-		qv := QuestionView{StudentQuestion: q.StudentView(), Locked: ro || r.locked(p, qid) || v.Locked}
+		qv := QuestionView{StudentQuestion: q.Mixed(r.id), Locked: ro || r.locked(p, qid) || v.Locked}
 		if a, ok := r.answers[qid]; ok {
 			resp := a.Response
 			qv.Response, qv.Checked, qv.Tries = &resp, true, a.Tries
