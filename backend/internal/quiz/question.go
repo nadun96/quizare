@@ -4,6 +4,7 @@ package quiz
 
 import (
 	"fmt"
+	"math"
 	"regexp"
 	"sort"
 	"strings"
@@ -74,6 +75,22 @@ type Key struct {
 	Tolerance     int                 `json:"tolerance,omitempty"` // BLANK_TEXT: max edit distance ("spelling tolerance")
 	ModelAnswer   string              `json:"model_answer,omitempty"`
 	Rubric        string              `json:"rubric,omitempty"`
+	Criteria      []Criterion         `json:"criteria,omitempty"` // the rubric as separately marked parts (D-180)
+}
+
+// Criterion is one separately marked part of a rubric.
+type Criterion struct {
+	ID          string  `json:"id"`
+	Name        string  `json:"name"`
+	Description string  `json:"description,omitempty"` // what earns the marks
+	Marks       float64 `json:"marks"`
+}
+
+// Public is the key as a student may see it: the rubric is the teacher's
+// marking guide, not an answer.
+func (k Key) Public() Key {
+	k.Rubric, k.Criteria = "", nil
+	return k
 }
 
 type Band struct {
@@ -194,6 +211,7 @@ func (q *Question) Normalise() {
 	assign(q.Body.Left, "l")
 	assign(q.Body.Right, "r")
 	assign(q.Body.Zones, "z")
+	q.Key.Criteria = normaliseCriteria(q.Key.Criteria)
 	if q.Type == BlankOpt || q.Type == BlankText {
 		q.Body.Blanks = BlankIDs(q.Text)
 	} else {
@@ -201,6 +219,56 @@ func (q *Question) Normalise() {
 	}
 	if q.Marks == 0 {
 		q.Marks = 1
+	}
+}
+
+func normaliseCriteria(cs []Criterion) []Criterion {
+	used := map[string]bool{}
+	for _, c := range cs {
+		used[c.ID] = true
+	}
+	n := 1
+	for i := range cs {
+		cs[i].Name = strings.TrimSpace(cs[i].Name)
+		cs[i].Description = strings.TrimSpace(cs[i].Description)
+		if cs[i].ID == "" {
+			for used[fmt.Sprintf("c%d", n)] {
+				n++
+			}
+			cs[i].ID = fmt.Sprintf("c%d", n)
+			used[cs[i].ID] = true
+		}
+	}
+	return cs
+}
+
+// checkCriteria: each criterion has a name and marks, and together they make
+// the question's marks, so a mark by criteria is never out of range.
+func checkCriteria(cs []Criterion, marks float64, f map[string]string) {
+	if len(cs) == 0 {
+		return
+	}
+	if len(cs) > 20 {
+		f["key.criteria"] = "at most 20 criteria"
+		return
+	}
+	seen, total := map[string]bool{}, 0.0
+	for _, c := range cs {
+		switch {
+		case c.Name == "" || len([]rune(c.Name)) > 120:
+			f["key.criteria"] = "every criterion needs a name (at most 120 characters)"
+		case len([]rune(c.Description)) > 1000:
+			f["key.criteria"] = "a criterion's description is at most 1000 characters"
+		case !(c.Marks > 0):
+			f["key.criteria"] = "every criterion needs marks above 0"
+		case seen[c.ID]:
+			f["key.criteria"] = "duplicate criterion " + c.ID
+		}
+		seen[c.ID] = true
+		total += c.Marks
+	}
+	if f["key.criteria"] == "" && math.Abs(total-marks) > 0.005 {
+		f["key.criteria"] = fmt.Sprintf("the criteria add up to %g, but the question has %g marks", total, marks)
 	}
 }
 
@@ -259,6 +327,7 @@ func (q Question) Validate() map[string]string {
 	needKey := q.Type.KeyAllowed() && q.EvaluationMethod() != "manual" && q.EvaluationMethod() != "llm"
 
 	b, k := q.Body, q.Key
+	checkCriteria(k.Criteria, q.Marks, f)
 	switch q.Type {
 	case Single, Multi:
 		ids := checkChoices(b.Options, "options", 2, f)

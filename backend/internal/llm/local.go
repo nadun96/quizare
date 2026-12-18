@@ -306,7 +306,7 @@ func (p Ollama) Grade(ctx context.Context, _ string, model string, r GradeReques
 	body := map[string]any{
 		"model":  model,
 		"stream": false,
-		"format": schema(),
+		"format": schema(r),
 		"messages": []map[string]string{
 			{"role": "system", "content": systemPrompt},
 			{"role": "user", "content": userPrompt(r)},

@@ -206,6 +206,8 @@ func Build(cfg config.Config, log *slog.Logger, pool *pgxpool.Pool, opt Options)
 	river.AddWorker(workers, quizWorker)
 	evalWorker := &eval.EvaluateWorker{}
 	river.AddWorker(workers, evalWorker)
+	batchWorker := &eval.BatchWorker{}
+	river.AddWorker(workers, batchWorker)
 	llmWorker := &llm.Worker{}
 	river.AddWorker(workers, llmWorker)
 	llmTutorialWorker := &llm.TutorialWorker{}
@@ -256,7 +258,7 @@ func Build(cfg config.Config, log *slog.Logger, pool *pgxpool.Pool, opt Options)
 	a.Live = live.NewService(pool, a.Quiz, a.Content, a.Auth, cfg.BaseURL, log)
 	a.Quiz.SetSessionGuard(a.Live.HasSessions) // BR-16: run quizzes are archived, not deleted
 	a.Eval = eval.NewService(pool, a.Live, rc)
-	evalWorker.Service = a.Eval
+	evalWorker.Service, batchWorker.Service = a.Eval, a.Eval
 	vault, err := llm.NewVault(opt.KEK)
 	if err != nil {
 		return nil, err

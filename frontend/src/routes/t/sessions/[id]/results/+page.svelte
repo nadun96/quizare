@@ -1,7 +1,10 @@
 <script lang="ts">
 	import { localeTag, tr } from '$lib/i18n/i18n.svelte';
 	import MathText from '$lib/richtext/MathText.svelte';
-	import { promptDialog } from '$lib/ui/dialog.svelte';
+	import AiBatch from '$lib/marking/AiBatch.svelte';
+	import CriteriaMarks from '$lib/marking/CriteriaMarks.svelte';
+	import MarkDialog from '$lib/marking/MarkDialog.svelte';
+	import { plain } from '$lib/pools/pools';
 	import Skeleton from '$lib/ui/Skeleton.svelte';
 	import SaveToDrive from '$lib/drive/SaveToDrive.svelte';
 	import { page } from '$app/state';
@@ -9,7 +12,7 @@
 	import AnalyticsView from '$lib/AnalyticsView.svelte';
 	import { describeKey, describeResponse } from '$lib/answerText';
 	import { requireRole } from '$lib/guard.svelte';
-	import type { Body, Key, QType, Response, Session } from '$lib/types';
+	import type { Body, CriterionMark, Key, QType, Response, Session } from '$lib/types';
 	import { toast } from '$lib/ui/toast.svelte';
 	import { Paged } from '$lib/paged.svelte';
 	import { urlState } from '$lib/urlstate';
@@ -17,7 +20,7 @@
 	import Pager from '$lib/ui/Pager.svelte';
 	import Icon from '$lib/ui/Icon.svelte';
 
-	type Mark = { question_id: string; code: string; type: QType; text: string; response: Response | null; key: Key; method: string; status: string; score: number | null; max_score: number; correct: boolean | null; feedback: string; ai_feedback: string; ai_rationale?: string; ai_marked: boolean; flagged: boolean; flag_reason?: string };
+	type Mark = { question_id: string; code: string; type: QType; text: string; response: Response | null; key: Key; method: string; status: string; score: number | null; max_score: number; correct: boolean | null; feedback: string; ai_feedback: string; ai_rationale?: string; ai_marked: boolean; ai_waiting?: boolean; criteria?: CriterionMark[]; flagged: boolean; flag_reason?: string };
 	type Result = { name?: string; violations?: number; attempt_id: string; user_id: string; student_number: string | null; state: string; score: number; max_score: number; pct: number; passed: boolean; complete: boolean; invalidated: boolean; marks: Mark[]; try?: number; tries?: number };
 	type Link = { id: string; scope?: string; token?: string; views: string[]; identify: string; show_answers: boolean; label: string; expires_at: string | null; revoked_at: string | null; created_at: string };
 	type Ev = { id: number; kind: string; attempt_id: string | null; details: Record<string, unknown>; created_at: string };
@@ -45,6 +48,9 @@
 	let newToken = $state('');
 	let share = $state({ views: ['question_pct'] as string[], identify: 'anonymous', show_answers: false, expires_at: '' });
 	let bodies = $state<Record<string, Body>>({});
+	let questions = $state<{ id: string; code: string; text: string }[]>([]);
+	let marking = $state<{ r: Result; m: Mark } | null>(null);
+	const nameOf = (r: Result) => r.name || names[r.attempt_id] || byUser[r.user_id] || tr("Student");
 
 	async function load() {
 		const dash = await api.get<{ session: Session; rows: { attempt_id: string; user_id: string; name: string }[] }>('/api/teacher/sessions/' + id);
@@ -52,8 +58,9 @@
 		names = Object.fromEntries(dash.rows.map((r) => [r.attempt_id, r.name]));
 		byUser = Object.fromEntries(dash.rows.map((r) => [r.user_id, r.name]));
 		await results.load();
-		const qs = (await api.get<{ questions: { id: string; body: Body }[] }>('/api/teacher/quizzes/' + session.quiz_id + '/questions')).questions ?? [];
+		const qs = (await api.get<{ questions: { id: string; code: string; text: string; body: Body }[] }>('/api/teacher/quizzes/' + session.quiz_id + '/questions')).questions ?? [];
 		bodies = Object.fromEntries(qs.map((q) => [q.id, q.body]));
+		questions = qs.map((q) => ({ id: q.id, code: q.code, text: plain(q.text) }));
 		estimate = await api.get('/api/teacher/sessions/' + id + '/llm-estimate');
 	}
 	$effect(() => {
@@ -72,17 +79,6 @@
 		results.refilter();
 	}
 
-	async function override(r: Result, m: Mark) {
-		const s = await promptDialog({ title: tr("Score for {0}", [m.code]), body: tr("Between 0 and {0}. Leave it empty to keep the current mark.", [m.max_score]), label: tr("Score"), value: m.score == null ? '' : String(m.score), inputmode: 'decimal', allowEmpty: true, confirm: tr("Next") });
-		if (s === null) return;
-		const fb = await promptDialog({ title: tr("Feedback for the student"), body: tr("Optional. Shown with the mark when results are released."), label: tr("Feedback"), value: m.feedback || m.ai_feedback || '', allowEmpty: true, multiline: true, maxlength: 2000 });
-		try {
-			await api.put('/api/teacher/marks/' + r.attempt_id + '/' + m.question_id, { score: s === '' ? undefined : Number(s), feedback: fb ?? undefined });
-			load();
-		} catch (e) {
-			notice = e instanceof ApiError ? (Object.values(e.fields).join('; ') || e.message) : tr("Save failed");
-		}
-	}
 	async function remark(r: Result, m: Mark) {
 		try {
 			await api.post('/api/teacher/marks/' + r.attempt_id + '/' + m.question_id + '/remark');
@@ -146,6 +142,7 @@
 		</div>
 
 		{#if tab === 'marking'}
+			<AiBatch sessionId={id} {questions} onmarked={() => results.load()} />
 			<div class="row small">
 				<label class="row" style="font-weight:400"><input class="radio" type="radio" name="rf" checked={filter === 'review'} onchange={() => setFilter('review')} /> {tr("Needs review (manual, flagged or AI-marked)")}</label>
 				<label class="row" style="font-weight:400"><input class="radio" type="radio" name="rf" checked={filter === 'all'} onchange={() => setFilter('all')} /> {tr("All students")}</label>
@@ -164,7 +161,7 @@
 			{#each shown as r (r.attempt_id)}
 				<div class="card card-border bg-base-100 shadow-sm p-4 sm:p-6 vstack">
 					<div class="row">
-						<strong>{r.name || names[r.attempt_id] || byUser[r.user_id] || tr("Student")}</strong><span class="muted small">{r.student_number ?? ''}</span>{#if (r.tries ?? 1) > 1}<span class="badge badge-soft badge-info badge-sm" title={tr("The best try counts")}>{tr("best of {0} tries · try {1}", [r.tries, r.try])}</span>{/if}
+						<strong>{nameOf(r)}</strong><span class="muted small">{r.student_number ?? ''}</span>{#if (r.tries ?? 1) > 1}<span class="badge badge-soft badge-info badge-sm" title={tr("The best try counts")}>{tr("best of {0} tries · try {1}", [r.tries, r.try])}</span>{/if}
 						<span class="spacer"></span>
 						{#if r.invalidated}<span class="badge badge-soft badge-error">{tr("invalidated")}</span>{/if}
 						{#if !r.complete}<span class="badge badge-soft badge-warning">{tr("incomplete")}</span>{/if}
@@ -174,17 +171,18 @@
 						<div class="mark">
 							<div class="row small">
 								<strong>{m.code}</strong>
-								<span class="badge badge-soft {m.status === 'needs_manual' ? 'warn' : m.status === 'pending' ? '' : 'ok'}">{m.status.replace('_', ' ')}</span>
+								<span class="badge badge-soft {m.status === 'needs_manual' ? 'warn' : m.status === 'pending' ? '' : 'ok'}">{m.ai_waiting && m.status === 'pending' ? tr("waiting for the AI") : m.status.replace('_', ' ')}</span>
 								{#if m.ai_marked}<span class="badge badge-soft">{tr("AI-marked")}</span>{/if}
 								{#if m.flagged}<span class="badge badge-soft badge-error" title={m.flag_reason}>{tr("flagged")}</span>{/if}
 								<span class="spacer"></span>
 								<span>{m.score ?? '—'} / {m.max_score}</span>
-								<button class="btn btn-sm" onclick={() => override(r, m)}>{tr("Set mark")}</button>
+								<button class="btn btn-sm" onclick={() => (marking = { r, m })}>{tr("Set mark")}</button>
 								{#if m.type === 'ESSAY' || m.type === 'BLANK_TEXT'}<button class="btn btn-sm" onclick={() => remark(r, m)}>{tr("Re-run AI")}</button>{/if}
 							</div>
 							<p class="small" style="margin:0.25rem 0"><span class="muted">{tr("Answer:")}</span> <span style="white-space:pre-wrap"><MathText text={describeResponse(m.type, bodies[m.question_id] ?? {}, m.response)} /></span></p>
 							<p class="small muted" style="margin:0">{tr("Key:")} <MathText text={describeKey(m.type, bodies[m.question_id] ?? {}, m.key)} /></p>
 							{#if m.flag_reason}<p class="small" style="color:var(--danger);margin:0">{m.flag_reason}</p>{/if}
+							{#if m.criteria?.length}<CriteriaMarks criteria={m.criteria} />{/if}
 							{#if m.ai_rationale}<p class="small muted" style="margin:0">{tr("AI rationale: {0}", [m.ai_rationale])}</p>{/if}
 							{#if m.feedback || m.ai_feedback}<p class="small" style="margin:0">{tr("Feedback: {0} {1}", [m.feedback, m.ai_feedback])}</p>{/if}
 						</div>
@@ -253,6 +251,8 @@
 		{/if}
 	{/if}
 </div>
+
+{#if marking}<MarkDialog attemptId={marking.r.attempt_id} mark={marking.m} who={nameOf(marking.r)} onsaved={load} onclose={() => (marking = null)} />{/if}
 
 <style>
 	.mark { border-top: 1px solid var(--color-base-300); padding-top: 0.5rem; }

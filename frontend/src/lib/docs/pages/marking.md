@@ -111,3 +111,17 @@ Students see results only when `released()` is true (BR-12):
 ## Invalidated attempts
 
 They are not marked when invalidated (the teacher may reinstate). At session end the `SessionEnded` hook queues `evaluate_attempt` for them, so teachers can review their answers. They are reported with `invalidated = true`, never pass, and are excluded from pass rates (D-27).
+
+## When the AI marks (D-179)
+
+The `ai_marking` setting decides when written answers go to the model:
+
+- `on_submit` (default): one job per answer as each student hands in.
+- `on_session_end`: the answers wait (`eval.marks.ai_wait`), and 15 seconds after the session ends an `ai_batch` job queues them all.
+- `manual`: they wait until the teacher presses **Mark all now** or picks a time under Results → Marking.
+
+`GET /api/teacher/sessions/{id}/ai-batch` gives the counts, `POST` starts a batch now or `at` a time, and `DELETE` cancels a scheduled one. `POST` with `feedback_for` (question ids) writes AI feedback for those questions without changing any mark.
+
+## Rubrics by criteria (D-180)
+
+A question's key can hold `criteria`: a name, what earns the marks, and the marks. They must add up to the question's marks. The model returns a score and a reason for each; the server clamps every score and adds them up itself. Teachers can change the mark of each criterion, and students see the marks and reasons with their feedback, never the rubric text.

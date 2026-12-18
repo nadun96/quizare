@@ -372,7 +372,7 @@ func (s *Service) pageView(r *run, i int) *PageView {
 				}
 				// The right answer, once theirs can't change.
 				if (qv.Locked || ro) && q.Type.KeyAllowed() && r.review.Detail != grading.DetailCorrectness {
-					k := q.Key
+					k := q.Key.Public() // never the rubric
 					m.Key = &k
 				}
 				qv.Mark = m

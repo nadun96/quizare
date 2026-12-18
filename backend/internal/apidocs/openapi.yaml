@@ -2905,6 +2905,35 @@ paths:
       parameters: [{ $ref: '#/components/parameters/id' }]
       responses: { '200': { description: 'OK', content: { application/json: { schema: { type: object, properties: { answers: { type: integer }, estimated_tokens: { type: integer } } } } } } }
 
+  /api/teacher/sessions/{id}/ai-batch:
+    get:
+      operationId: getTeacherSessionsAiBatch
+      tags: [marking]
+      summary: A session's AI marking - when it runs, how many answers wait and how many are in the queue (D-179)
+      parameters: [{ $ref: '#/components/parameters/id' }]
+      responses: { '200': { description: 'OK', content: { application/json: { schema: { $ref: '#/components/schemas/AiBatch' } } } } }
+    post:
+      operationId: postTeacherSessionsAiBatch
+      tags: [marking]
+      summary: Send the waiting answers to the AI, now or at a time; or ask for AI feedback on some questions' answers (D-179)
+      parameters: [{ $ref: '#/components/parameters/id' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                at: { type: string, format: date-time, nullable: true, description: 'Leave out to start now' }
+                feedback_for: { type: array, items: { type: string, format: uuid }, description: 'Question ids: write AI feedback on their marked answers' }
+      responses: { '200': { description: 'OK', content: { application/json: { schema: { $ref: '#/components/schemas/AiBatch' } } } } }
+    delete:
+      operationId: deleteTeacherSessionsAiBatch
+      tags: [marking]
+      summary: Cancel a scheduled AI batch; its answers keep waiting
+      parameters: [{ $ref: '#/components/parameters/id' }]
+      responses: { '200': { description: 'OK', content: { application/json: { schema: { $ref: '#/components/schemas/AiBatch' } } } } }
+
   # ---------------- llm keys ----------------
   /api/teacher/llm-local:
     get:
@@ -3917,6 +3946,15 @@ components:
       content: { application/json: { schema: { type: object, properties: { overrides: { $ref: '#/components/schemas/Overrides' }, effective: { $ref: '#/components/schemas/Effective' } } } } }
 
   schemas:
+    AiBatch:
+      type: object
+      properties:
+        mode: { type: string, enum: [on_submit, on_session_end, manual] }
+        waiting: { type: integer, description: 'Answers waiting for a batch' }
+        in_queue: { type: integer, description: "Answers in the AI's queue" }
+        run_at: { type: string, format: date-time, nullable: true }
+        ran_at: { type: string, format: date-time, nullable: true }
+        queued: { type: integer, description: 'Answers the last batch sent' }
     Props:
       type: object
       description: Optional details for finding things (D-128); a classroom also has its term's dates
@@ -4842,6 +4880,8 @@ components:
         llm_key_id: { type: string, description: 'teacher, quiz, question' }
         llm_model: { type: string, description: 'teacher, quiz, question' }
         feedback_mode: { type: string, enum: [none, predefined, ai, both], description: 'teacher, quiz, question' }
+        ai_marking: { type: string, enum: [on_submit, on_session_end, manual], description: 'teacher, quiz, session - when answers go to the AI (D-179)' }
+        ai_guidance: { type: string, maxLength: 2000, description: 'teacher, quiz, question - what the AI feedback should do (D-180)' }
         violation_policy: { type: string, enum: [invalidate, warn_then_invalidate, log_only], description: 'classroom, quiz, session' }
         allowed_warnings: { type: integer, minimum: 0, description: 'classroom, quiz, session' }
         blur_grace_ms: { type: integer, minimum: 0, description: 'classroom, quiz, session' }
@@ -5098,6 +5138,7 @@ components:
             llm_key_id: { type: string }
             llm_model: { type: string }
             feedback_mode: { type: string, enum: [none, predefined, ai, both] }
+            ai_guidance: { type: string, maxLength: 2000 }
             option_order: { type: string, enum: [fixed, shuffled] }
       example:
         code: Q001

@@ -12,6 +12,7 @@ import (
 
 	"github.com/nadun96/quizplatform/internal/platform/audit"
 	"github.com/nadun96/quizplatform/internal/platform/httpx"
+	"github.com/nadun96/quizplatform/internal/settings"
 )
 
 // Working with many questions at once (D-123): importing with a preview
@@ -133,6 +134,10 @@ type BulkInput struct {
 	Action   string   `json:"action"` // move or delete
 	IDs      []string `json:"ids"`
 	Category string   `json:"category"`
+	// feedback: the questions' feedback setting ("" takes the quiz's), and,
+	// when given, what the AI's feedback should do (D-180).
+	FeedbackMode string  `json:"feedback_mode"`
+	AIGuidance   *string `json:"ai_guidance"`
 }
 
 // Bulk applies one action to many questions of a quiz, bank or pool.
@@ -156,8 +161,24 @@ func (s *Service) Bulk(ctx context.Context, teacherID, quizID string, in BulkInp
 			tag, err = tx.Exec(ctx, `DELETE FROM quiz.questions WHERE quiz_id = $1 AND id::text = ANY($2)`, quizID, in.IDs)
 		case "move":
 			tag, err = tx.Exec(ctx, `UPDATE quiz.questions SET category = $3 WHERE quiz_id = $1 AND id::text = ANY($2)`, quizID, in.IDs, in.Category)
+		case "feedback":
+			o := settings.Overrides{AIGuidance: in.AIGuidance}
+			if in.FeedbackMode != "" {
+				o.FeedbackMode = &in.FeedbackMode
+			}
+			if err := o.Validate(settings.LevelQuestion); err != nil {
+				return httpx.Invalid(map[string]string{"feedback_mode": err.Error()})
+			}
+			tag, err = tx.Exec(ctx, `UPDATE quiz.questions SET settings = CASE WHEN $3 = '' THEN settings - 'feedback_mode'
+					ELSE settings || jsonb_build_object('feedback_mode', $3::text) END
+				WHERE quiz_id = $1 AND id::text = ANY($2)`, quizID, in.IDs, in.FeedbackMode)
+			if err == nil && in.AIGuidance != nil {
+				tag, err = tx.Exec(ctx, `UPDATE quiz.questions SET settings = CASE WHEN $3 = '' THEN settings - 'ai_guidance'
+						ELSE settings || jsonb_build_object('ai_guidance', $3::text) END
+					WHERE quiz_id = $1 AND id::text = ANY($2)`, quizID, in.IDs, strings.TrimSpace(*in.AIGuidance))
+			}
 		default:
-			return httpx.Invalid(map[string]string{"action": "move or delete"})
+			return httpx.Invalid(map[string]string{"action": "move, delete or feedback"})
 		}
 		if err != nil {
 			return err

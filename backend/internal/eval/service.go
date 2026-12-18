@@ -2,6 +2,7 @@ package eval
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"math"
 	"slices"
@@ -142,6 +143,9 @@ func (s *Service) OnSessionEnded(ctx context.Context, tx pgx.Tx, sessionID strin
 	if err != nil {
 		return err
 	}
+	if err := s.batchAtEnd(ctx, tx, sessionID); err != nil {
+		return err
+	}
 	for _, id := range ids {
 		if _, err := s.jobs.InsertTx(ctx, tx, EvaluateAttemptArgs{AttemptID: id}, nil); err != nil {
 			return err
@@ -176,6 +180,7 @@ type markRow struct {
 	fraction       *float64
 	correct        *bool
 	feedback       string
+	aiWait         string // "mark" or "feedback" until the AI batch runs
 }
 
 func f64(v float64) *float64 { return &v }
@@ -212,6 +217,10 @@ func (s *Service) EvaluateAttempt(ctx context.Context, attemptID string) error {
 		}
 		rows.Close()
 
+		var ended bool
+		if err := tx.QueryRow(ctx, `SELECT status = 'ended' FROM live.sessions WHERE id=$1`, d.SessionID).Scan(&ended); err != nil {
+			return err
+		}
 		for _, it := range d.Items {
 			q, eff := it.Question, it.Effective
 			// Keep teacher overrides, queued LLM work and finished AI marks.
@@ -221,6 +230,8 @@ func (s *Service) EvaluateAttempt(ctx context.Context, attemptID string) error {
 			m := markRow{method: method(q, eff.EvaluationMethod), max: q.Marks}
 			answered := Answered(it.Response)
 			wantAIFeedback := answered && (eff.FeedbackMode == "ai" || eff.FeedbackMode == "both")
+			// The AI may be asked to wait for the whole class (D-179).
+			later := waits(d.Session.AIMarking, ended)
 			wantPredef := eff.FeedbackMode == "predefined" || eff.FeedbackMode == "both"
 			switch {
 			case !answered:
@@ -237,7 +248,9 @@ func (s *Service) EvaluateAttempt(ctx context.Context, attemptID string) error {
 				}
 			case m.method == "llm":
 				m.status = StatusNeedsManual // BR-11 unless a key is available
-				if s.llm != nil {
+				if later {
+					m.status, m.aiWait = StatusPending, "mark"
+				} else if s.llm != nil {
 					ok, err := s.llm.EnqueueTx(ctx, tx, LLMRequest{TeacherID: d.TeacherID, AttemptID: attemptID, QuestionID: q.ID,
 						Mode: "mark", KeyID: eff.LLMKeyID, Model: eff.LLMModel})
 					if err != nil {
@@ -250,6 +263,9 @@ func (s *Service) EvaluateAttempt(ctx context.Context, attemptID string) error {
 				wantAIFeedback = false // marking also writes feedback
 			default:
 				m.status = StatusNeedsManual
+			}
+			if wantAIFeedback && later {
+				m.aiWait, wantAIFeedback = "feedback", false
 			}
 			if err := upsertMark(ctx, tx, attemptID, q.ID, m); err != nil {
 				return err
@@ -266,11 +282,11 @@ func (s *Service) EvaluateAttempt(ctx context.Context, attemptID string) error {
 }
 
 func upsertMark(ctx context.Context, tx pgx.Tx, attemptID, questionID string, m markRow) error {
-	_, err := tx.Exec(ctx, `INSERT INTO eval.marks(attempt_id, question_id, method, status, score, max_score, fraction, correct, feedback, updated_at)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,now())
+	_, err := tx.Exec(ctx, `INSERT INTO eval.marks(attempt_id, question_id, method, status, score, max_score, fraction, correct, feedback, ai_wait, updated_at)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,now())
 		ON CONFLICT (attempt_id, question_id) DO UPDATE SET method=EXCLUDED.method, status=EXCLUDED.status, score=EXCLUDED.score,
-			max_score=EXCLUDED.max_score, fraction=EXCLUDED.fraction, correct=EXCLUDED.correct, feedback=EXCLUDED.feedback, updated_at=now()`,
-		attemptID, questionID, m.method, m.status, m.score, m.max, m.fraction, m.correct, m.feedback)
+			max_score=EXCLUDED.max_score, fraction=EXCLUDED.fraction, correct=EXCLUDED.correct, feedback=EXCLUDED.feedback, ai_wait=EXCLUDED.ai_wait, updated_at=now()`,
+		attemptID, questionID, m.method, m.status, m.score, m.max, m.fraction, m.correct, m.feedback, m.aiWait)
 	return err
 }
 
@@ -337,6 +353,8 @@ type MarkView struct {
 	AIFeedback  string          `json:"ai_feedback"`
 	AIRationale string          `json:"ai_rationale,omitempty"`
 	AIMarked    bool            `json:"ai_marked"`
+	AIWaiting   bool            `json:"ai_waiting"` // until the AI batch runs (D-179)
+	Criteria    []CriterionMark `json:"criteria,omitempty"`
 	Flagged     bool            `json:"flagged"`
 	FlagReason  string          `json:"flag_reason,omitempty"`
 	Resources   []quiz.Resource `json:"resources,omitempty"`
@@ -388,7 +406,7 @@ func (f ResultFilter) shows(r AttemptResult) bool {
 
 func (s *Service) loadMarks(ctx context.Context, attemptID string) (map[string]MarkView, error) {
 	rows, err := s.pool.Query(ctx, `SELECT question_id, method, status, score, max_score, correct, feedback, ai_feedback, ai_rationale,
-		ai_marked, flagged, flag_reason FROM eval.marks WHERE attempt_id=$1`, attemptID)
+		ai_marked, flagged, flag_reason, ai_wait <> '', ai_criteria FROM eval.marks WHERE attempt_id=$1`, attemptID)
 	if err != nil {
 		return nil, err
 	}
@@ -396,9 +414,15 @@ func (s *Service) loadMarks(ctx context.Context, attemptID string) (map[string]M
 	out := map[string]MarkView{}
 	for rows.Next() {
 		var m MarkView
+		var crit []byte
 		if err := rows.Scan(&m.QuestionID, &m.Method, &m.Status, &m.Score, &m.MaxScore, &m.Correct, &m.Feedback, &m.AIFeedback,
-			&m.AIRationale, &m.AIMarked, &m.Flagged, &m.FlagReason); err != nil {
+			&m.AIRationale, &m.AIMarked, &m.Flagged, &m.FlagReason, &m.AIWaiting, &crit); err != nil {
 			return nil, err
+		}
+		if len(crit) > 0 {
+			if err := json.Unmarshal(crit, &m.Criteria); err != nil {
+				return nil, err
+			}
 		}
 		out[m.QuestionID] = m
 	}
@@ -561,6 +585,8 @@ func deref(s *string) string {
 type OverrideInput struct {
 	Score    *float64 `json:"score"`
 	Feedback *string  `json:"feedback"`
+	// Criteria: marks per rubric criterion (D-180); the score is their sum.
+	Criteria map[string]float64 `json:"criteria"`
 }
 
 // Override sets a teacher mark and/or feedback; overrides are final and audited
@@ -585,6 +611,15 @@ func (s *Service) Override(ctx context.Context, teacherID, attemptID, questionID
 	if d.State != live.StateSubmitted && d.State != live.StateInvalidated {
 		return MarkView{}, httpx.Conflict("the attempt has not finished yet")
 	}
+	var crit any
+	if len(in.Criteria) > 0 {
+		list, total, err := criteriaMarks(q.Key.Criteria, in.Criteria)
+		if err != nil {
+			return MarkView{}, err
+		}
+		in.Score = &total
+		crit, _ = json.Marshal(list)
+	}
 	if in.Score == nil && in.Feedback == nil {
 		return MarkView{}, httpx.BadRequest("give a score and/or feedback")
 	}
@@ -603,15 +638,17 @@ func (s *Service) Override(ctx context.Context, teacherID, attemptID, questionID
 		if in.Feedback != nil {
 			fb = strings.TrimSpace(*in.Feedback)
 		}
-		_, err := tx.Exec(ctx, `INSERT INTO eval.marks(attempt_id, question_id, method, status, score, max_score, feedback, overridden_by, overridden_at)
-			VALUES ($1,$2,'manual','overridden',$3,$4,coalesce($5,''),$6,now())
+		_, err := tx.Exec(ctx, `INSERT INTO eval.marks(attempt_id, question_id, method, status, score, max_score, feedback, overridden_by, overridden_at, ai_criteria)
+			VALUES ($1,$2,'manual','overridden',$3,$4,coalesce($5,''),$6,now(),$7)
 			ON CONFLICT (attempt_id, question_id) DO UPDATE SET
 				score = CASE WHEN $3::numeric IS NULL THEN eval.marks.score ELSE $3 END,
 				status = CASE WHEN $3::numeric IS NULL AND eval.marks.status <> 'overridden' THEN eval.marks.status ELSE 'overridden' END,
 				feedback = coalesce($5, eval.marks.feedback),
 				correct = CASE WHEN $3::numeric IS NULL THEN eval.marks.correct ELSE $3::numeric >= eval.marks.max_score END,
+				ai_criteria = CASE WHEN $3::numeric IS NULL THEN eval.marks.ai_criteria ELSE $7 END,
+				ai_wait = CASE WHEN $3::numeric IS NULL THEN eval.marks.ai_wait ELSE '' END,
 				flagged = false, overridden_by=$6, overridden_at=now(), updated_at=now()`,
-			attemptID, questionID, score, q.Marks, fb, teacherID)
+			attemptID, questionID, score, q.Marks, fb, teacherID, crit)
 		if err != nil {
 			return err
 		}
@@ -661,7 +698,8 @@ type StudentQuestion struct {
 	Correct           *bool                `json:"correct"`
 	Feedback          string               `json:"feedback,omitempty"`
 	AIFeedback        string               `json:"ai_feedback,omitempty"`
-	AIMarked          bool                 `json:"ai_marked"` // AI-mark badge (R7)
+	AIMarked          bool                 `json:"ai_marked"`          // AI-mark badge (R7)
+	Criteria          []CriterionMark      `json:"criteria,omitempty"` // with the feedback (D-180)
 	FeedbackResources []quiz.Resource      `json:"feedback_resources,omitempty"`
 }
 
@@ -705,12 +743,14 @@ func (s *Service) StudentResult(ctx context.Context, userID, attemptID string) (
 			showKey = out.Review.Detail == grading.DetailAnswers
 		}
 		if showKey {
-			k := q.Key
-			k.Rubric = "" // the rubric is the teacher's marking guide, not an answer
+			k := q.Key.Public()
 			sq.Key = &k
 		}
 		if eff.ResultsShowFeedback {
 			sq.Feedback, sq.AIFeedback = m.Feedback, m.AIFeedback
+			if sq.Score != nil {
+				sq.Criteria = m.Criteria
+			}
 			for _, r := range q.Resources {
 				if r.Role == quiz.RoleFeedback {
 					sq.FeedbackResources = append(sq.FeedbackResources, r.Public())
@@ -734,6 +774,7 @@ type LLMOutcome struct {
 	Rationale  string
 	Flagged    bool
 	FlagReason string
+	Criteria   []CriterionMark
 }
 
 // ApplyLLM stores an AI mark ("mark") or AI feedback ("feedback"). A teacher
@@ -757,9 +798,13 @@ func (s *Service) ApplyLLM(ctx context.Context, attemptID, questionID, mode stri
 		if max > 0 {
 			frac = o.Score / max
 		}
+		var crit []byte
+		if len(o.Criteria) > 0 {
+			crit, _ = json.Marshal(o.Criteria)
+		}
 		if _, err := tx.Exec(ctx, `UPDATE eval.marks SET status='marked', score=$3, fraction=$4, correct=$5, ai_feedback=$6, ai_rationale=$7,
-			ai_marked=true, flagged=$8, flag_reason=$9, updated_at=now() WHERE attempt_id=$1 AND question_id=$2`,
-			attemptID, questionID, o.Score, frac, o.Score >= max, o.Feedback, o.Rationale, o.Flagged, o.FlagReason); err != nil {
+			ai_marked=true, flagged=$8, flag_reason=$9, ai_criteria=$10, updated_at=now() WHERE attempt_id=$1 AND question_id=$2`,
+			attemptID, questionID, o.Score, frac, o.Score >= max, o.Feedback, o.Rationale, o.Flagged, o.FlagReason, crit); err != nil {
 			return err
 		}
 		return s.Recompute(ctx, tx, attemptID)
@@ -785,7 +830,7 @@ func (s *Service) LLMFailed(ctx context.Context, attemptID, questionID, mode, re
 // MarkPendingTx resets a mark to pending before an LLM re-run (FR-EV-09).
 func (s *Service) MarkPendingTx(ctx context.Context, tx pgx.Tx, attemptID, questionID string, max float64) error {
 	_, err := tx.Exec(ctx, `INSERT INTO eval.marks(attempt_id, question_id, method, status, max_score) VALUES ($1,$2,'llm','pending',$3)
-		ON CONFLICT (attempt_id, question_id) DO UPDATE SET method='llm', status='pending', score=NULL, ai_marked=false,
+		ON CONFLICT (attempt_id, question_id) DO UPDATE SET method='llm', status='pending', score=NULL, ai_marked=false, ai_wait='', ai_criteria=NULL,
 			flagged=false, flag_reason='', overridden_by=NULL, overridden_at=NULL, updated_at=now()`, attemptID, questionID, max)
 	return err
 }
