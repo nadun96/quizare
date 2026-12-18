@@ -3218,6 +3218,24 @@ paths:
         '200': { description: 'Saved', content: { application/json: { schema: { type: object, properties: { saved: { type: boolean }, server_time: { type: integer, format: int64 } } } } } }
         '409': { description: 'Paused, time up, or not the current question (`wrong_state`)', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
         '422': { $ref: '#/components/responses/Invalid' }
+  /api/attempts/{id}/files/{qid}:
+    post:
+      operationId: postAttemptsFile
+      tags: [student]
+      summary: Upload or record a file answer (D-181); it is saved as the answer, replacing an earlier one
+      parameters: [{ $ref: '#/components/parameters/id' }, { name: qid, in: path, required: true, schema: { type: string, format: uuid } }, { name: X-File-Name, in: header, schema: { type: string }, description: URL-encoded file name }]
+      requestBody: { required: true, content: { '*/*': { schema: { type: string, format: binary } } } }
+      responses:
+        '200': { description: 'Saved', content: { application/json: { schema: { type: object, properties: { value: { $ref: '#/components/schemas/PollAnswer' } } } } } }
+        '409': { description: 'Paused, time up, not the current question, or the session is full', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '422': { $ref: '#/components/responses/Invalid' }
+  /api/attempts/{id}/files/{file}:
+    get:
+      operationId: getAttemptsFile
+      tags: [student, teacher]
+      summary: A file answer, for the student who gave it and the course's teachers (sandboxed)
+      parameters: [{ $ref: '#/components/parameters/id' }, { name: file, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses: { '200': { description: 'The file; images, audio and video inline, other types as attachments' }, '404': { $ref: '#/components/responses/NotFound' } }
   /api/attempts/{id}/advance:
     post:
       operationId: postAttemptsAdvance
@@ -3590,6 +3608,22 @@ paths:
       summary: Ask for presentations, one a student, poll group or classroom group; how they're marked and rated
       requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { mode: { type: string, enum: [off, student, poll_group, class_group] }, upload_by: { type: string, enum: [any, leader] }, out_of: { type: number, description: '0: not marked' }, rating: { type: boolean }, instructions: { type: string, maxLength: 2000 } } } } } }
       responses: { '200': { description: 'Saved', content: { application/json: { schema: { type: object, properties: { mode: { type: string, enum: [off, student, poll_group, class_group] }, upload_by: { type: string, enum: [any, leader] }, out_of: { type: number, description: '0: not marked' }, rating: { type: boolean }, instructions: { type: string, maxLength: 2000 } } } } } }, '422': { $ref: '#/components/responses/Invalid' } }
+  /api/teacher/polls/{id}/exams:
+    parameters: [{ $ref: '#/components/parameters/id' }]
+    get:
+      operationId: getTeacherPollExams
+      tags: [polls]
+      summary: The exams made from the poll (D-181), newest first
+      responses: { '200': { description: 'OK', content: { application/json: { schema: { type: object, properties: { exams: { type: array, items: { $ref: '#/components/schemas/Quiz' } } } } } } } }
+    post:
+      operationId: postTeacherPollExams
+      tags: [polls]
+      summary: "Conduct the poll as an exam (D-181): a quiz of its questions, ready to start, with the settings sent as its rules"
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { topic_id: { type: string, description: "Empty: the poll's own topic" }, title: { type: string, maxLength: 200 }, marks: { type: number, description: "Marks for every question; 0: the poll's points, 100 to a mark" }, settings: { $ref: '#/components/schemas/Overrides' } } } } } }
+      responses:
+        '201': { description: 'Made; `notes` lists questions without a full answer key', content: { application/json: { schema: { type: object, properties: { quiz: { $ref: '#/components/schemas/Quiz' }, notes: { type: array, items: { type: object, properties: { code: { type: string }, text: { type: string }, kind: { type: string, enum: [any, partial, manual] } } } } } } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Invalid' }
   /api/teacher/polls/{id}/stage:
     parameters: [{ $ref: '#/components/parameters/id' }]
     put:
@@ -5066,7 +5100,7 @@ components:
       properties: { title: { type: string, maxLength: 200 }, description: { type: string }, settings: { $ref: '#/components/schemas/Overrides' } }
     QuestionType:
       type: string
-      enum: [SINGLE, MULTI, MATCH, BLANK_OPT, BLANK_TEXT, DRAG, ESSAY]
+      enum: [SINGLE, MULTI, MATCH, BLANK_OPT, BLANK_TEXT, DRAG, ESSAY, SHORT_TEXT, CODE, NUMBER, SLIDER, DATE, TIME, RATING, LIKERT, MATRIX, WORD_CLOUD, FILE, AUDIO, VIDEO]
       description: BA §10.1 question types.
     Choice: { type: object, properties: { id: { type: string, example: o1 }, text: { type: string } } }
     Body:
@@ -5079,6 +5113,7 @@ components:
         zones: { type: array, items: { $ref: '#/components/schemas/Choice' }, description: 'DRAG into boxes; empty means DRAG ordering' }
         blanks: { type: array, items: { type: string }, readOnly: true, description: 'Derived from [[n]] markers in the text' }
         word_limit: { type: integer, description: 'ESSAY' }
+        input: { $ref: '#/components/schemas/PollBody' }
         format: { type: string, enum: ['', markdown], description: 'Text format of the question text and predefined feedback. Empty means plain text (CSV import); markdown is written by the rich text editor (bold, italic, underline as ++text++, lists, tables, code, links, $math$).' }
     Key:
       description: Answer key. Never sent to students before results are released (BR-12).
@@ -5092,6 +5127,9 @@ components:
         tolerance: { type: integer, minimum: 0, maximum: 3, description: 'BLANK_TEXT spelling tolerance (edits)' }
         model_answer: { type: string }
         rubric: { type: string }
+        any: { type: boolean, description: 'No right answer: any answer earns the marks (D-181)' }
+        input: { $ref: '#/components/schemas/PollKey' }
+        criteria: { type: array, maxItems: 20, description: "The rubric in parts that add up to the question's marks (D-180)", items: { type: object, properties: { id: { type: string }, name: { type: string, maxLength: 120 }, description: { type: string, maxLength: 1000 }, marks: { type: number } } } }
     Feedback:
       type: object
       properties:
@@ -5182,7 +5220,8 @@ components:
       description: |
         A student's answer. SINGLE/MULTI → `selected`; MATCH → `pairs` (left→right);
         BLANK_OPT → `blanks` (blank→option id); BLANK_TEXT → `blanks` (blank→text);
-        DRAG ordering → `order`; DRAG boxes → `pairs` (item→zone); ESSAY → `text`.
+        DRAG ordering → `order`; DRAG boxes → `pairs` (item→zone); ESSAY → `text`;
+        the types shared with polls → `input`.
       type: object
       properties:
         selected: { type: array, items: { type: string } }
@@ -5190,6 +5229,7 @@ components:
         blanks: { type: object, additionalProperties: { type: string } }
         order: { type: array, items: { type: string } }
         text: { type: string }
+        input: { $ref: '#/components/schemas/PollAnswer' }
     ImportReport:
       type: object
       properties:

@@ -303,6 +303,7 @@ func (s *Service) StudentRoutes(r chi.Router) {
 		httpx.JSON(w, 200, map[string]any{"saved": true, "server_time": s.now().UnixMilli()})
 		return nil
 	}))
+	s.fileRoutes(r) // answers that are files (D-181)
 	r.Method("POST", "/attempts/{id}/advance", httpx.Handler(func(w http.ResponseWriter, r *http.Request) error {
 		var in struct {
 			QuestionID string `json:"question_id"`

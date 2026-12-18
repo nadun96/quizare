@@ -164,8 +164,10 @@ func method(q quiz.Question, configured string) string {
 	switch {
 	case configured == "manual":
 		return "manual"
-	case q.Type == quiz.Essay:
-		return "llm" // essays cannot be key-marked
+	case q.Type.IsMedia():
+		return "manual" // the teacher looks at the file
+	case q.Type == quiz.Essay || q.Type == quiz.Code:
+		return "llm" // these have no answer key
 	case configured == "llm" && q.Type.LLMAllowed():
 		return "llm"
 	default:

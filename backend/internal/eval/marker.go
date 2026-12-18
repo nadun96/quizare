@@ -6,6 +6,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/nadun96/quizplatform/internal/ask"
 	"github.com/nadun96/quizplatform/internal/quiz"
 )
 
@@ -22,6 +23,9 @@ type KeyResult struct {
 func Answered(r *quiz.Response) bool {
 	if r == nil {
 		return false
+	}
+	if r.Input != nil && !r.Input.Empty() {
+		return true
 	}
 	if len(r.Selected) > 0 || len(r.Order) > 0 || strings.TrimSpace(r.Text) != "" {
 		return true
@@ -67,6 +71,15 @@ func round2(x float64) float64 { return math.Round(x*100) / 100 }
 
 func fraction(q quiz.Question, r *quiz.Response) float64 {
 	k := q.Key
+	if k.Any {
+		return 1 // an opinion: answering earns the marks (D-181)
+	}
+	if q.Type.IsInput() {
+		if r.Input == nil {
+			return 0
+		}
+		return ask.Fraction(q.Ask(), k.Input, *r.Input)
+	}
 	switch q.Type {
 	case quiz.Single:
 		return boolf(len(r.Selected) == 1 && len(k.Correct) == 1 && r.Selected[0] == k.Correct[0])

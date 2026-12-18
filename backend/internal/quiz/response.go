@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+
+	"github.com/nadun96/quizplatform/internal/ask"
 )
 
 // Response is a student's answer to one question. Which fields are used
@@ -15,12 +17,14 @@ import (
 //	BLANK_TEXT     → Blanks (blank id → typed text)
 //	DRAG ordering  → Order (item ids); DRAG zones → Pairs (item id → zone id)
 //	ESSAY          → Text
+//	the other types → Input (the answer as polls keep it, D-181)
 type Response struct {
 	Selected []string          `json:"selected,omitempty"`
 	Pairs    map[string]string `json:"pairs,omitempty"`
 	Blanks   map[string]string `json:"blanks,omitempty"`
 	Order    []string          `json:"order,omitempty"`
 	Text     string            `json:"text,omitempty"`
+	Input    *ask.Answer       `json:"input,omitempty"`
 }
 
 const maxResponseBytes = 64 << 10
@@ -90,6 +94,8 @@ func ValidateResponse(q Question, r Response) error {
 				return fmt.Errorf("unknown placement %s=%s", item, z)
 			}
 		}
+	case ShortText, Code, Number, Slider, Date, Time, Rating, Likert, Matrix, WordCloud, File, Audio, Video:
+		return checkInputResponse(q, r)
 	case Essay:
 		if q.Body.WordLimit > 0 && len(strings.Fields(r.Text)) > q.Body.WordLimit {
 			return fmt.Errorf("the answer is longer than %d words", q.Body.WordLimit)

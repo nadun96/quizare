@@ -274,6 +274,9 @@ func questionStats(questions []quiz.Question, results []eval.AttemptResult) []Qu
 
 // wrongLabel turns a wrong response into a short, comparable label.
 func wrongLabel(q quiz.Question, r *quiz.Response) string {
+	if q.Type.IsInput() && r.Input != nil && q.Key.Input != nil {
+		return strings.ToLower(strings.Join(strings.Fields(q.Ask().Describe(*r.Input)), " "))
+	}
 	names := map[string]string{}
 	for _, c := range q.Body.Options {
 		names[c.ID] = c.Text

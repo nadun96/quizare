@@ -65,7 +65,8 @@ type Service struct {
 	hooks      Hooks
 	hub        *Hub
 	now        func() time.Time
-	gate       Gate // pausing new activities (D-90)
+	gate       Gate          // pausing new activities (D-90)
+	uploads    *auth.Limiter // file answers, per student
 
 	mu       sync.Mutex
 	sessions map[string]*Session // in-process cache of live sessions (ADR-05)
@@ -73,7 +74,7 @@ type Service struct {
 
 func NewService(pool *pgxpool.Pool, q Quizzes, c Classrooms, u Users, baseURL string, log *slog.Logger) *Service {
 	s := &Service{pool: pool, quizzes: q, classrooms: c, users: u, baseURL: strings.TrimRight(baseURL, "/"),
-		log: log, now: time.Now, sessions: map[string]*Session{}}
+		log: log, now: time.Now, sessions: map[string]*Session{}, uploads: auth.NewLimiter(12, 5*time.Second)}
 	s.hub = newHub(s)
 	return s
 }
@@ -1027,6 +1028,9 @@ func (s *Service) SaveAnswer(ctx context.Context, userID, attemptID, questionID 
 		}
 		if err := quiz.ValidateResponse(*q, r); err != nil {
 			return httpx.Invalid(map[string]string{"response": err.Error()})
+		}
+		if err := fileAnswer(ctx, tx, a.ID, questionID, &r); err != nil {
+			return err
 		}
 		raw, _ := json.Marshal(r)
 		_, err = tx.Exec(ctx, `INSERT INTO live.answers(attempt_id, question_id, student_number, response, client_seq, saved_at)

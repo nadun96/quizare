@@ -363,7 +363,7 @@ func (s *Service) Remark(ctx context.Context, teacherID, attemptID, questionID s
 		return httpx.ErrNotFound
 	}
 	if !item.Question.Type.LLMAllowed() {
-		return httpx.BadRequest("only essays and free-text blanks can be marked by an LLM")
+		return httpx.BadRequest("only written answers can be marked by the AI")
 	}
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		ok, err := s.EnqueueTx(ctx, tx, eval.LLMRequest{TeacherID: teacherID, AttemptID: attemptID, QuestionID: questionID,
@@ -396,7 +396,7 @@ func (s *Service) Estimate(ctx context.Context, teacherID, sessionID string) (Es
 	var e Estimate
 	for _, d := range all {
 		for _, it := range d.Items {
-			usesLLM := it.Question.Type == quiz.Essay || (it.Question.Type == quiz.BlankText && it.Effective.EvaluationMethod == "llm")
+			usesLLM := eval.Method(it.Question, it.Effective.EvaluationMethod) == "llm"
 			wantsFeedback := it.Effective.FeedbackMode == "ai" || it.Effective.FeedbackMode == "both"
 			if it.Response == nil || (!usesLLM && !wantsFeedback) || it.Effective.EvaluationMethod == "manual" {
 				continue
@@ -419,6 +419,12 @@ func pseudonym(attemptID string) string {
 func answerText(q quiz.Question, r *quiz.Response) string {
 	if r == nil {
 		return ""
+	}
+	if q.Type.IsInput() {
+		if r.Input == nil {
+			return ""
+		}
+		return q.Ask().Describe(*r.Input)
 	}
 	switch q.Type {
 	case quiz.Essay:
@@ -467,6 +473,12 @@ func gradeRequest(who string, q quiz.Question, resp *quiz.Response, feedbackOnly
 			parts = append(parts, fmt.Sprintf("Blank %s: %s", b, strings.Join(q.Key.Blanks[b], " / ")))
 		}
 		model = strings.Join(parts, "\n")
+	}
+	if k := q.Key.Input; model == "" && k != nil {
+		model = strings.Join(k.Accepted, " / ")
+		if k.Value != nil {
+			model = fmt.Sprintf("%g", *k.Value)
+		}
 	}
 	guidance := ""
 	if q.Settings.AIGuidance != nil {
