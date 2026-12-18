@@ -108,8 +108,10 @@
 	--root-bg: var(--color-base-200);
 }
 
-/* Older component styles use these names; they now follow the active theme. */
-:root {
+/* Older component styles use these names; they now follow the active theme,
+   also inside an element with a theme of its own (the cartoon look). */
+:root,
+[data-theme] {
 	--bg: var(--color-base-200);
 	--surface: var(--color-base-100);
 	--text: var(--color-base-content);

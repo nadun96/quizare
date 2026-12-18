@@ -494,6 +494,13 @@ paths:
       tags: [polls]
       summary: 'Run a closed poll again: a fresh start; earlier sessions keep their answers'
       responses: { '200': { description: 'OK', content: { application/json: { schema: { type: object } } } }, '404': { $ref: '#/components/responses/NotFound' } }
+  /api/teacher/polls/{id}/paper:
+    parameters: [{ $ref: '#/components/parameters/id' }]
+    get:
+      operationId: getTeacherPollPaper
+      tags: [polls]
+      summary: "The poll as it stands, to print (D-183): its questions with right answers, and each person's answers, scores and AI feedback"
+      responses: { '200': { description: 'OK', content: { application/json: { schema: { type: object } } } }, '404': { $ref: '#/components/responses/NotFound' } }
   /api/teacher/polls/{id}/feedback:
     parameters: [{ $ref: '#/components/parameters/id' }]
     get:

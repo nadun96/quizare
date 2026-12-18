@@ -87,6 +87,10 @@ func TestScoredPollLeaderboard(t *testing.T) {
 	if s := ann.raw(); strings.Contains(s, `"key":{`) || strings.Contains(s, `"keys"`) {
 		t.Fatalf("answer key leaked: %s", s)
 	}
+	// Points are promised only where there is a right answer.
+	if qs := ann.view().Questions; qs[1].Points != 200 || qs[2].Points != 0 {
+		t.Fatalf("points participants see: %+v", qs)
+	}
 	r := ann.answer(f.qs[0], map[string]any{"selected": []string{"o2"}})
 	if r.Key == nil || r.Score == nil || r.Score.Points != 100 || !r.Score.Correct {
 		t.Fatalf("after answering, key and score come back: %+v", r)

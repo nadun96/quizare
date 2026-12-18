@@ -236,6 +236,7 @@
 				<span class="badge badge-soft gap-1" class:ok={connected}>{#if connected}<span class="status status-success animate-pulse" aria-hidden="true"></span>{tr("Live")}{:else}<Icon name="wifi-off" size={12} />{tr("Reconnecting…")}{/if}</span>
 				<span class="spacer"></span>
 				<a class="btn btn-sm" href={'/api/teacher/polls/' + id + '/export.csv'} download><Icon name="arrow-right" size={14} />{tr("Export CSV")}</a>
+				<a class="btn btn-sm" href={'/t/paper/poll/' + id} target="_blank" rel="noopener"><Icon name="table" size={14} />{tr("Print papers")}</a>
 				<SaveToDrive kind="poll" {id} size="btn-sm" />
 				<button class="btn btn-sm btn-ghost text-error" onclick={reset}>{tr("Clear responses")}</button>
 			</div>
