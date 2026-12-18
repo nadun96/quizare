@@ -39,6 +39,15 @@
 	let points = $state(initial?.points ?? 100);
 	let timeLimit = $state<number | null>(initial?.time_limit_sec ?? null);
 
+	// AI feedback as answers come in (D-182).
+	let aiOn = $state(!!initial?.ai);
+	let ai = $state({ guidance: initial?.ai?.guidance ?? '', rubric: initial?.ai?.rubric ?? '' });
+	const media = $derived(type === 'FILE' || type === 'AUDIO' || type === 'VIDEO');
+	let hasKey = $state<boolean | null>(null);
+	$effect(() => {
+		if (aiOn && hasKey === null) api.get<{ has_key: boolean }>('/api/teacher/polls/' + pollId + '/feedback').then((r) => (hasKey = r.has_key)).catch(() => {});
+	});
+
 	function choose(t: PollType) {
 		type = t;
 		key = {};
@@ -62,7 +71,8 @@
 			type, text, required, body: b,
 			key: cleanKey(type, { ...withIds(b), blanks }, listedOrder(type, withIds(b), $state.snapshot(key) as PollKey)),
 			points: Math.round(Number(points) || 0),
-			time_limit_sec: pacing === 'presenter' && timeLimit ? Math.round(Number(timeLimit)) : null
+			time_limit_sec: pacing === 'presenter' && timeLimit ? Math.round(Number(timeLimit)) : null,
+			ai: aiOn && !media ? { guidance: ai.guidance, rubric: ai.rubric } : null
 		};
 		try {
 			const q = initial
@@ -139,6 +149,20 @@
 				</section>
 			{/if}
 
+			{#if !media}
+				<section class="ai vstack" aria-label={tr("AI feedback")}>
+					<label class="m-0 flex items-center gap-2 font-normal"><input type="checkbox" class="toggle toggle-sm toggle-primary" bind:checked={aiOn} /><span><strong>{tr("AI feedback")}</strong> <span class="small muted">{tr("Each participant gets feedback on their answer moments later, in turn.")}</span></span></label>
+					{#if aiOn}
+						{#if hasKey === false}<p class="alert alert-soft alert-warning small m-0">{tr("Feedback needs an AI key.")} <a class="link" href="/t/settings">{tr("Add one in Settings")}</a></p>{/if}
+						<div><label for="pq-guide">{tr("What should the feedback do?")} <span class="muted font-normal">{tr("(optional)")}</span></label>
+							<textarea id="pq-guide" class="textarea w-full" rows="2" maxlength="2000" bind:value={ai.guidance} placeholder={tr("e.g. One strength and one thing to improve, in Sinhala")}></textarea></div>
+						<div><label for="pq-rubric">{tr("What does a good answer have?")} <span class="muted font-normal">{tr("(only the AI sees this)")}</span></label>
+							<textarea id="pq-rubric" class="textarea w-full" rows="3" maxlength="5000" bind:value={ai.rubric} placeholder={tr("Names light, water and carbon dioxide, and says what each does")}></textarea></div>
+						{#if scoring && SCORABLE.has(type)}<p class="small muted m-0">{tr("Feedback would give the right answer away, so participants see it when the right answer is shown.")}</p>{/if}
+					{/if}
+				</section>
+			{/if}
+
 			{#if errorList.length}
 				<div class="alert alert-soft alert-error small" role="alert"><Icon name="alert" /><ul class="m-0 pl-4">{#each errorList as [k, v] (k)}<li>{k === '_' ? '' : k.replace('body.', '') + ': '}{v}</li>{/each}</ul></div>
 			{/if}
@@ -166,5 +190,6 @@
 	.editor { display: grid; gap: 1.25rem; }
 	@media (min-width: 1024px) { .editor { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); align-items: start; } .preview { position: sticky; top: 5rem; } }
 	.scoring { padding: 0.9rem 1rem; border-radius: var(--radius-box); border: 1px solid color-mix(in oklab, var(--color-success) 35%, var(--color-base-300)); background: color-mix(in oklab, var(--color-success) 5%, var(--color-base-100)); }
+	.ai { padding: 0.9rem 1rem; border-radius: var(--radius-box); border: 1px solid color-mix(in oklab, var(--color-info) 35%, var(--color-base-300)); background: color-mix(in oklab, var(--color-info) 5%, var(--color-base-100)); }
 	.preview { padding: 1rem; border-radius: var(--radius-box); background: var(--color-base-200); border: 1px dashed var(--color-field); }
 </style>

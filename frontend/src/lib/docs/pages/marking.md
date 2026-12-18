@@ -132,8 +132,9 @@ Quizzes also take the polls' types (D-181). They are scored by the same code as 
 
 | Types | Marked by |
 |---|---|
-| Number, matrix, point on a picture, likert, allocation, rating | their right answer, with part marks where a poll gives them |
+| Number, slider, date, time | their right answer |
+| Rating, agreement scale, grid, word cloud | being answered: they're opinions |
 | Short text | accepted answers, or the AI with the rubric when set to AI marking |
 | Code | the AI with the rubric, or the teacher |
-| File, photo, drawing, recording | the teacher |
+| File, audio, video | the teacher |
 | Any of them set to "Any answer earns the marks" | being answered |

@@ -4,6 +4,7 @@
 import { sendFileTo } from '../upload';
 import { ApiError } from '../api';
 import type { BoardView, NewStroke, Stroke } from '../board/strokes.svelte';
+import type { Feedback } from './feedback';
 import type { FileRef, PollAnswer, PollKey, PollScore, PublicPoll } from './types';
 
 const KEY = (code: string) => 'qp:poll:' + code.toUpperCase();
@@ -60,7 +61,9 @@ export const pollClient = {
 		return r;
 	},
 	answer: (code: string, questionId: string, value: PollAnswer) =>
-		call<{ value: PollAnswer; key?: PollKey; score?: PollScore }>(code, 'PUT', '/answers/' + questionId, JSON.stringify({ value }), { 'Content-Type': 'application/json' }),
+		call<{ value: PollAnswer; key?: PollKey; score?: PollScore; feedback?: Feedback }>(code, 'PUT', '/answers/' + questionId, JSON.stringify({ value }), { 'Content-Type': 'application/json' }),
+	/** The AI's feedback on the participant's own answers (D-182). */
+	feedback: async (code: string) => (await call<{ feedback: Record<string, Feedback> }>(code, 'GET', '/feedback')).feedback,
 	/** Uploads a file answer; onProgress gets 0..1 where the browser reports it. */
 	upload(code: string, questionId: string, file: Blob, name: string, onProgress?: (p: number) => void): Promise<{ value: { file: FileRef } }> {
 		const tok = getToken(code);

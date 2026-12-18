@@ -19,6 +19,7 @@ import (
 
 // Queue names and worker caps from the architecture memory/CPU budget (§2, §5).
 const (
+	QueuePolls     = "llm_polls"   // feedback in live polls, not behind a class's essays (D-182)
 	QueueLLM       = "llm_marking" // network-bound, capped to protect teachers' rate limits
 	QueueAnalytics = "analytics"
 	QueueEmail     = "email"
@@ -27,6 +28,7 @@ const (
 
 var queueConfig = map[string]river.QueueConfig{
 	QueueLLM:       {MaxWorkers: 4},
+	QueuePolls:     {MaxWorkers: 4},
 	QueueAnalytics: {MaxWorkers: 1},
 	QueueEmail:     {MaxWorkers: 2},
 	QueueDefault:   {MaxWorkers: 2},

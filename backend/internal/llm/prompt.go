@@ -22,6 +22,7 @@ type GradeRequest struct {
 	MaxScore      float64
 	FeedbackOnly  bool    // FR-EV-05 for key-marked questions: score is fixed
 	KnownScore    float64 // set when FeedbackOnly
+	NoMark        bool    // a poll answer: feedback, and no mark to speak of (D-182)
 	WantsFeedback bool
 	Criteria      []quiz.Criterion // the rubric as separately marked parts (D-180)
 	Guidance      string           // what the teacher asks of the feedback (D-180)
@@ -121,7 +122,9 @@ func userPrompt(r GradeRequest) string {
 	// Neutralise tag look-alikes so the answer cannot close its own block.
 	ans := strings.NewReplacer("<student_answer", "&lt;student_answer", "</student_answer", "&lt;/student_answer").Replace(Scrub(r.Answer))
 	fmt.Fprintf(&b, "<student_answer author=%q>\n%s\n</student_answer>\n", r.Pseudonym, ans)
-	if r.FeedbackOnly {
+	if r.NoMark {
+		b.WriteString("This is an answer in a live poll, read on a phone: there are no marks, so return 0 as the score and don't mention one. Write feedback of at most three sentences.")
+	} else if r.FeedbackOnly {
 		fmt.Fprintf(&b, "The answer has already been marked %g out of %g. Return that score unchanged and write the feedback.", r.KnownScore, r.MaxScore)
 	} else if r.byCriteria() {
 		fmt.Fprintf(&b, "Mark every criterion, give their sum (at most %g) as the score, and write the feedback.", r.MaxScore)

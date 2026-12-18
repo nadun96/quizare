@@ -49,6 +49,7 @@ type Service struct {
 	marks     Marks
 	log       *slog.Logger
 	tutorials Tutorials
+	polls     Polls
 	// NFR-16 / R6: per-teacher call rate limit, a simple circuit breaker
 	// that protects teachers' quotas during bulk marking.
 	limiter *auth.Limiter
