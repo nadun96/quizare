@@ -144,6 +144,14 @@ func TestPollFeedback(t *testing.T) {
 		t.Fatalf("stranger: %+v", got)
 	}
 
+	// The paper to print has the answers with their feedback (D-183).
+	var paper poll.Paper
+	f.teacher.Call("GET", "/api/teacher/polls/"+f.poll.ID+"/paper", nil, 200, &paper)
+	if len(paper.Questions) != 2 || len(paper.People) != 2 || paper.People[0].Feedback[f.qs[0].ID] != "Say which light." || len(paper.People[0].Answers) != 2 || len(paper.People[1].Answers) != 0 {
+		t.Fatalf("paper: %+v", paper)
+	}
+	f.e.NewUser(auth.RoleTeacher).Call("GET", "/api/teacher/polls/"+f.poll.ID+"/paper", nil, 404, nil)
+
 	// Run again: the feedback stays with the run that ended.
 	f.teacher.Call("POST", "/api/teacher/polls/"+f.poll.ID+"/status", map[string]any{"status": "closed"}, 200, nil)
 	f.teacher.Call("POST", "/api/teacher/polls/"+f.poll.ID+"/runs", nil, 200, nil)
@@ -151,7 +159,7 @@ func TestPollFeedback(t *testing.T) {
 	f.teacher.Call("GET", "/api/teacher/polls/"+f.poll.ID+"/runs", nil, 200, &runs)
 	var rep poll.RunReport
 	f.teacher.Call("GET", "/api/teacher/poll-runs/"+runs.Runs[1].ID, nil, 200, &rep)
-	if len(rep.People) != 2 || rep.People[0].Feedback[f.qs[0].ID] != "Say which light." || rep.People[1].Feedback != nil {
+	if len(rep.People) != 2 || rep.People[0].Feedback[f.qs[0].ID] != "Say which light." || len(rep.People[1].Feedback) != 0 {
 		t.Fatalf("kept: %+v", rep.People)
 	}
 }
@@ -172,6 +180,17 @@ func TestPollFeedbackHeld(t *testing.T) {
 	f.teacher.Call("POST", "/api/teacher/polls/"+f.poll.ID+"/status", map[string]any{"status": "closed"}, 200, nil)
 	if got := f.mine(a, 0); got.Status != "done" || got.Text == "" {
 		t.Fatalf("after: %+v", got)
+	}
+	// Runs keep right answers and scores for a printed paper (D-183).
+	var runs struct{ Runs []poll.Run }
+	f.teacher.Call("GET", "/api/teacher/polls/"+f.poll.ID+"/runs", nil, 200, &runs)
+	var rep poll.RunReport
+	f.teacher.Call("GET", "/api/teacher/poll-runs/"+runs.Runs[0].ID, nil, 200, &rep)
+	if !rep.Scoring || rep.Questions[0].Key == nil || rep.Questions[0].Key.Correct[0] != "o2" {
+		t.Fatalf("run: %+v", rep)
+	}
+	if got, ok := rep.People[0].Scores[f.qs[0].ID]; !ok || got != 0 {
+		t.Fatalf("scores: %+v", rep.People[0])
 	}
 }
 

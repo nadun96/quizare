@@ -138,3 +138,10 @@ Quizzes also take the polls' types (D-181). They are scored by the same code as 
 | Code | the AI with the rubric, or the teacher |
 | File, audio, video | the teacher |
 | Any of them set to "Any answer earns the marks" | being answered |
+
+## Printing papers
+
+**Print papers** on a session's results (and on a poll's) opens `/t/paper/session|poll|run/{id}` (D-183): a blank paper, the right answers, or each chosen person's answers, starting a new page per person. The teacher chooses whether names, marks, right answers, feedback and uploaded files show, and prints or saves as PDF with the browser. The course's report header gives the institution and logo.
+
+- The questions are those the session asked, as they were then, in the quiz's order. A blank paper mixes matches and items to rank, so their order doesn't give the answer away.
+- Uploaded files are read in the teacher's browser, three at a time (`lib/paper/`): pictures as they are, a PDF page by page (the first 30), and the words of text and Word (`.docx`) files. Recordings, spreadsheets and other files appear by name. Printing waits until every file is read.

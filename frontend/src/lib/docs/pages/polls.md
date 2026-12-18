@@ -183,6 +183,10 @@ All 20 question types come along. A question with no right answer gives its mark
 
 The API is `POST` and `GET /api/teacher/polls/{id}/exams`.
 
+## Printing papers
+
+**Print papers**, under Live results and on each earlier session, opens the poll as papers (D-183); see [Marking & feedback](marking.md#printing-papers). `GET /api/teacher/polls/{id}/paper` is the poll as it stands; an earlier session comes from its run's snapshot, which keeps right answers and scores by question since v2.65.0. Running a poll again deletes its files, so an earlier session's papers list them by name only.
+
 ## Anonymous participants
 
 Joining an anonymous poll returns a random 256-bit token. Only its SHA-256 is stored, and the browser keeps the token in `localStorage` under `qp:poll:CODE` and sends it as `X-Poll-Token`. The token can only answer as that participant in that poll; login sessions remain HttpOnly cookies (ADR-13). Nothing stops someone from joining twice in a private window: anonymous polls count devices, not people. Joins are rate-limited per IP address and answers per participant.

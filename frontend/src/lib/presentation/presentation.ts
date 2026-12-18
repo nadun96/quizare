@@ -109,6 +109,20 @@ async function openPdf(data: ArrayBuffer): Promise<PdfDoc> {
 	return pdfjs.getDocument({ data, isEvalSupported: false, enableXfa: false }).promise as Promise<PdfDoc>;
 }
 
+/**
+ * The first pages of a PDF as pictures, to print an uploaded answer (D-183).
+ * Returns how many pages the PDF has.
+ */
+export async function renderPdfPages(data: ArrayBuffer, max: number, each: (image: Blob) => void): Promise<number> {
+	const doc = await openPdf(data);
+	try {
+		for (let n = 1; n <= Math.min(max, doc.numPages); n++) each((await renderSlide(doc, n)).image);
+		return doc.numPages;
+	} finally {
+		await doc.destroy();
+	}
+}
+
 async function renderSlide(doc: PdfDoc, n: number): Promise<{ image: Blob; text: string }> {
 	const page = await doc.getPage(n);
 	const base = page.getViewport({ scale: 1 });
