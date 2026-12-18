@@ -14,8 +14,9 @@ describe('the CSV column guide (D-135)', () => {
 	});
 
 	it('explains every question type', () => {
-		const goTypes = readFileSync(join(__dirname, '../../../../backend/internal/quiz/question.go'), 'utf8').match(/type must be one of ([A-Z_, ]+)/)![1];
-		expect(TYPES.map((t) => t.type)).toEqual(goTypes.split(',').map((s) => s.trim()));
+		// The types question.go declares are the importable ones; input.go adds those made in the editor only (D-181).
+		const go = readFileSync(join(__dirname, '../../../../backend/internal/quiz/question.go'), 'utf8');
+		expect(TYPES.map((t) => t.type)).toEqual([...go.matchAll(/^\s+\w+\s+Type = "([A-Z_]+)"/gm)].map((m) => m[1]));
 	});
 
 	it('downloads as a spreadsheet', () => {

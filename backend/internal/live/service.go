@@ -1188,6 +1188,11 @@ func (s *Service) violation(ctx context.Context, userID, attemptID string, in Vi
 		}
 		eff := sess.Effective(sess.question(a, a.Current), a.Overrides)
 		action = decide(eff.ViolationPolicy, eff.AllowedWarnings, a.Warnings)
+		if cur := sess.question(a, a.Current); cur != nil && cur.Type.IsMedia() {
+			// Choosing a file or allowing the camera takes the student out of
+			// the page: recorded for the teacher, never held against them (D-181).
+			action = ActionLogged
+		}
 		now := s.now()
 		var clientTS *time.Time
 		if in.ClientTS > 0 {

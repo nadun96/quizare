@@ -1,10 +1,11 @@
 <script lang="ts">
+	import AnswerView from '$lib/marking/AnswerView.svelte';
 	import CriteriaMarks from '$lib/marking/CriteriaMarks.svelte';
 	import { tr } from '$lib/i18n/i18n.svelte';
 	import MathText from '$lib/richtext/MathText.svelte';
 	import { page } from '$app/state';
 	import { api, ApiError } from '$lib/api';
-	import { describeKey, describeResponse } from '$lib/answerText';
+	import { describeKey } from '$lib/answerText';
 	import { reviewNote, type Review } from '$lib/grading/review';
 	import Icon from '$lib/ui/Icon.svelte';
 	import type { CriterionMark, Key, Resource, Response, StudentQuestion } from '$lib/types';
@@ -66,8 +67,8 @@
 					{:else}<span class="badge badge-soft badge-warning">{tr("Being marked")}</span>{/if}
 				</div>
 				<RichText text={q.question.text} format={q.question.body.format} />
-				{#if q.response !== undefined}<p><span class="muted small">{tr("Your answer")}</span><br /><MathText text={describeResponse(q.question.type, q.question.body, q.response)} /></p>{/if}
-				{#if q.correct_answer}<p><span class="muted small">{q.question.type === 'ESSAY' ? tr("Model answer") : tr("Correct answer")}</span><br /><MathText text={describeKey(q.question.type, q.question.body, q.correct_answer)} /></p>{/if}
+				{#if q.response !== undefined}<div><span class="muted small">{tr("Your answer")}</span><br /><AnswerView type={q.question.type} body={q.question.body} response={q.response} files={'/api/attempts/' + page.params.id + '/files'} /></div>{/if}
+				{#if q.correct_answer && describeKey(q.question.type, q.question.body, q.correct_answer)}<p><span class="muted small">{q.question.type === 'ESSAY' ? tr("Model answer") : tr("Correct answer")}</span><br /><MathText text={describeKey(q.question.type, q.question.body, q.correct_answer)} /></p>{/if}
 				{#if q.feedback}<div class="alert alert-soft alert-success"><RichText text={q.feedback} format={q.question.body.format} /></div>{/if}
 				{#if q.criteria?.length}<CriteriaMarks criteria={q.criteria} />{/if}
 				{#if q.ai_feedback}<p class="alert alert-soft alert-success" style="white-space:pre-wrap"><strong>{tr("Feedback:")}</strong> {q.ai_feedback}</p>{/if}

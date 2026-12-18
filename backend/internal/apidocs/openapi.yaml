@@ -3232,8 +3232,8 @@ paths:
   /api/attempts/{id}/files/{file}:
     get:
       operationId: getAttemptsFile
-      tags: [student, teacher]
-      summary: A file answer, for the student who gave it and the course's teachers (sandboxed)
+      tags: [student]
+      summary: The student's own file answer (sandboxed)
       parameters: [{ $ref: '#/components/parameters/id' }, { name: file, in: path, required: true, schema: { type: string, format: uuid } }]
       responses: { '200': { description: 'The file; images, audio and video inline, other types as attachments' }, '404': { $ref: '#/components/responses/NotFound' } }
   /api/attempts/{id}/advance:
@@ -3608,6 +3608,13 @@ paths:
       summary: Ask for presentations, one a student, poll group or classroom group; how they're marked and rated
       requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { mode: { type: string, enum: [off, student, poll_group, class_group] }, upload_by: { type: string, enum: [any, leader] }, out_of: { type: number, description: '0: not marked' }, rating: { type: boolean }, instructions: { type: string, maxLength: 2000 } } } } } }
       responses: { '200': { description: 'Saved', content: { application/json: { schema: { type: object, properties: { mode: { type: string, enum: [off, student, poll_group, class_group] }, upload_by: { type: string, enum: [any, leader] }, out_of: { type: number, description: '0: not marked' }, rating: { type: boolean }, instructions: { type: string, maxLength: 2000 } } } } } }, '422': { $ref: '#/components/responses/Invalid' } }
+  /api/teacher/attempts/{id}/files/{file}:
+    get:
+      operationId: getTeacherAttemptsFile
+      tags: [results]
+      summary: A student's file answer, for the course's teachers (D-181; sandboxed)
+      parameters: [{ $ref: '#/components/parameters/id' }, { name: file, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses: { '200': { description: 'The file; images, audio and video inline, other types as attachments' }, '404': { $ref: '#/components/responses/NotFound' } }
   /api/teacher/polls/{id}/exams:
     parameters: [{ $ref: '#/components/parameters/id' }]
     get:

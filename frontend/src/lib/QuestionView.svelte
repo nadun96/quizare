@@ -1,10 +1,12 @@
 <script lang="ts">
 	import { tr } from '$lib/i18n/i18n.svelte';
-	// Renders one question of any of the seven types (FR-QZ-03) and reports
+	// Renders one question of any type (FR-QZ-03, D-181) and reports
 	// every change, so answers save as they are given (NFR-11).
 	import { onMount, untrack } from 'svelte';
 	import Sortable from 'sortablejs';
-	import type { Response, StudentQuestion } from './types';
+	import { isInput, type Response, type StudentQuestion } from './types';
+	import PollInput from './poll/PollInput.svelte';
+	import type { FileRef, PollAnswer, PollQuestion } from './poll/types';
 	import RichText from './richtext/RichText.svelte';
 	import MathText from './richtext/MathText.svelte';
 	import { optionLabel, textHasMath } from './richtext/plain';
@@ -14,8 +16,23 @@
 		question,
 		value = null,
 		disabled = false,
-		onchange
-	}: { question: StudentQuestion; value?: Response | null; disabled?: boolean; onchange: (r: Response) => void } = $props();
+		onchange,
+		upload
+	}: {
+		question: StudentQuestion;
+		value?: Response | null;
+		disabled?: boolean;
+		onchange: (r: Response) => void;
+		/** Stores a file answer; without it files can't be sent (a preview). */
+		upload?: (file: Blob, name: string, onProgress: (p: number) => void) => Promise<FileRef>;
+	} = $props();
+
+	const asPoll = $derived({ id: question.id, poll_id: '', position: 0, required: false, type: question.type, text: question.text, body: { ...question.body.input, format: question.body.format } } as PollQuestion);
+	async function send(file: Blob, name: string, onProgress: (p: number) => void) {
+		if (!upload) throw new Error(tr("Files can be sent once the quiz is running."));
+		r.input = { file: await upload(file, name, onProgress) };
+		emit();
+	}
 
 	// Local working copy, reset when the question changes.
 	let r = $state<Response>({});
@@ -146,14 +163,16 @@
 </script>
 
 <div class="question vstack">
-	{#if !isBlank}
+	{#if !isBlank && !isInput(question.type)}
 		<RichText class="qtext" text={question.text} format={question.body.format} />
 	{/if}
 	{#each stemImages as img (img.id)}
 		<img class="res" src={img.url} alt={img.alt_text} loading="eager" referrerpolicy="no-referrer" />
 	{/each}
 
-	{#if question.type === 'SINGLE' || question.type === 'MULTI'}
+	{#if isInput(question.type)}
+		<PollInput question={asPoll} value={r.input} {disabled} onchange={(a: PollAnswer) => { r.input = a; emit(); }} upload={send} />
+	{:else if question.type === 'SINGLE' || question.type === 'MULTI'}
 		<p class="muted small">{question.type === 'SINGLE' ? tr("Choose one answer.") : tr("Choose all that apply.")}</p>
 		<div class="choices" role={question.type === 'SINGLE' ? 'radiogroup' : 'group'}>
 			{#each opts as o, i (o.id)}

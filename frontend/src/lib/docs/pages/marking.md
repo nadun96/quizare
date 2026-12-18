@@ -125,3 +125,15 @@ The `ai_marking` setting decides when written answers go to the model:
 ## Rubrics by criteria (D-180)
 
 A question's key can hold `criteria`: a name, what earns the marks, and the marks. They must add up to the question's marks. The model returns a score and a reason for each; the server clamps every score and adds them up itself. Teachers can change the mark of each criterion, and students see the marks and reasons with their feedback, never the rubric text.
+
+## The polls' question types
+
+Quizzes also take the polls' types (D-181). They are scored by the same code as in polls (`internal/ask`):
+
+| Types | Marked by |
+|---|---|
+| Number, matrix, point on a picture, likert, allocation, rating | their right answer, with part marks where a poll gives them |
+| Short text | accepted answers, or the AI with the rubric when set to AI marking |
+| Code | the AI with the rubric, or the teacher |
+| File, photo, drawing, recording | the teacher |
+| Any of them set to "Any answer earns the marks" | being answered |

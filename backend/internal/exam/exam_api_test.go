@@ -189,8 +189,20 @@ func TestPollAsAnExam(t *testing.T) {
 	student.Call("PUT", att+"/answers/"+st.Question.ID, map[string]any{"seq": 3, "response": all[9].answer}, 200, nil)
 
 	// The file: the student's own and the teacher's, nobody else's.
-	for c, want := range map[*apptest.Client]int{student: 200, teacher: 200, e.NewUser(auth.RoleStudent): 404, e.NewUser(auth.RoleTeacher): 404} {
-		if code, h, _ := c.Get(att+"/files/"+file.ID, nil); code != want || want == 200 && !strings.Contains(h.Get("Content-Security-Policy"), "sandbox") {
+	student.Call("POST", att+"/goto", map[string]int{"index": 17}, 200, &st)
+	student.Call("POST", att+"/violations", map[string]any{"kind": "tab_hidden"}, 204, nil) // picking a file isn't leaving
+	student.Call("GET", att, nil, 200, &st)
+	if st.State != live.StateInProgress {
+		t.Fatalf("choosing a file ended the attempt: %s", st.State)
+	}
+	mine, theirs := att, strings.Replace(att, "/api/", "/api/teacher/", 1)
+	for _, x := range []struct {
+		c    *apptest.Client
+		base string
+		want int
+	}{{student, mine, 200}, {teacher, theirs, 200}, {e.NewUser(auth.RoleStudent), mine, 404}, {e.NewUser(auth.RoleTeacher), theirs, 404}} {
+		want := x.want
+		if code, h, _ := x.c.Get(x.base+"/files/"+file.ID, nil); code != want || want == 200 && !strings.Contains(h.Get("Content-Security-Policy"), "sandbox") {
 			t.Fatalf("file: %d, want %d", code, want)
 		}
 	}

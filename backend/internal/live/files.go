@@ -130,11 +130,13 @@ func (s *Service) fileRoutes(r chi.Router) {
 		httpx.JSON(w, http.StatusOK, map[string]any{"value": ask.Answer{File: &ref}})
 		return nil
 	}))
-	r.Method("GET", "/attempts/{id}/files/{file}", httpx.Handler(func(w http.ResponseWriter, r *http.Request) error {
-		f, err := s.answerFile(r.Context(), uid(r), pid(r), chi.URLParam(r, "file"))
-		if err != nil {
-			return err
-		}
-		return f.Serve(w)
-	}))
+	r.Method("GET", "/attempts/{id}/files/{file}", httpx.Handler(s.hAnswerFile))
+}
+
+func (s *Service) hAnswerFile(w http.ResponseWriter, r *http.Request) error {
+	f, err := s.answerFile(r.Context(), uid(r), pid(r), chi.URLParam(r, "file"))
+	if err != nil {
+		return err
+	}
+	return f.Serve(w)
 }
