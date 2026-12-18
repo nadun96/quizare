@@ -81,7 +81,7 @@ func (p Anthropic) Grade(ctx context.Context, apiKey, model string, r GradeReque
 		Messages:  []anthropic.MessageParam{anthropic.NewUserMessage(anthropic.NewTextBlock(userPrompt(r)))},
 		OutputConfig: anthropic.OutputConfigParam{
 			Effort: anthropic.OutputConfigEffort("medium"),
-			Format: anthropic.JSONOutputFormatParam{Schema: schema()},
+			Format: anthropic.JSONOutputFormatParam{Schema: schema(r)},
 		},
 	})
 	if err != nil {
@@ -122,7 +122,7 @@ func (p OpenAI) Grade(ctx context.Context, apiKey, model string, r GradeRequest)
 		},
 		"response_format": map[string]any{
 			"type":        "json_schema",
-			"json_schema": map[string]any{"name": "grade", "strict": true, "schema": schema()},
+			"json_schema": map[string]any{"name": "grade", "strict": true, "schema": schema(r)},
 		},
 	}
 	var out struct {
@@ -157,8 +157,8 @@ func (p Google) Grade(ctx context.Context, apiKey, model string, r GradeRequest)
 	if base == "" {
 		base = "https://generativelanguage.googleapis.com"
 	}
-	sch := schema()
-	delete(sch, "additionalProperties") // not part of Gemini's schema dialect
+	sch := schema(r)
+	dropAdditional(sch) // not part of Gemini's schema dialect
 	body := map[string]any{
 		"systemInstruction": map[string]any{"parts": []map[string]string{{"text": systemPrompt}}},
 		"contents":          []map[string]any{{"role": "user", "parts": []map[string]string{{"text": userPrompt(r)}}}},
@@ -183,6 +183,15 @@ func (p Google) Grade(ctx context.Context, apiKey, model string, r GradeRequest)
 		return GradeResult{}, &PermanentError{"the model returned no answer (possibly blocked)"}
 	}
 	return decodeResult(out.Candidates[0].Content.Parts[0].Text)
+}
+
+func dropAdditional(s map[string]any) {
+	delete(s, "additionalProperties")
+	for _, v := range s {
+		if m, ok := v.(map[string]any); ok {
+			dropAdditional(m)
+		}
+	}
 }
 
 var defaultHTTP = &http.Client{Timeout: 100 * time.Second}

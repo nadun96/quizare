@@ -69,7 +69,9 @@ var dimensions = []dimension{
 
 const qtypeLabel = `CASE f.qtype WHEN 'SINGLE' THEN 'One answer' WHEN 'MULTI' THEN 'Several answers' WHEN 'MATCH' THEN 'Matching'
 	WHEN 'BLANK_OPT' THEN 'Fill in (choices)' WHEN 'BLANK_TEXT' THEN 'Fill in (typed)' WHEN 'DRAG' THEN 'Drag and drop'
-	WHEN 'ESSAY' THEN 'Written' ELSE 'Other' END`
+	WHEN 'ESSAY' THEN 'Written' WHEN 'SHORT_TEXT' THEN 'Short text' WHEN 'CODE' THEN 'Code' WHEN 'NUMBER' THEN 'Number' WHEN 'SLIDER' THEN 'Number'
+	WHEN 'DATE' THEN 'Date or time' WHEN 'TIME' THEN 'Date or time' WHEN 'FILE' THEN 'File or recording' WHEN 'AUDIO' THEN 'File or recording'
+	WHEN 'VIDEO' THEN 'File or recording' WHEN 'RATING' THEN 'Opinion' WHEN 'LIKERT' THEN 'Opinion' WHEN 'MATRIX' THEN 'Opinion' WHEN 'WORD_CLOUD' THEN 'Opinion' ELSE 'Other' END`
 
 var joins = map[string]string{
 	"topic":  `LEFT JOIN olap.topics t ON t.id = f.topic_id`,

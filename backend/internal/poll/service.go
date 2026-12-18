@@ -16,10 +16,10 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/nadun96/quizplatform/internal/ask"
 	"github.com/nadun96/quizplatform/internal/auth"
 	"github.com/nadun96/quizplatform/internal/content"
 	"github.com/nadun96/quizplatform/internal/platform/httpx"
-	"github.com/nadun96/quizplatform/internal/platform/mix"
 	"github.com/nadun96/quizplatform/internal/platform/page"
 )
 
@@ -54,6 +54,7 @@ type Service struct {
 	gate        Gate           // pausing new activities (D-90)
 	convert     SlideConverter // PowerPoint to PDF through the teacher's Drive (D-165)
 	lookDefault LookDefault    // a teacher's look for new polls (D-169)
+	ai          FeedbackQueue  // AI feedback on answers (D-182)
 }
 
 func NewService(pool *pgxpool.Pool, classes Classrooms, users Users, baseURL string, log *slog.Logger) *Service {
@@ -591,12 +592,12 @@ func (s *Service) Reset(ctx context.Context, teacherID, id string) error {
 
 // ---------- questions ----------
 
-const questionCols = `id, poll_id, position, type, text, body, required, key, points, time_limit_sec`
+const questionCols = `id, poll_id, position, type, text, body, required, key, points, time_limit_sec, ai`
 
 func scanQuestion(r pgx.Row) (Question, error) {
 	var q Question
-	var body, key []byte
-	if err := r.Scan(&q.ID, &q.PollID, &q.Position, &q.Type, &q.Text, &body, &q.Required, &key, &q.Points, &q.TimeLimitSec); err != nil {
+	var body, key, ai []byte
+	if err := r.Scan(&q.ID, &q.PollID, &q.Position, &q.Type, &q.Text, &body, &q.Required, &key, &q.Points, &q.TimeLimitSec, &ai); err != nil {
 		return q, err
 	}
 	if len(key) > 0 {
@@ -605,7 +606,21 @@ func scanQuestion(r pgx.Row) (Question, error) {
 			return q, err
 		}
 	}
+	if len(ai) > 0 {
+		q.AI = &ask.AI{}
+		if err := json.Unmarshal(ai, q.AI); err != nil {
+			return q, err
+		}
+	}
 	return q, json.Unmarshal(body, &q.Body)
+}
+
+func aiJSON(a *ask.AI) []byte {
+	if a == nil {
+		return nil
+	}
+	b, _ := json.Marshal(a)
+	return b
 }
 
 func keyJSON(k *Key) []byte {
@@ -629,23 +644,30 @@ func (s *Service) questions(ctx context.Context, pollID string) ([]Question, err
 }
 
 type QuestionInput struct {
-	Type         Type   `json:"type"`
-	Text         string `json:"text"`
-	Body         Body   `json:"body"`
-	Required     bool   `json:"required"`
-	Key          *Key   `json:"key"`            // scorable types only (D-42)
-	Points       *int   `json:"points"`         // default 100
-	TimeLimitSec *int   `json:"time_limit_sec"` // presenter pacing: answers close after this
+	Type         Type    `json:"type"`
+	Text         string  `json:"text"`
+	Body         Body    `json:"body"`
+	Required     bool    `json:"required"`
+	Key          *Key    `json:"key"`            // scorable types only (D-42)
+	Points       *int    `json:"points"`         // default 100
+	TimeLimitSec *int    `json:"time_limit_sec"` // presenter pacing: answers close after this
+	AI           *ask.AI `json:"ai"`             // AI feedback on answers; null: none (D-182)
 }
 
 func (in QuestionInput) question() (Question, error) {
-	q := Question{Type: in.Type, Text: in.Text, Body: in.Body, Required: in.Required, Key: in.Key, Points: DefaultPoints, TimeLimitSec: in.TimeLimitSec}
+	q := Question{Type: in.Type, Text: in.Text, Body: in.Body, Required: in.Required, Key: in.Key, Points: DefaultPoints, TimeLimitSec: in.TimeLimitSec, AI: in.AI}
+	if q.AI != nil {
+		q.AI.Guidance, q.AI.Rubric = strings.TrimSpace(q.AI.Guidance), strings.TrimSpace(q.AI.Rubric)
+	}
 	if in.Points != nil {
 		q.Points = *in.Points
 	}
 	q.Normalise()
 	f := q.Validate()
 	for k, v := range q.ValidateKey(q.Key) {
+		f[k] = v
+	}
+	for k, v := range q.ValidateAI() {
 		f[k] = v
 	}
 	if q.Points < 0 || q.Points > MaxPoints {
@@ -717,8 +739,8 @@ func (s *Service) AddQuestionAt(ctx context.Context, teacherID, pollID string, i
 			return err
 		}
 		var err error
-		q, err = scanQuestion(tx.QueryRow(ctx, `INSERT INTO poll.questions (poll_id, position, type, text, body, required, key, points, time_limit_sec)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING `+questionCols, pollID, position, q.Type, q.Text, body, q.Required, keyJSON(q.Key), q.Points, q.TimeLimitSec))
+		q, err = scanQuestion(tx.QueryRow(ctx, `INSERT INTO poll.questions (poll_id, position, type, text, body, required, key, points, time_limit_sec, ai)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING `+questionCols, pollID, position, q.Type, q.Text, body, q.Required, keyJSON(q.Key), q.Points, q.TimeLimitSec, aiJSON(q.AI)))
 		return err
 	})
 	if err != nil {
@@ -764,8 +786,8 @@ func (s *Service) UpdateQuestion(ctx context.Context, teacherID, questionID stri
 		}
 	}
 	body, _ := json.Marshal(q.Body)
-	q, err = scanQuestion(s.pool.QueryRow(ctx, `UPDATE poll.questions SET type=$2, text=$3, body=$4, required=$5, key=$6, points=$7, time_limit_sec=$8
-		WHERE id=$1 RETURNING `+questionCols, questionID, q.Type, q.Text, body, q.Required, keyJSON(q.Key), q.Points, q.TimeLimitSec))
+	q, err = scanQuestion(s.pool.QueryRow(ctx, `UPDATE poll.questions SET type=$2, text=$3, body=$4, required=$5, key=$6, points=$7, time_limit_sec=$8, ai=$9
+		WHERE id=$1 RETURNING `+questionCols, questionID, q.Type, q.Text, body, q.Required, keyJSON(q.Key), q.Points, q.TimeLimitSec, aiJSON(q.AI)))
 	if err != nil {
 		return q, err
 	}
@@ -1027,6 +1049,8 @@ type PublicPoll struct {
 	MyGroup          string                 `json:"my_group,omitempty"`
 	Captain          bool                   `json:"captain,omitempty"`
 	GroupAnswers     map[string]GroupAnswer `json:"group_answers,omitempty"` // teammates' answers (first-answer, captain)
+	// AI feedback on the participant's own answers (D-182).
+	Feedback map[string]Feedback `json:"feedback,omitempty"`
 	// Presentations (D-165): whether the poll asks for them, and what's on the screen.
 	Presentations string `json:"presentations,omitempty"` // student, poll_group or class_group
 	Stage         *Stage `json:"stage,omitempty"`
@@ -1068,36 +1092,10 @@ type Score struct {
 	Correct bool    `json:"correct"`
 }
 
-func (q Question) public() Question {
-	if q.Key != nil {
-		q.Body = q.mixed()
-	}
-	q.Key = nil
-	return q
-}
-
-// mixed is the question's body with matching choices and drag items mixed:
-// in a scored question the teacher's order gives the answer away (D-178).
-// Everyone sees the same order, so people can talk about what they see. A
-// question with no key is an opinion, and keeps the teacher's order.
-func (q Question) mixed() Body {
-	b := q.Body
-	id := func(c Choice) string { return c.ID }
-	switch {
-	case q.Type == Match:
-		b.Right = mix.Seeded(b.Right, q.ID, nil, id)
-	case q.Type == Drag && len(b.Zones) == 0:
-		b.Options = mix.Seeded(b.Options, q.ID, q.Key.Order, id)
-	case q.Type == Drag:
-		b.Options = mix.Seeded(b.Options, q.ID, nil, id)
-	}
-	return b
-}
-
 func publicQuestions(qs []Question) []Question {
 	out := make([]Question, len(qs))
 	for i, q := range qs {
-		out[i] = q.public()
+		out[i] = q.Public()
 	}
 	return out
 }
@@ -1195,6 +1193,9 @@ func (s *Service) View(ctx context.Context, code string, c Caller) (PublicPoll, 
 		}
 		for k := range v.Answers {
 			answered[k] = true
+		}
+		if v.Feedback, err = s.feedbackOf(ctx, p, pid); err != nil {
+			return v, err
 		}
 		v.MeKey = rankKey(p.ID, pid)
 		var group *string
@@ -1423,6 +1424,8 @@ type AnswerResult struct {
 	Value Answer `json:"value"`
 	Key   *Key   `json:"key,omitempty"`
 	Score *Score `json:"score,omitempty"`
+	// Feedback: the AI's feedback is on its way (D-182).
+	Feedback *Feedback `json:"feedback,omitempty"`
 }
 
 // Answer saves (or with an empty answer, clears) the caller's answer.
@@ -1468,6 +1471,16 @@ func (s *Service) answer(ctx context.Context, code, questionID string, c Caller,
 		return res, err
 	}
 	s.hub.markDirty(p.ID, q.ID)
+	if !empty && q.AI.Asked() {
+		// The answer is saved either way.
+		if _, err := s.queueFeedback(ctx, p, q, pid, false); err != nil {
+			s.log.Error("poll feedback not queued", "poll", p.ID, "err", err)
+		} else if m, err := s.feedbackOf(ctx, p, pid); err == nil {
+			if f, ok := m[q.ID]; ok {
+				res.Feedback = &f
+			}
+		}
+	}
 	return res, nil
 }
 

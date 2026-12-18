@@ -70,7 +70,7 @@
 	{#if open}
 		{@const r = open}
 		<section class="card card-border bg-base-100 p-3 vstack gap-2" aria-label={tr("Session {0}", [r.n])}>
-			<div class="flex items-center gap-2"><h3 class="m-0 grow text-base">{tr("Session {0}", [r.n])}</h3><button class="btn btn-sm" onclick={() => download(r)}><Icon name="download" size={14} />{tr("CSV")}</button></div>
+			<div class="flex items-center gap-2"><h3 class="m-0 grow text-base">{tr("Session {0}", [r.n])}</h3><a class="btn btn-sm" href={'/t/paper/run/' + r.id} target="_blank" rel="noopener"><Icon name="table" size={14} />{tr("Print papers")}</a><button class="btn btn-sm" onclick={() => download(r)}><Icon name="download" size={14} />{tr("CSV")}</button></div>
 			<div class="table-wrap">
 				<table class="table table-xs">
 					<thead><tr><th>{tr("Name")}</th>{#each r.questions as q (q.id)}<th class="max-w-48 truncate" title={q.text}>{q.text}</th>{/each}<th>{tr("Score")}</th></tr></thead>

@@ -111,3 +111,37 @@ Students see results only when `released()` is true (BR-12):
 ## Invalidated attempts
 
 They are not marked when invalidated (the teacher may reinstate). At session end the `SessionEnded` hook queues `evaluate_attempt` for them, so teachers can review their answers. They are reported with `invalidated = true`, never pass, and are excluded from pass rates (D-27).
+
+## When the AI marks (D-179)
+
+The `ai_marking` setting decides when written answers go to the model:
+
+- `on_submit` (default): one job per answer as each student hands in.
+- `on_session_end`: the answers wait (`eval.marks.ai_wait`), and 15 seconds after the session ends an `ai_batch` job queues them all.
+- `manual`: they wait until the teacher presses **Mark all now** or picks a time under Results → Marking.
+
+`GET /api/teacher/sessions/{id}/ai-batch` gives the counts, `POST` starts a batch now or `at` a time, and `DELETE` cancels a scheduled one. `POST` with `feedback_for` (question ids) writes AI feedback for those questions without changing any mark.
+
+## Rubrics by criteria (D-180)
+
+A question's key can hold `criteria`: a name, what earns the marks, and the marks. They must add up to the question's marks. The model returns a score and a reason for each; the server clamps every score and adds them up itself. Teachers can change the mark of each criterion, and students see the marks and reasons with their feedback, never the rubric text.
+
+## The polls' question types
+
+Quizzes also take the polls' types (D-181). They are scored by the same code as in polls (`internal/ask`):
+
+| Types | Marked by |
+|---|---|
+| Number, slider, date, time | their right answer |
+| Rating, agreement scale, grid, word cloud | being answered: they're opinions |
+| Short text | accepted answers, or the AI with the rubric when set to AI marking |
+| Code | the AI with the rubric, or the teacher |
+| File, audio, video | the teacher |
+| Any of them set to "Any answer earns the marks" | being answered |
+
+## Printing papers
+
+**Print papers** on a session's results (and on a poll's) opens `/t/paper/session|poll|run/{id}` (D-183): a blank paper, the right answers, or each chosen person's answers, starting a new page per person. The teacher chooses whether names, marks, right answers, feedback and uploaded files show, and prints or saves as PDF with the browser. The course's report header gives the institution and logo.
+
+- The questions are those the session asked, as they were then, in the quiz's order. A blank paper mixes matches and items to rank, so their order doesn't give the answer away.
+- Uploaded files are read in the teacher's browser, three at a time (`lib/paper/`): pictures as they are, a PDF page by page (the first 30), and the words of text and Word (`.docx`) files. Recordings, spreadsheets and other files appear by name. Printing waits until every file is read.

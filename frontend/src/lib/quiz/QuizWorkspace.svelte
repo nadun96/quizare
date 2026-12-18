@@ -51,6 +51,23 @@
 	const shown = $derived(filter === null ? questions : questions.filter((q) => q.category === filter));
 	const uncategorised = $derived(questions.filter((q) => !q.category).length);
 	let editing = $state<Question | 'new' | null>(null);
+	// Several questions at once: how their feedback is given (D-180).
+	let selecting = $state(false);
+	let selected = $state<string[]>([]);
+	let bulkMode = $state('ai');
+	let bulkGuide = $state('');
+	const FEEDBACK: Record<string, string> = { none: 'No feedback', predefined: 'Written feedback', ai: 'AI feedback', both: 'Written + AI feedback' };
+	async function saveFeedback() {
+		try {
+			await api.post('/api/teacher/quizzes/' + id + '/questions/bulk', { action: 'feedback', ids: selected, feedback_mode: bulkMode, ...((bulkMode === 'ai' || bulkMode === 'both') && bulkGuide.trim() ? { ai_guidance: bulkGuide.trim() } : {}) });
+			toast(tr("Feedback set for {0}", [count(selected.length, 'question')]));
+			selecting = false;
+			selected = [];
+			load();
+		} catch (e) {
+			toast(e instanceof ApiError ? (Object.values(e.fields)[0] ?? e.message) : tr("That didn’t work"), 'error');
+		}
+	}
 	// The list shows one line per question; a click opens it (text, answer, resources).
 	let open = $state<Set<string>>(new Set());
 	function toggle(qid: string) {
@@ -288,6 +305,7 @@ if (!(await confirmDialog({ title: tr("Delete this quiz?"), body: tr("If it has 
 					<span class="spacer"></span>
 					{#if questions.length}
 						<span class="small muted">{tr("{0} · click one to see it", [count(shown.length, 'question')])}</span>
+						<button class="btn btn-sm" aria-pressed={selecting} onclick={() => { selecting = !selecting; selected = []; }}><Icon name="sparkles" size={15} />{tr("Feedback for several")}</button>
 						<button class="btn btn-sm btn-ghost" onclick={() => (open = allOpen ? new Set() : new Set(shown.map((q) => q.id)))}>{allOpen ? tr("Collapse all") : tr("Expand all")}</button>
 					{/if}
 				</div>
@@ -303,18 +321,33 @@ if (!(await confirmDialog({ title: tr("Delete this quiz?"), body: tr("If it has 
 				</div>
 				{#if filter !== null}<p class="small muted m-0">{tr("Showing one category. Show all to drag questions into a new order.")}</p>{/if}
 			{/if}
+			{#if selecting}
+				<div class="card card-border bg-base-100 shadow-sm p-4 vstack" style="gap:0.6rem">
+					<div class="row">
+						<strong>{tr("{0} selected", [selected.length])}</strong>
+						<button class="btn btn-xs" onclick={() => (selected = selected.length === shown.length ? [] : shown.map((q) => q.id))}>{selected.length === shown.length ? tr("Select none") : tr("Select all")}</button>
+						<span class="spacer"></span>
+						<label class="row small m-0">{tr("Feedback")}
+							<select class="select select-sm w-auto" bind:value={bulkMode}><option value="ai">{tr("Written by the AI")}</option><option value="both">{tr("What I wrote, and the AI’s")}</option><option value="predefined">{tr("What I wrote")}</option><option value="none">{tr("None")}</option><option value="">{tr("As the quiz")}</option></select></label>
+						<button class="btn btn-sm btn-primary" disabled={!selected.length} onclick={saveFeedback}>{tr("Apply")}</button>
+					</div>
+					{#if bulkMode === 'ai' || bulkMode === 'both'}<label class="small">{tr("What the AI’s feedback should do (leave empty to keep what each question has)")}<textarea class="textarea w-full" rows="2" maxlength="2000" bind:value={bulkGuide} placeholder={tr("e.g. Two sentences: one strength, then one thing to improve")}></textarea></label>{/if}
+				</div>
+			{/if}
 			<div bind:this={listEl} class="qlist card card-border bg-base-100 shadow-sm">
 				{#each shown as q (q.id)}
 					{@const isOpen = open.has(q.id)}
 					{@const broken = q.resources.some((r) => r.status === 'broken')}
 					<div class="qitem" class:on={isOpen || isEditing(q)} data-id={q.id}>
 						<div class="qrow">
-							{#if filter === null}<span class="handle" title={tr("Drag to reorder")}><Icon name="grip" size={16} /></span>{/if}
+							{#if selecting}<input class="checkbox checkbox-sm ml-3 self-center" type="checkbox" value={q.id} bind:group={selected} aria-label={tr("Select {0}", [q.code])} />{/if}
+							{#if filter === null && !selecting}<span class="handle" title={tr("Drag to reorder")}><Icon name="grip" size={16} /></span>{/if}
 							<button class="qsum" aria-expanded={isOpen} onclick={() => toggle(q.id)}>
 								<Icon name={isOpen ? 'chevron-down' : 'chevron-right'} size={16} />
 								<strong class="qcode tabular">{q.code}</strong>
 								<span class="badge badge-soft badge-sm flex-none">{QTYPE_LABEL[q.type]}</span>
 								{#if q.category}<span class="badge badge-soft badge-primary badge-sm flex-none">{q.category}</span>{/if}
+								{#if q.settings?.feedback_mode}<span class="badge badge-soft badge-sm flex-none">{tr(FEEDBACK[String(q.settings.feedback_mode)])}</span>{/if}
 								<span class="qtext">{plain(q.text)}</span>
 								{#if broken}<span class="text-warning flex-none" title={tr("A resource link is broken")}><Icon name="alert" size={15} /></span>{/if}
 								<span class="small muted tabular flex-none">{count(q.marks, 'mark')}{#if q.settings?.question_time_limit_sec}{' · '}{q.settings.question_time_limit_sec}s{/if}</span>

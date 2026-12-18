@@ -46,8 +46,13 @@ type Overrides struct {
 	LLMKeyID         *string `json:"llm_key_id,omitempty" levels:"teacher,quiz,question"`
 	LLMModel         *string `json:"llm_model,omitempty" levels:"teacher,quiz,question"`
 	FeedbackMode     *string `json:"feedback_mode,omitempty" levels:"teacher,quiz,question" enum:"none,predefined,ai,both"`
-	ViolationPolicy  *string `json:"violation_policy,omitempty" levels:"classroom,quiz,session" enum:"invalidate,warn_then_invalidate,log_only"`
-	AllowedWarnings  *int    `json:"allowed_warnings,omitempty" levels:"classroom,quiz,session"`
+	// AIMarking: when written answers go to the AI: as each student hands in,
+	// all together when the session ends, or when the teacher starts the batch (D-179).
+	AIMarking *string `json:"ai_marking,omitempty" levels:"teacher,quiz,session" enum:"on_submit,on_session_end,manual"`
+	// AIGuidance: what the teacher asks of the AI's feedback, such as its tone or language (D-180).
+	AIGuidance      *string `json:"ai_guidance,omitempty" levels:"teacher,quiz,question"`
+	ViolationPolicy *string `json:"violation_policy,omitempty" levels:"classroom,quiz,session" enum:"invalidate,warn_then_invalidate,log_only"`
+	AllowedWarnings *int    `json:"allowed_warnings,omitempty" levels:"classroom,quiz,session"`
 	// Tries: how many times a student may take the quiz in one session,
 	// starting again themselves after submitting (D-131); the teacher can always allow more.
 	Tries              *int    `json:"tries,omitempty" levels:"quiz,session"`
@@ -92,6 +97,8 @@ type Effective struct {
 	LLMKeyID             string `json:"llm_key_id"`
 	LLMModel             string `json:"llm_model"`
 	FeedbackMode         string `json:"feedback_mode"`
+	AIMarking            string `json:"ai_marking"`
+	AIGuidance           string `json:"ai_guidance"`
 	ViolationPolicy      string `json:"violation_policy"`
 	AllowedWarnings      int    `json:"allowed_warnings"`
 	Tries                int    `json:"tries"`
@@ -126,6 +133,7 @@ func Defaults() Effective {
 		StartMode:          "countdown",
 		EvaluationMethod:   "key",
 		FeedbackMode:       "predefined",
+		AIMarking:          "on_submit",
 		ViolationPolicy:    "invalidate",
 		AllowedWarnings:    1, // used only by warn_then_invalidate
 		Tries:              1,
@@ -171,7 +179,11 @@ func (o Overrides) Validate(level Level) error {
 			if enum := sf.Tag.Get("enum"); enum != "" && !contains(enum, x) {
 				errs[name] = "must be one of " + enum
 			}
-			if len(x) > 200 {
+			max := 200
+			if name == "ai_guidance" {
+				max = 2000
+			}
+			if len([]rune(x)) > max {
 				errs[name] = "too long"
 			}
 		case int:

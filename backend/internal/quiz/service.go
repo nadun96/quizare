@@ -502,6 +502,9 @@ func validated(q *Question) error {
 }
 
 func insertQuestion(ctx context.Context, tx pgx.Tx, quizID string, q *Question) error {
+	if err := noFilesInTutorials(ctx, tx, quizID, q.Type); err != nil {
+		return err
+	}
 	err := tx.QueryRow(ctx, `INSERT INTO quiz.questions(quiz_id, code, position, type, text, body, answer_key, feedback, marks, negative_marks, partial_credit, settings, category)
 		VALUES ($1,$2,(SELECT coalesce(max(position)+1,0) FROM quiz.questions WHERE quiz_id=$1),$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
 		RETURNING id, position`, quizID, q.Code, q.Type, q.Text, mustJSON(q.Body), mustJSON(q.Key), mustJSON(q.Feedback),
@@ -511,6 +514,21 @@ func insertQuestion(ctx context.Context, tx pgx.Tx, quizID string, q *Question) 
 	}
 	q.QuizID = quizID
 	return err
+}
+
+// noFilesInTutorials: a tutorial has nowhere to keep uploads (D-181).
+func noFilesInTutorials(ctx context.Context, db querier, quizID string, t Type) error {
+	if !t.IsMedia() {
+		return nil
+	}
+	var kind string
+	if err := db.QueryRow(ctx, `SELECT kind FROM quiz.quizzes WHERE id=$1`, quizID).Scan(&kind); err != nil {
+		return err
+	}
+	if kind == KindTutorial {
+		return httpx.Invalid(map[string]string{"type": "tutorials can't take files or recordings; use a quiz"})
+	}
+	return nil
 }
 
 func isUnique(err error) bool {
@@ -548,6 +566,9 @@ func (s *Service) UpdateQuestion(ctx context.Context, teacherID, id string, q Qu
 		return q, err
 	}
 	if err := validated(&q); err != nil {
+		return q, err
+	}
+	if err := noFilesInTutorials(ctx, s.pool, cur.QuizID, q.Type); err != nil {
 		return q, err
 	}
 	_, err = s.pool.Exec(ctx, `UPDATE quiz.questions SET code=$2, type=$3, text=$4, body=$5, answer_key=$6, feedback=$7,

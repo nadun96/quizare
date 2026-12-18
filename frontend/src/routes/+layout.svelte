@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { VERSION } from '$lib/version';
 	import { tr } from '$lib/i18n/i18n.svelte';
 	import '../app.css';
 	import { onMount } from 'svelte';
@@ -46,7 +47,7 @@
 	});
 
 	// The live quiz and the projector are full-screen experiences without the nav.
-	const bare = $derived(page.url.pathname.startsWith('/attempt/') || page.url.pathname.endsWith('/projector') || page.url.pathname.endsWith('/present') || page.url.pathname.startsWith('/r/') || page.url.pathname.startsWith('/live/') || page.url.pathname.startsWith('/m/') || page.url.pathname.startsWith('/tutor/'));
+	const bare = $derived(page.url.pathname.startsWith('/attempt/') || page.url.pathname.endsWith('/projector') || page.url.pathname.endsWith('/present') || page.url.pathname.startsWith('/r/') || page.url.pathname.startsWith('/live/') || page.url.pathname.startsWith('/m/') || page.url.pathname.startsWith('/tutor/') || page.url.pathname.startsWith('/t/paper/'));
 	const isDocs = $derived(page.url.pathname.startsWith('/docs'));
 	// Search engines (D-114): the public pages are listed under one address each; everything else is kept out.
 	const PUBLIC = ['/', '/join', '/login', '/register'];
@@ -242,7 +243,7 @@
 
 {#if !bare && !isDocs && auth.user?.role === 'admin'}
 	<footer class="page-container small muted pb-8 pt-8">
-		<a href="/docs/overview">{t('nav.devDocs')}</a> · <a href="/api/docs" target="_blank" rel="noopener">{t('nav.apiDocs')}</a> · <a href="/docs/ux-research">{t('nav.designRules')}</a>
+		<a href="/docs/overview">{t('nav.devDocs')}</a> · <a href="/api/docs" target="_blank" rel="noopener">{t('nav.apiDocs')}</a> · <a href="/docs/ux-research">{t('nav.designRules')}</a> · {tr("Version {0}", [VERSION])}
 	</footer>
 {/if}
 

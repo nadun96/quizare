@@ -16,7 +16,8 @@
 	import { LiveSocket } from '$lib/socket';
 	import { auth, loginUrl } from '$lib/session.svelte';
 	import QuestionView from '$lib/QuestionView.svelte';
-	import type { Response, StudentState } from '$lib/types';
+	import { isMedia, type Response, type StudentState } from '$lib/types';
+	import { sendFileTo } from '$lib/upload';
 	import Icon from '$lib/ui/Icon.svelte';
 	import Skeleton from '$lib/ui/Skeleton.svelte';
 	import { confirmDialog } from '$lib/ui/dialog.svelte';
@@ -154,6 +155,9 @@
 			}
 		}
 	}
+
+	const sendFile = (file: Blob, name: string, onProgress: (p: number) => void) =>
+		sendFileTo('/api/attempts/' + id + '/files/' + st!.question!.id, file, name, onProgress).then((v) => v.value.file);
 
 	function onAnswer(r: Response) {
 		if (st?.question) queue.enqueue(st.question.id, r);
@@ -372,7 +376,8 @@
 			{/if}
 			{#key st.question.id}
 				<div class="card card-border question-card bg-base-100 p-4 shadow-sm sm:p-6" in:flyIn={{ x: 24, y: 0, duration: 240 }}>
-					<QuestionView question={st.question} value={st.answer} onchange={onAnswer} />
+					<QuestionView question={st.question} value={st.answer} onchange={onAnswer} upload={sendFile} />
+					{#if isMedia(st.question.type)}<p class="small muted m-0 mt-3">{tr("You can leave this page to choose or record your answer; it doesn’t count against you on this question.")}</p>{/if}
 				</div>
 			{/key}
 			{#if notice}<div class="alert alert-soft alert-warning small" role="status"><Icon name="info" />{notice}</div>{/if}

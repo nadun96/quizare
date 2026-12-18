@@ -31,6 +31,7 @@ import (
 	"github.com/nadun96/quizplatform/internal/directory"
 	"github.com/nadun96/quizplatform/internal/drive"
 	"github.com/nadun96/quizplatform/internal/eval"
+	"github.com/nadun96/quizplatform/internal/exam"
 	"github.com/nadun96/quizplatform/internal/grading"
 	"github.com/nadun96/quizplatform/internal/imageurl"
 	"github.com/nadun96/quizplatform/internal/inbox"
@@ -206,10 +207,14 @@ func Build(cfg config.Config, log *slog.Logger, pool *pgxpool.Pool, opt Options)
 	river.AddWorker(workers, quizWorker)
 	evalWorker := &eval.EvaluateWorker{}
 	river.AddWorker(workers, evalWorker)
+	batchWorker := &eval.BatchWorker{}
+	river.AddWorker(workers, batchWorker)
 	llmWorker := &llm.Worker{}
 	river.AddWorker(workers, llmWorker)
 	llmTutorialWorker := &llm.TutorialWorker{}
 	river.AddWorker(workers, llmTutorialWorker)
+	llmPollWorker := &llm.PollWorker{}
+	river.AddWorker(workers, llmPollWorker)
 	analyticsWorker := &analytics.Worker{}
 	river.AddWorker(workers, analyticsWorker)
 	rollupWorker := &analytics.RollupWorker{}
@@ -256,7 +261,7 @@ func Build(cfg config.Config, log *slog.Logger, pool *pgxpool.Pool, opt Options)
 	a.Live = live.NewService(pool, a.Quiz, a.Content, a.Auth, cfg.BaseURL, log)
 	a.Quiz.SetSessionGuard(a.Live.HasSessions) // BR-16: run quizzes are archived, not deleted
 	a.Eval = eval.NewService(pool, a.Live, rc)
-	evalWorker.Service = a.Eval
+	evalWorker.Service, batchWorker.Service = a.Eval, a.Eval
 	vault, err := llm.NewVault(opt.KEK)
 	if err != nil {
 		return nil, err
@@ -272,7 +277,7 @@ func Build(cfg config.Config, log *slog.Logger, pool *pgxpool.Pool, opt Options)
 		return nil, err
 	}
 	directoryWorker.Service = a.Directory
-	llmWorker.Service, llmTutorialWorker.Service = a.LLM, a.LLM
+	llmWorker.Service, llmTutorialWorker.Service, llmPollWorker.Service = a.LLM, a.LLM, a.LLM
 	a.Eval.SetLLM(a.LLM)
 	a.Analytics = analytics.NewService(pool, a.Live, a.Eval, a.Auth, rc)
 	analyticsWorker.Service = a.Analytics
@@ -288,6 +293,8 @@ func Build(cfg config.Config, log *slog.Logger, pool *pgxpool.Pool, opt Options)
 	a.Admin = admin.NewService(pool, a.Auth)
 	a.Poll = poll.NewService(pool, a.Content, a.Auth, cfg.BaseURL, log)
 	a.Archive.OnDelete(archive.KindPoll, a.Poll.Forget)
+	a.Poll.SetFeedback(a.LLM) // AI feedback on answers as they come in (D-182)
+	a.LLM.SetPolls(a.Poll)
 	a.Storage = storage.NewService(pool, a.Auth, log, cfg.BackupDir, cfg.NightlyBackupDir, opt.KEK)
 	snapshotWorker.Service = a.Storage
 	// Tutoring's reminders and notices go out as the platform's email jobs (D-84).
@@ -455,6 +462,7 @@ func Build(cfg config.Config, log *slog.Logger, pool *pgxpool.Pool, opt Options)
 			a.Grading.TeacherRoutes(t) // gradebook, weights and attendance (D-122)
 			a.Archive.TeacherRoutes(t) // finished activities (D-149)
 			a.Poll.TeacherRoutes(t)
+			exam.NewService(a.Poll, a.Quiz).TeacherRoutes(t) // a poll as an exam (D-181)
 			a.Meet.TeacherRoutes(t)
 			a.Drive.TeacherRoutes(t)
 			a.Tutorial.TeacherRoutes(t)

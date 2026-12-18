@@ -36,6 +36,7 @@ type Attempts interface {
 type Marks interface {
 	ApplyLLM(ctx context.Context, attemptID, questionID, mode string, o eval.LLMOutcome) error
 	LLMFailed(ctx context.Context, attemptID, questionID, mode, reason string) error
+	KnownScore(ctx context.Context, attemptID, questionID string) (*float64, error)
 	MarkPendingTx(ctx context.Context, tx pgx.Tx, attemptID, questionID string, max float64) error
 }
 
@@ -48,6 +49,7 @@ type Service struct {
 	marks     Marks
 	log       *slog.Logger
 	tutorials Tutorials
+	polls     Polls
 	// NFR-16 / R6: per-teacher call rate limit, a simple circuit breaker
 	// that protects teachers' quotas during bulk marking.
 	limiter *auth.Limiter
@@ -362,7 +364,7 @@ func (s *Service) Remark(ctx context.Context, teacherID, attemptID, questionID s
 		return httpx.ErrNotFound
 	}
 	if !item.Question.Type.LLMAllowed() {
-		return httpx.BadRequest("only essays and free-text blanks can be marked by an LLM")
+		return httpx.BadRequest("only written answers can be marked by the AI")
 	}
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		ok, err := s.EnqueueTx(ctx, tx, eval.LLMRequest{TeacherID: teacherID, AttemptID: attemptID, QuestionID: questionID,
@@ -395,7 +397,7 @@ func (s *Service) Estimate(ctx context.Context, teacherID, sessionID string) (Es
 	var e Estimate
 	for _, d := range all {
 		for _, it := range d.Items {
-			usesLLM := it.Question.Type == quiz.Essay || (it.Question.Type == quiz.BlankText && it.Effective.EvaluationMethod == "llm")
+			usesLLM := eval.Method(it.Question, it.Effective.EvaluationMethod) == "llm"
 			wantsFeedback := it.Effective.FeedbackMode == "ai" || it.Effective.FeedbackMode == "both"
 			if it.Response == nil || (!usesLLM && !wantsFeedback) || it.Effective.EvaluationMethod == "manual" {
 				continue
@@ -418,6 +420,12 @@ func pseudonym(attemptID string) string {
 func answerText(q quiz.Question, r *quiz.Response) string {
 	if r == nil {
 		return ""
+	}
+	if q.Type.IsInput() {
+		if r.Input == nil {
+			return ""
+		}
+		return q.Ask().Describe(*r.Input)
 	}
 	switch q.Type {
 	case quiz.Essay:
@@ -452,7 +460,9 @@ func answerText(q quiz.Question, r *quiz.Response) string {
 }
 
 func buildRequest(d *live.MarkingData, it live.MarkingItem, feedbackOnly bool) GradeRequest {
-	return gradeRequest(pseudonym(d.AttemptID), it.Question, it.Response, feedbackOnly)
+	r := gradeRequest(pseudonym(d.AttemptID), it.Question, it.Response, feedbackOnly)
+	r.Guidance = it.Effective.AIGuidance
+	return r
 }
 
 // gradeRequest is what the provider reads about one answer.
@@ -465,8 +475,18 @@ func gradeRequest(who string, q quiz.Question, resp *quiz.Response, feedbackOnly
 		}
 		model = strings.Join(parts, "\n")
 	}
+	if k := q.Key.Input; model == "" && k != nil {
+		model = strings.Join(k.Accepted, " / ")
+		if k.Value != nil {
+			model = fmt.Sprintf("%g", *k.Value)
+		}
+	}
+	guidance := ""
+	if q.Settings.AIGuidance != nil {
+		guidance = *q.Settings.AIGuidance
+	}
 	// Scrub here, at the boundary, so no adapter ever holds personal data (ADR-16).
-	return GradeRequest{Pseudonym: who, QuestionType: q.Type, Question: q.Text, ModelAnswer: model,
+	return GradeRequest{Guidance: guidance, Criteria: q.Key.Criteria, Pseudonym: who, QuestionType: q.Type, Question: q.Text, ModelAnswer: model,
 		Rubric: q.Key.Rubric, Answer: Scrub(answerText(q, resp)), MaxScore: q.Marks, FeedbackOnly: feedbackOnly, WantsFeedback: true}
 }
 
@@ -543,6 +563,12 @@ func (s *Service) Process(ctx context.Context, req eval.LLMRequest) error {
 	gr := buildRequest(d, *item, feedbackOnly)
 	if feedbackOnly {
 		gr.KnownScore = eval.MarkByKey(item.Question, item.Response).Score
+		// The mark as it stands: a teacher may have changed it.
+		if v, err := s.marks.KnownScore(ctx, req.AttemptID, req.QuestionID); err != nil {
+			return err
+		} else if v != nil {
+			gr.KnownScore = *v
+		}
 	}
 	res, err := s.call(ctx, k, req.Model, gr)
 	if err != nil {
@@ -550,5 +576,5 @@ func (s *Service) Process(ctx context.Context, req eval.LLMRequest) error {
 	}
 	res, flagged, reason := Check(gr, res)
 	return s.marks.ApplyLLM(ctx, req.AttemptID, req.QuestionID, req.Mode, eval.LLMOutcome{
-		Score: res.Score, Feedback: res.Feedback, Rationale: res.Rationale, Flagged: flagged, FlagReason: reason})
+		Score: res.Score, Feedback: res.Feedback, Rationale: res.Rationale, Flagged: flagged, FlagReason: reason, Criteria: gr.criteriaMarks(res)})
 }

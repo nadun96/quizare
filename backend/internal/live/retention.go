@@ -17,7 +17,8 @@ func (s *Service) PreviewOldSessions(ctx context.Context, before time.Time) (int
 	var n int
 	var bytes int64
 	err := s.pool.QueryRow(ctx, `SELECT count(*),
-		coalesce(sum(pg_column_size(s.*)), 0) + coalesce((SELECT sum(pg_column_size(a.*)) FROM live.attempts a WHERE a.session_id IN (SELECT s.id `+oldSessions+`)), 0) `+oldSessions,
+		coalesce(sum(pg_column_size(s.*)), 0) + coalesce((SELECT sum(pg_column_size(a.*)) FROM live.attempts a WHERE a.session_id IN (SELECT s.id `+oldSessions+`)), 0)
+		+ coalesce((SELECT sum(f.size) FROM live.answer_files f WHERE f.session_id IN (SELECT s.id `+oldSessions+`)), 0) `+oldSessions,
 		before).Scan(&n, &bytes)
 	return n, bytes, err
 }

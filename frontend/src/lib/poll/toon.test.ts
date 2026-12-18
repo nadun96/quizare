@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { flushSync, mount, unmount } from 'svelte';
 import { contrast, INK, MARKS, markFor, tileColumns, toonVars } from './toon';
@@ -21,6 +22,13 @@ describe('the cartoon look of polls (D-150)', () => {
 		expect(toonVars).toContain('--toon-8:');
 		expect(toonVars).toContain('--shape-1:url("data:image/svg+xml,');
 		expect(toonVars.split('--shape-1:')[1].split(';')[0]).not.toContain('<');
+	});
+
+	it('gives shared styles its own colours, whatever the page’s theme', () => {
+		// --surface and the like are worked out again wherever a theme is set, so
+		// an editor inside the cartoon look isn't dark on dark.
+		const css = readFileSync('src/app.css', 'utf8').replace(/\r/g, '');
+		expect(css).toMatch(/:root,\n\[data-theme\] \{\n\t--bg: var\(--color-base-200\);\n\t--surface:/);
 	});
 
 	const options = [{ id: 'a', label: 'Cells', n: 3 }, { id: 'b', label: 'Atoms', n: 1 }];

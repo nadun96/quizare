@@ -83,10 +83,19 @@ Marking and feedback (FR-EV). `teams.go` ranks session teams from members' marks
 
 See [Marking & feedback](marking.md).
 
+## ask
+
+`ask` (no tables) holds the question types polls and quizzes share (D-181): the body, right answer and answer of each type, checking them, scoring, what a participant may see, putting an answer in words, and checking an uploaded file. `poll/model.go` is aliases to it.
+
+## exam
+
+`exam` turns a poll into a quiz (D-181): it converts each question and its points, and reports which questions need the teacher's attention. `live/files.go` keeps the files students hand in (500 MB per session) and serves them to that student and the teacher.
+
 ## llm (schema `llm`)
 
 The LLM gateway (FR-EV-02/03/05, ADR-09, ADR-16).
 
+- `poll.go`: feedback on poll answers (D-182): the `llm_poll_feedback` job in its own queue, for `poll/feedback.go`, which keeps the queue's state.
 - `vault.go`: AES-256-GCM envelope encryption. `LoadKEK` reads the master key file and refuses group- or world-readable files on Unix.
 - `providers.go`: `Anthropic` (official Go SDK, structured JSON output, default model `claude-opus-5-5`), `OpenAI` and `Google` (plain HTTP with JSON-schema output), and error classification into permanent vs retryable.
 - `prompt.go`: PII scrubbing, delimited untrusted answer, schema, `Check` (clamping and review flags).

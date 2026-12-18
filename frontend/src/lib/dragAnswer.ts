@@ -17,7 +17,8 @@ export function pairsFor(fromIds: string[], toIds: string[], pairs: Record<strin
 /** Whether an answer holds anything (as the server's Answered). */
 export function holdsAnswer(r: Response | null | undefined): boolean {
 	if (!r) return false;
-	return !!(r.selected?.length || r.order?.length || r.text?.trim() || Object.values(r.pairs ?? {}).some(Boolean) || Object.values(r.blanks ?? {}).some((v) => v.trim()));
+	const full = (v: unknown) => (Array.isArray(v) ? v.length > 0 : typeof v === 'object' && v ? Object.keys(v).length > 0 : typeof v === 'string' ? !!v.trim() : v != null);
+	return !!(Object.values(r.input ?? {}).some(full) || r.selected?.length || r.order?.length || r.text?.trim() || Object.values(r.pairs ?? {}).some(Boolean) || Object.values(r.blanks ?? {}).some((v) => v.trim()));
 }
 
 /**

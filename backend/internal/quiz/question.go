@@ -4,11 +4,13 @@ package quiz
 
 import (
 	"fmt"
+	"math"
 	"regexp"
 	"sort"
 	"strings"
 	"time"
 
+	"github.com/nadun96/quizplatform/internal/ask"
 	"github.com/nadun96/quizplatform/internal/settings"
 )
 
@@ -25,7 +27,8 @@ const (
 	Essay     Type = "ESSAY"
 )
 
-var AllTypes = []Type{Single, Multi, Match, BlankOpt, BlankText, Drag, Essay}
+var AllTypes = []Type{Single, Multi, Match, BlankOpt, BlankText, Drag, Essay,
+	ShortText, Code, Number, Slider, Date, Time, Rating, Likert, Matrix, WordCloud, File, Audio, Video}
 
 func (t Type) Valid() bool {
 	for _, x := range AllTypes {
@@ -37,10 +40,12 @@ func (t Type) Valid() bool {
 }
 
 // LLMAllowed reports whether a type may be marked by an LLM (BA §10.1).
-func (t Type) LLMAllowed() bool { return t == Essay || t == BlankText }
+func (t Type) LLMAllowed() bool {
+	return t == Essay || t == BlankText || t == ShortText || t == Code
+}
 
 // KeyAllowed reports whether a type can be marked by answer key.
-func (t Type) KeyAllowed() bool { return t != Essay }
+func (t Type) KeyAllowed() bool { return t != Essay && t != Code && !t.IsMedia() }
 
 type Choice struct {
 	ID   string `json:"id"`
@@ -49,13 +54,14 @@ type Choice struct {
 
 // Body is the student-visible structure of a question.
 type Body struct {
-	Options   []Choice `json:"options,omitempty"` // SINGLE, MULTI, BLANK_OPT (shared pool), DRAG items
-	Left      []Choice `json:"left,omitempty"`    // MATCH
-	Right     []Choice `json:"right,omitempty"`   // MATCH
-	Zones     []Choice `json:"zones,omitempty"`   // DRAG into zones; empty means DRAG ordering
-	Blanks    []string `json:"blanks,omitempty"`  // BLANK_*: blank ids derived from [[n]] markers
-	WordLimit int      `json:"word_limit,omitempty"`
-	Format    string   `json:"format,omitempty"` // "" = plain text (CSV import, older questions); "markdown" = rich text editor (D-38)
+	Options   []Choice  `json:"options,omitempty"` // SINGLE, MULTI, BLANK_OPT (shared pool), DRAG items
+	Left      []Choice  `json:"left,omitempty"`    // MATCH
+	Right     []Choice  `json:"right,omitempty"`   // MATCH
+	Zones     []Choice  `json:"zones,omitempty"`   // DRAG into zones; empty means DRAG ordering
+	Blanks    []string  `json:"blanks,omitempty"`  // BLANK_*: blank ids derived from [[n]] markers
+	WordLimit int       `json:"word_limit,omitempty"`
+	Input     *ask.Body `json:"input,omitempty"`  // the types shared with polls (D-181)
+	Format    string    `json:"format,omitempty"` // "" = plain text (CSV import, older questions); "markdown" = rich text editor (D-38)
 }
 
 // FormatMarkdown marks question text and predefined feedback as Markdown
@@ -74,6 +80,24 @@ type Key struct {
 	Tolerance     int                 `json:"tolerance,omitempty"` // BLANK_TEXT: max edit distance ("spelling tolerance")
 	ModelAnswer   string              `json:"model_answer,omitempty"`
 	Rubric        string              `json:"rubric,omitempty"`
+	Input         *ask.Key            `json:"input,omitempty"`    // the types shared with polls (D-181)
+	Any           bool                `json:"any,omitempty"`      // no right answer: any answer earns the marks (D-181)
+	Criteria      []Criterion         `json:"criteria,omitempty"` // the rubric as separately marked parts (D-180)
+}
+
+// Criterion is one separately marked part of a rubric.
+type Criterion struct {
+	ID          string  `json:"id"`
+	Name        string  `json:"name"`
+	Description string  `json:"description,omitempty"` // what earns the marks
+	Marks       float64 `json:"marks"`
+}
+
+// Public is the key as a student may see it: the rubric is the teacher's
+// marking guide, not an answer.
+func (k Key) Public() Key {
+	k.Rubric, k.Criteria = "", nil
+	return k
 }
 
 type Band struct {
@@ -194,13 +218,68 @@ func (q *Question) Normalise() {
 	assign(q.Body.Left, "l")
 	assign(q.Body.Right, "r")
 	assign(q.Body.Zones, "z")
+	q.Key.Criteria = normaliseCriteria(q.Key.Criteria)
 	if q.Type == BlankOpt || q.Type == BlankText {
 		q.Body.Blanks = BlankIDs(q.Text)
 	} else {
 		q.Body.Blanks = nil
 	}
+	q.normaliseInput()
+	if q.Key.Any { // nothing is right or wrong
+		q.Key.Correct, q.Key.Pairs, q.Key.Blanks, q.Key.Order = nil, nil, nil, nil
+	}
 	if q.Marks == 0 {
 		q.Marks = 1
+	}
+}
+
+func normaliseCriteria(cs []Criterion) []Criterion {
+	used := map[string]bool{}
+	for _, c := range cs {
+		used[c.ID] = true
+	}
+	n := 1
+	for i := range cs {
+		cs[i].Name = strings.TrimSpace(cs[i].Name)
+		cs[i].Description = strings.TrimSpace(cs[i].Description)
+		if cs[i].ID == "" {
+			for used[fmt.Sprintf("c%d", n)] {
+				n++
+			}
+			cs[i].ID = fmt.Sprintf("c%d", n)
+			used[cs[i].ID] = true
+		}
+	}
+	return cs
+}
+
+// checkCriteria: each criterion has a name and marks, and together they make
+// the question's marks, so a mark by criteria is never out of range.
+func checkCriteria(cs []Criterion, marks float64, f map[string]string) {
+	if len(cs) == 0 {
+		return
+	}
+	if len(cs) > 20 {
+		f["key.criteria"] = "at most 20 criteria"
+		return
+	}
+	seen, total := map[string]bool{}, 0.0
+	for _, c := range cs {
+		switch {
+		case c.Name == "" || len([]rune(c.Name)) > 120:
+			f["key.criteria"] = "every criterion needs a name (at most 120 characters)"
+		case len([]rune(c.Description)) > 1000:
+			f["key.criteria"] = "a criterion's description is at most 1000 characters"
+		case !(c.Marks > 0):
+			f["key.criteria"] = "every criterion needs marks above 0"
+		case seen[c.ID]:
+			f["key.criteria"] = "duplicate criterion " + c.ID
+		}
+		seen[c.ID] = true
+		total += c.Marks
+	}
+	if f["key.criteria"] == "" && math.Abs(total-marks) > 0.005 {
+		f["key.criteria"] = fmt.Sprintf("the criteria add up to %g, but the question has %g marks", total, marks)
 	}
 }
 
@@ -222,7 +301,11 @@ func (q Question) Validate() map[string]string {
 		f["category"] = "a category is at most 60 characters"
 	}
 	if !q.Type.Valid() {
-		f["type"] = "type must be one of SINGLE, MULTI, MATCH, BLANK_OPT, BLANK_TEXT, DRAG, ESSAY"
+		names := make([]string, len(AllTypes))
+		for i, t := range AllTypes {
+			names[i] = string(t)
+		}
+		f["type"] = "type must be one of " + strings.Join(names, ", ")
 		return f
 	}
 	maxText := 5000
@@ -252,16 +335,20 @@ func (q Question) Validate() map[string]string {
 	}
 	switch m := q.EvaluationMethod(); {
 	case m == "llm" && !q.Type.LLMAllowed():
-		f["settings.evaluation_method"] = "LLM marking is available for ESSAY and BLANK_TEXT only"
+		f["settings.evaluation_method"] = "AI marking is for written answers: essays, short text, code and typed blanks"
 	case m == "key" && !q.Type.KeyAllowed():
-		f["settings.evaluation_method"] = "essays cannot be marked by answer key; use llm or manual"
+		f["settings.evaluation_method"] = "this type has no answer key: mark it yourself" + map[bool]string{true: " or with the AI"}[q.Type.LLMAllowed()]
 	}
-	needKey := q.Type.KeyAllowed() && q.EvaluationMethod() != "manual" && q.EvaluationMethod() != "llm"
+	needKey := q.Type.KeyAllowed() && !q.Key.Any && q.EvaluationMethod() != "manual" && q.EvaluationMethod() != "llm"
 
 	b, k := q.Body, q.Key
+	checkCriteria(k.Criteria, q.Marks, f)
 	switch q.Type {
 	case Single, Multi:
 		ids := checkChoices(b.Options, "options", 2, f)
+		if k.Any {
+			break
+		}
 		if q.Type == Single && len(k.Correct) != 1 {
 			f["key.correct"] = "exactly one correct option is required"
 		} else if q.Type == Multi && len(k.Correct) < 1 {
@@ -271,14 +358,16 @@ func (q Question) Validate() map[string]string {
 	case Match:
 		left := checkChoices(b.Left, "left", 2, f)
 		right := checkChoices(b.Right, "right", 2, f)
-		checkPairs(k.Pairs, left, right, "left item", f)
+		if !k.Any {
+			checkPairs(k.Pairs, left, right, "left item", f)
+		}
 	case BlankOpt:
 		ids := checkChoices(b.Options, "options", 2, f)
 		if len(b.Blanks) == 0 {
 			f["text"] = "mark each blank in the text as [[1]], [[2]], ..."
 		}
 		for _, bl := range b.Blanks {
-			if v := k.Blanks[bl]; len(v) != 1 || !ids[v[0]] {
+			if v := k.Blanks[bl]; !k.Any && (len(v) != 1 || !ids[v[0]]) {
 				f["key.blanks."+bl] = "choose the correct option for blank " + bl
 			}
 		}
@@ -300,8 +389,10 @@ func (q Question) Validate() map[string]string {
 		items := checkChoices(b.Options, "options", 2, f)
 		if len(b.Zones) > 0 {
 			zones := checkChoices(b.Zones, "zones", 1, f)
-			checkPairs(k.Pairs, items, zones, "item", f)
-		} else {
+			if !k.Any {
+				checkPairs(k.Pairs, items, zones, "item", f)
+			}
+		} else if !k.Any {
 			if len(k.Order) != len(b.Options) {
 				f["key.order"] = "the correct order must list every item exactly once"
 			} else {
@@ -314,6 +405,8 @@ func (q Question) Validate() map[string]string {
 				}
 			}
 		}
+	case ShortText, Code, Number, Slider, Date, Time, Rating, Likert, Matrix, WordCloud, File, Audio, Video:
+		q.checkInput(needKey, f)
 	case Essay:
 		if b.WordLimit < 0 || b.WordLimit > 10000 {
 			f["body.word_limit"] = "word limit must be 0-10000"

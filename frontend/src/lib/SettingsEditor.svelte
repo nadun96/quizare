@@ -111,6 +111,8 @@
 										{#if m.unit}<span class="muted">{m.unit}</span>{/if}
 									</label>
 									{#if !own && effective[m.key] !== undefined}<span class="small muted">{tr("Default: {0}", [describe(m, effective[m.key])])}</span>{/if}
+								{:else if m.long}
+									<textarea class="textarea w-full" rows="3" maxlength="2000" aria-labelledby={'l-' + m.key} placeholder={effective[m.key] ? String(effective[m.key]) : tr("None")} value={String(draft[m.key] ?? '')} oninput={(e) => set(m.key, e.currentTarget.value || undefined)}></textarea>
 								{:else}
 									<input class="input input-sm w-full max-w-xs" aria-labelledby={'l-' + m.key} placeholder={effective[m.key] ? String(effective[m.key]) : tr("Default")} value={draft[m.key] ?? ''} oninput={(e) => set(m.key, e.currentTarget.value || undefined)} />
 								{/if}
