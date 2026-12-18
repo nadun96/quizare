@@ -19,6 +19,7 @@ func pid(r *http.Request) string { return chi.URLParam(r, "id") }
 
 // TeacherRoutes mounts session control under /api/teacher.
 func (s *Service) TeacherRoutes(r chi.Router) {
+	r.Method("GET", "/attempts/{id}/files/{file}", httpx.Handler(s.hAnswerFile)) // file answers (D-181)
 	r.Method("POST", "/quizzes/{id}/sessions", httpx.Handler(func(w http.ResponseWriter, r *http.Request) error {
 		var in SessionInput
 		if err := httpx.Decode(w, r, &in); err != nil {
@@ -303,6 +304,7 @@ func (s *Service) StudentRoutes(r chi.Router) {
 		httpx.JSON(w, 200, map[string]any{"saved": true, "server_time": s.now().UnixMilli()})
 		return nil
 	}))
+	s.fileRoutes(r) // answers that are files (D-181)
 	r.Method("POST", "/attempts/{id}/advance", httpx.Handler(func(w http.ResponseWriter, r *http.Request) error {
 		var in struct {
 			QuestionID string `json:"question_id"`

@@ -1,8 +1,21 @@
 import type { Props } from './props/props';
+import type { PollAnswer, PollBody, PollKey } from './poll/types';
 // Shapes of the Go API's JSON (see backend/internal/*).
 
-export type QType = 'SINGLE' | 'MULTI' | 'MATCH' | 'BLANK_OPT' | 'BLANK_TEXT' | 'DRAG' | 'ESSAY';
-export const QTYPES: QType[] = ['SINGLE', 'MULTI', 'MATCH', 'BLANK_OPT', 'BLANK_TEXT', 'DRAG', 'ESSAY'];
+export type QType =
+	| 'SINGLE' | 'MULTI' | 'MATCH' | 'BLANK_OPT' | 'BLANK_TEXT' | 'DRAG' | 'ESSAY'
+	| InputType;
+/** The types quizzes share with polls (D-181); their parts sit under `input`. */
+export type InputType = 'SHORT_TEXT' | 'CODE' | 'NUMBER' | 'SLIDER' | 'DATE' | 'TIME' | 'RATING' | 'LIKERT' | 'MATRIX' | 'WORD_CLOUD' | 'FILE' | 'AUDIO' | 'VIDEO';
+export const INPUT_TYPES: InputType[] = ['SHORT_TEXT', 'CODE', 'NUMBER', 'SLIDER', 'DATE', 'TIME', 'RATING', 'LIKERT', 'MATRIX', 'WORD_CLOUD', 'FILE', 'AUDIO', 'VIDEO'];
+export const isInput = (t: QType): t is InputType => (INPUT_TYPES as QType[]).includes(t);
+/** Answered with an upload or a recording. */
+export const isMedia = (t: QType) => t === 'FILE' || t === 'AUDIO' || t === 'VIDEO';
+/** No right answer: any answer earns the marks. */
+export const isOpinion = (t: QType) => t === 'RATING' || t === 'LIKERT' || t === 'MATRIX' || t === 'WORD_CLOUD';
+/** Written answers the AI can mark. */
+export const aiMarks = (t: QType) => t === 'ESSAY' || t === 'BLANK_TEXT' || t === 'SHORT_TEXT' || t === 'CODE';
+export const QTYPES: QType[] = ['SINGLE', 'MULTI', 'MATCH', 'BLANK_OPT', 'BLANK_TEXT', 'DRAG', 'ESSAY', ...INPUT_TYPES];
 export const QTYPE_LABEL: Record<QType, string> = {
 	SINGLE: 'Single answer',
 	MULTI: 'Multiple answer',
@@ -10,13 +23,26 @@ export const QTYPE_LABEL: Record<QType, string> = {
 	BLANK_OPT: 'Fill in the blank (options)',
 	BLANK_TEXT: 'Fill in the blank (own words)',
 	DRAG: 'Drag and drop',
-	ESSAY: 'Essay'
+	ESSAY: 'Essay',
+	SHORT_TEXT: 'Short text',
+	CODE: 'Code',
+	NUMBER: 'Number',
+	SLIDER: 'Slider',
+	DATE: 'Date',
+	TIME: 'Time',
+	RATING: 'Star rating',
+	LIKERT: 'Likert scale',
+	MATRIX: 'Grid',
+	WORD_CLOUD: 'A few words',
+	FILE: 'File upload',
+	AUDIO: 'Audio recording',
+	VIDEO: 'Video recording'
 };
 
 export type Choice = { id: string; text: string };
 /** '' is plain text (CSV import, older questions); 'markdown' comes from the rich text editor (D-38). */
 export type TextFormat = '' | 'markdown';
-export type Body = { options?: Choice[]; left?: Choice[]; right?: Choice[]; zones?: Choice[]; blanks?: string[]; word_limit?: number; format?: TextFormat };
+export type Body = { options?: Choice[]; left?: Choice[]; right?: Choice[]; zones?: Choice[]; blanks?: string[]; word_limit?: number; format?: TextFormat; input?: PollBody };
 export type Key = {
 	correct?: string[];
 	pairs?: Record<string, string>;
@@ -26,6 +52,9 @@ export type Key = {
 	tolerance?: number;
 	model_answer?: string;
 	rubric?: string;
+	/** Any answer earns the marks (D-181). */
+	any?: boolean;
+	input?: PollKey;
 	/** The rubric as separately marked parts (D-180). */
 	criteria?: Criterion[];
 };
@@ -33,7 +62,7 @@ export type Criterion = { id: string; name: string; description?: string; marks:
 export type CriterionMark = { id: string; name: string; score: number; max: number; comment?: string };
 export type Resource = { id: string; role: 'Q' | 'O' | 'F'; n: number; url: string; alt_text: string; source_url?: string; status?: string; message?: string };
 export type StudentQuestion = { id: string; code: string; type: QType; text: string; body: Body; marks: number; resources: Resource[] };
-export type Response = { selected?: string[]; pairs?: Record<string, string>; blanks?: Record<string, string>; order?: string[]; text?: string };
+export type Response = { selected?: string[]; pairs?: Record<string, string>; blanks?: Record<string, string>; order?: string[]; text?: string; input?: PollAnswer };
 
 export type Overrides = Record<string, string | number | boolean | undefined>;
 export type Effective = Record<string, string | number | boolean>;

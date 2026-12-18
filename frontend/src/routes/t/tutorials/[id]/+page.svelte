@@ -390,7 +390,7 @@
 									<BankPicker tutorialId={id} oncopied={copiedFromBank} oncancel={() => (fromBank = false)} />
 								{:else if editing}
 									{#key editing}
-										<div class="editor-box"><QuestionEditor quizId={t.quiz_id} question={editing === 'new' ? null : editing} onsaved={questionSaved} oncancel={() => (editing = null)} /></div>
+										<div class="editor-box"><QuestionEditor files={false} quizId={t.quiz_id} question={editing === 'new' ? null : editing} onsaved={questionSaved} oncancel={() => (editing = null)} /></div>
 									{/key}
 								{:else}
 									<div class="flex flex-wrap gap-2">

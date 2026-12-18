@@ -1,6 +1,7 @@
 // Participant side of the poll API (D-40). Anonymous participants keep a
 // device token per poll; it can only answer as that participant in that
 // poll, so it is kept in localStorage (login sessions stay HttpOnly cookies).
+import { sendFileTo } from '../upload';
 import { ApiError } from '../api';
 import type { BoardView, NewStroke, Stroke } from '../board/strokes.svelte';
 import type { FileRef, PollAnswer, PollKey, PollScore, PublicPoll } from './types';
@@ -62,27 +63,7 @@ export const pollClient = {
 		call<{ value: PollAnswer; key?: PollKey; score?: PollScore }>(code, 'PUT', '/answers/' + questionId, JSON.stringify({ value }), { 'Content-Type': 'application/json' }),
 	/** Uploads a file answer; onProgress gets 0..1 where the browser reports it. */
 	upload(code: string, questionId: string, file: Blob, name: string, onProgress?: (p: number) => void): Promise<{ value: { file: FileRef } }> {
-		return new Promise((resolve, reject) => {
-			const x = new XMLHttpRequest();
-			x.open('POST', '/api/polls/' + encodeURIComponent(code) + '/files/' + questionId);
-			x.setRequestHeader('X-Requested-With', 'fetch');
-			x.setRequestHeader('Content-Type', file.type || 'application/octet-stream');
-			x.setRequestHeader('X-File-Name', encodeURIComponent(name));
-			const tok = getToken(code);
-			if (tok) x.setRequestHeader('X-Poll-Token', tok);
-			x.upload.onprogress = (e) => e.lengthComputable && onProgress?.(e.loaded / e.total);
-			x.onload = () => {
-				let data: any;
-				try {
-					data = JSON.parse(x.responseText);
-				} catch {
-					data = undefined;
-				}
-				if (x.status >= 200 && x.status < 300) resolve(data);
-				else reject(new ApiError(x.status, data?.code ?? 'error', data?.fields?.file ?? data?.message ?? 'Upload failed', data?.fields ?? {}));
-			};
-			x.onerror = () => reject(new ApiError(0, 'network', 'Upload failed: check your connection'));
-			x.send(file);
-		});
+		const tok = getToken(code);
+		return sendFileTo('/api/polls/' + encodeURIComponent(code) + '/files/' + questionId, file, name, onProgress, tok ? { 'X-Poll-Token': tok } : {});
 	}
 };

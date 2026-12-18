@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { localeTag, tr } from '$lib/i18n/i18n.svelte';
 	import MathText from '$lib/richtext/MathText.svelte';
+	import AnswerView from '$lib/marking/AnswerView.svelte';
 	import AiBatch from '$lib/marking/AiBatch.svelte';
 	import CriteriaMarks from '$lib/marking/CriteriaMarks.svelte';
 	import MarkDialog from '$lib/marking/MarkDialog.svelte';
@@ -10,9 +11,9 @@
 	import { page } from '$app/state';
 	import { api, ApiError } from '$lib/api';
 	import AnalyticsView from '$lib/AnalyticsView.svelte';
-	import { describeKey, describeResponse } from '$lib/answerText';
+	import { describeKey } from '$lib/answerText';
 	import { requireRole } from '$lib/guard.svelte';
-	import type { Body, CriterionMark, Key, QType, Response, Session } from '$lib/types';
+	import { aiMarks, type Body, type CriterionMark, type Key, type QType, type Response, type Session } from '$lib/types';
 	import { toast } from '$lib/ui/toast.svelte';
 	import { Paged } from '$lib/paged.svelte';
 	import { urlState } from '$lib/urlstate';
@@ -20,7 +21,7 @@
 	import Pager from '$lib/ui/Pager.svelte';
 	import Icon from '$lib/ui/Icon.svelte';
 
-	type Mark = { question_id: string; code: string; type: QType; text: string; response: Response | null; key: Key; method: string; status: string; score: number | null; max_score: number; correct: boolean | null; feedback: string; ai_feedback: string; ai_rationale?: string; ai_marked: boolean; ai_waiting?: boolean; criteria?: CriterionMark[]; flagged: boolean; flag_reason?: string };
+	type Mark = { question_id: string; code: string; type: QType; text: string; body: Body; response: Response | null; key: Key; method: string; status: string; score: number | null; max_score: number; correct: boolean | null; feedback: string; ai_feedback: string; ai_rationale?: string; ai_marked: boolean; ai_waiting?: boolean; criteria?: CriterionMark[]; flagged: boolean; flag_reason?: string };
 	type Result = { name?: string; violations?: number; attempt_id: string; user_id: string; student_number: string | null; state: string; score: number; max_score: number; pct: number; passed: boolean; complete: boolean; invalidated: boolean; marks: Mark[]; try?: number; tries?: number };
 	type Link = { id: string; scope?: string; token?: string; views: string[]; identify: string; show_answers: boolean; label: string; expires_at: string | null; revoked_at: string | null; created_at: string };
 	type Ev = { id: number; kind: string; attempt_id: string | null; details: Record<string, unknown>; created_at: string };
@@ -47,7 +48,6 @@
 	let notice = $state('');
 	let newToken = $state('');
 	let share = $state({ views: ['question_pct'] as string[], identify: 'anonymous', show_answers: false, expires_at: '' });
-	let bodies = $state<Record<string, Body>>({});
 	let questions = $state<{ id: string; code: string; text: string }[]>([]);
 	let marking = $state<{ r: Result; m: Mark } | null>(null);
 	const nameOf = (r: Result) => r.name || names[r.attempt_id] || byUser[r.user_id] || tr("Student");
@@ -59,7 +59,6 @@
 		byUser = Object.fromEntries(dash.rows.map((r) => [r.user_id, r.name]));
 		await results.load();
 		const qs = (await api.get<{ questions: { id: string; code: string; text: string; body: Body }[] }>('/api/teacher/quizzes/' + session.quiz_id + '/questions')).questions ?? [];
-		bodies = Object.fromEntries(qs.map((q) => [q.id, q.body]));
 		questions = qs.map((q) => ({ id: q.id, code: q.code, text: plain(q.text) }));
 		estimate = await api.get('/api/teacher/sessions/' + id + '/llm-estimate');
 	}
@@ -177,10 +176,10 @@
 								<span class="spacer"></span>
 								<span>{m.score ?? '—'} / {m.max_score}</span>
 								<button class="btn btn-sm" onclick={() => (marking = { r, m })}>{tr("Set mark")}</button>
-								{#if m.type === 'ESSAY' || m.type === 'BLANK_TEXT'}<button class="btn btn-sm" onclick={() => remark(r, m)}>{tr("Re-run AI")}</button>{/if}
+								{#if aiMarks(m.type)}<button class="btn btn-sm" onclick={() => remark(r, m)}>{tr("Re-run AI")}</button>{/if}
 							</div>
-							<p class="small" style="margin:0.25rem 0"><span class="muted">{tr("Answer:")}</span> <span style="white-space:pre-wrap"><MathText text={describeResponse(m.type, bodies[m.question_id] ?? {}, m.response)} /></span></p>
-							<p class="small muted" style="margin:0">{tr("Key:")} <MathText text={describeKey(m.type, bodies[m.question_id] ?? {}, m.key)} /></p>
+							<div class="small" style="margin:0.25rem 0"><span class="muted">{tr("Answer:")}</span> <AnswerView type={m.type} body={m.body} response={m.response} files={'/api/teacher/attempts/' + r.attempt_id + '/files'} /></div>
+							<p class="small muted" style="margin:0">{tr("Key:")} <MathText text={describeKey(m.type, m.body, m.key)} /></p>
 							{#if m.flag_reason}<p class="small" style="color:var(--danger);margin:0">{m.flag_reason}</p>{/if}
 							{#if m.criteria?.length}<CriteriaMarks criteria={m.criteria} />{/if}
 							{#if m.ai_rationale}<p class="small muted" style="margin:0">{tr("AI rationale: {0}", [m.ai_rationale])}</p>{/if}

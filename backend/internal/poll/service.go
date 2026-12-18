@@ -19,7 +19,6 @@ import (
 	"github.com/nadun96/quizplatform/internal/auth"
 	"github.com/nadun96/quizplatform/internal/content"
 	"github.com/nadun96/quizplatform/internal/platform/httpx"
-	"github.com/nadun96/quizplatform/internal/platform/mix"
 	"github.com/nadun96/quizplatform/internal/platform/page"
 )
 
@@ -1068,36 +1067,10 @@ type Score struct {
 	Correct bool    `json:"correct"`
 }
 
-func (q Question) public() Question {
-	if q.Key != nil {
-		q.Body = q.mixed()
-	}
-	q.Key = nil
-	return q
-}
-
-// mixed is the question's body with matching choices and drag items mixed:
-// in a scored question the teacher's order gives the answer away (D-178).
-// Everyone sees the same order, so people can talk about what they see. A
-// question with no key is an opinion, and keeps the teacher's order.
-func (q Question) mixed() Body {
-	b := q.Body
-	id := func(c Choice) string { return c.ID }
-	switch {
-	case q.Type == Match:
-		b.Right = mix.Seeded(b.Right, q.ID, nil, id)
-	case q.Type == Drag && len(b.Zones) == 0:
-		b.Options = mix.Seeded(b.Options, q.ID, q.Key.Order, id)
-	case q.Type == Drag:
-		b.Options = mix.Seeded(b.Options, q.ID, nil, id)
-	}
-	return b
-}
-
 func publicQuestions(qs []Question) []Question {
 	out := make([]Question, len(qs))
 	for i, q := range qs {
-		out[i] = q.public()
+		out[i] = q.Public()
 	}
 	return out
 }

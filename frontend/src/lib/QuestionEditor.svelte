@@ -1,9 +1,15 @@
 <script lang="ts">
 	import { tr } from '$lib/i18n/i18n.svelte';
 	import FormulaInput from './richtext/FormulaInput.svelte';
-	// One-by-one question authoring for all seven types (FR-QZ-02/03/04/07/09).
+	// One-by-one question authoring for every type (FR-QZ-02/03/04/07/09, D-181).
 	import { api, ApiError } from './api';
-	import { QTYPES, QTYPE_LABEL, type Criterion, type QType, type Question } from './types';
+	import { aiMarks, INPUT_TYPES, isInput, isMedia, isOpinion, QTYPES, QTYPE_LABEL, type Criterion, type QType, type Question } from './types';
+	import BodyFields from './poll/BodyFields.svelte';
+	import KeyEditor from './poll/KeyEditor.svelte';
+	import PollInput from './poll/PollInput.svelte';
+	import { TYPE_META, withIds } from './poll/meta';
+	import { cleanKey, SCORABLE } from './poll/scoring';
+	import type { PollBody, PollKey, PollQuestion } from './poll/types';
 	import CriteriaEditor from './marking/CriteriaEditor.svelte';
 	import { cleanCriteria, totalMarks } from './marking/criteria';
 	import RichTextEditor from './richtext/RichTextEditor.svelte';
@@ -11,7 +17,7 @@
 	import { driveStatus, pickFiles, shareByLink } from './drive';
 	import { toast } from './ui/toast.svelte';
 
-	let { quizId, question = null, onsaved, oncancel, categories = [] }: { quizId: string; question?: Question | null; onsaved: (q: Question) => void; oncancel: () => void; categories?: string[] } = $props();
+	let { quizId, question = null, onsaved, oncancel, categories = [], files = true }: { /** Uploads and recordings can be asked for (not in a tutorial). */ files?: boolean; quizId: string; question?: Question | null; onsaved: (q: Question) => void; oncancel: () => void; categories?: string[] } = $props();
 
 	// Links to Google Drive files in the text (D-71), for teachers who connected Drive.
 	let drive = $state(false);
@@ -43,7 +49,17 @@
 	let negative = $state(q?.negative_marks ?? 0);
 	let partial = $state<boolean | null>(q ? q.partial_credit : null);
 	let timeLimit = $state<number | ''>((q?.settings?.question_time_limit_sec as number) ?? '');
-	let evaluation = $state<string>((q?.settings?.evaluation_method as string) ?? '');
+	let evaluation = $state<string>(q?.key?.any ? 'any' : ((q?.settings?.evaluation_method as string) ?? ''));
+	// The types shared with polls (D-181) keep their options and key here.
+	let inputBody = $state<PollBody>(withIds(structuredClone($state.snapshot(q?.body?.input) ?? {}) as PollBody));
+	let inputKey = $state<PollKey>(structuredClone($state.snapshot(q?.key?.input) ?? {}) as PollKey);
+	function chosen() {
+		if (!isInput(type)) return;
+		inputBody = withIds(TYPE_META[type].body());
+		inputKey = {};
+	}
+	const keyed = $derived(isInput(type) && SCORABLE.has(type));
+	const inputPreview = $derived({ id: 'preview', poll_id: '', position: 0, required: false, type, text: text || '…', body: { ...withIds($state.snapshot(inputBody) as PollBody), format: 'markdown' } } as PollQuestion);
 	let fbCorrect = $state(q?.feedback?.correct ?? '');
 	let fbIncorrect = $state(q?.feedback?.incorrect ?? '');
 	let modelAnswer = $state(q?.key?.model_answer ?? '');
@@ -130,10 +146,24 @@
 				if (byCriteria) key.criteria = cleanCriteria(criteria);
 				break;
 		}
+		if (isInput(type)) {
+			const b = withIds($state.snapshot(inputBody) as PollBody);
+			// Whole numbers are all the server takes here.
+			for (const k of ['max_length', 'max_entries', 'max_mb', 'max_seconds'] as const) if (b[k] != null) b[k] = Math.round(Number(b[k]) || 0);
+			body.input = b;
+			const k = cleanKey(type, b, $state.snapshot(inputKey) as PollKey);
+			if (k && evaluation !== 'any') key.input = k;
+			if (aiMarks(type)) {
+				if (modelAnswer) key.model_answer = modelAnswer;
+				if (rubric) key.rubric = rubric;
+				if (byCriteria && rubricShown) key.criteria = cleanCriteria(criteria);
+			}
+		}
+		if (evaluation === 'any') key.any = true;
 		// Settings this form doesn't show (the option order, a model) stay as they are.
 		const settings: Record<string, unknown> = { ...q?.settings, question_time_limit_sec: undefined, evaluation_method: undefined, feedback_mode: feedbackMode || undefined, ai_guidance: guidance.trim() || undefined };
 		if (timeLimit !== '' && Number(timeLimit) > 0) settings.question_time_limit_sec = Math.round(Number(timeLimit));
-		if (evaluation) settings.evaluation_method = evaluation;
+		if (evaluation && evaluation !== 'any') settings.evaluation_method = evaluation;
 		return {
 			code, type, text, body, key, category: category.trim(), marks: key.criteria ? totalMarks(criteria) : Number(marks), negative_marks: Number(negative) || 0,
 			...(partial === null ? {} : { partial_credit: partial }),
@@ -161,7 +191,7 @@
 			saving = false;
 		}
 	}
-	const rubricShown = $derived(type === 'ESSAY' || (type === 'BLANK_TEXT' && evaluation === 'llm'));
+	const rubricShown = $derived(type === 'ESSAY' || type === 'CODE' || ((type === 'BLANK_TEXT' || type === 'SHORT_TEXT') && evaluation === 'llm'));
 	const usesOptions = $derived(type === 'SINGLE' || type === 'MULTI' || type === 'BLANK_OPT' || type === 'DRAG');
 	const errorList = $derived(Object.entries(errors));
 </script>
@@ -170,7 +200,10 @@
 	<div class="row">
 		<div style="width:9rem"><label for="code">{tr("Code")}</label><input class="input w-full" id="code" bind:value={code} required placeholder="Q001" /></div>
 		<div style="flex:1;min-width:12rem"><label for="type">{tr("Type")}</label>
-			<select class="select w-full" id="type" bind:value={type} disabled={!!q}>{#each QTYPES as t (t)}<option value={t}>{QTYPE_LABEL[t]}</option>{/each}</select></div>
+			<select class="select w-full" id="type" bind:value={type} onchange={chosen} disabled={!!q}>
+				<optgroup label={tr("Quiz questions")}>{#each QTYPES.filter((t) => !isInput(t)) as t (t)}<option value={t}>{tr(QTYPE_LABEL[t])}</option>{/each}</optgroup>
+				<optgroup label={tr("More inputs")}>{#each INPUT_TYPES.filter((t) => files || !isMedia(t)) as t (t)}<option value={t}>{tr(QTYPE_LABEL[t])}</option>{/each}</optgroup>
+			</select></div>
 		<div style="width:7rem"><label for="marks">{tr("Marks")}</label>{#if rubricShown && byCriteria}<input class="input w-full" id="marks" value={totalMarks(criteria)} disabled title={tr("The rubric’s criteria add up to this")} />{:else}<input class="input w-full" id="marks" type="number" min="0.25" step="0.25" bind:value={marks} />{/if}</div>
 		<div style="width:12rem"><label for="category">{tr("Category")}</label><input class="input w-full" id="category" list="category-list" maxlength="60" bind:value={category} placeholder={tr("e.g. Easy, Plants")} aria-describedby="category-hint" />
 			<datalist id="category-list">{#each categories as c (c)}<option value={c}></option>{/each}</datalist>
@@ -215,6 +248,25 @@
 				<button type="button" class="btn btn-sm" onclick={() => zones.push('')}>{tr("Add box")}</button>
 			{/if}
 		</fieldset>
+	{/if}
+
+	{#if isInput(type)}
+		<div class="shared">
+			<div class="vstack">
+				<BodyFields {type} bind:body={inputBody} />
+				{#if keyed && evaluation !== 'any' && evaluation !== 'llm' && evaluation !== 'manual'}
+					<KeyEditor {type} body={withIds($state.snapshot(inputBody) as PollBody)} bind:key={inputKey} />
+				{:else if isOpinion(type) && evaluation !== 'manual'}
+					<p class="small muted m-0">{tr("There is no right answer: everyone who answers gets the marks.")}</p>
+				{:else if isMedia(type)}
+					<p class="small muted m-0">{tr("You mark these yourself in Results. Students may leave the page to choose a file or record on this question.")}</p>
+				{/if}
+			</div>
+			<aside class="seen" aria-label={tr("Preview")}>
+				<p class="small muted m-0 mb-2">{tr("What students see")}</p>
+				{#key type}<PollInput question={inputPreview} value={undefined} onchange={() => {}} upload={async () => { throw new Error(tr("Files can be sent once the quiz is running.")); }} />{/key}
+			</aside>
+		</div>
 	{/if}
 
 	{#if type === 'MATCH'}
@@ -273,8 +325,9 @@
 			<div><label for="ev">{tr("Marking")}</label>
 				<select class="select w-full" id="ev" bind:value={evaluation}>
 					<option value="">{tr("Default for the type")}</option>
-					{#if type !== 'ESSAY'}<option value="key">{tr("Answer key")}</option>{/if}
-					{#if type === 'ESSAY' || type === 'BLANK_TEXT'}<option value="llm">{tr("AI")}</option>{/if}
+					{#if !isInput(type) ? type !== 'ESSAY' : keyed}<option value="key">{tr("Answer key")}</option>{/if}
+					{#if aiMarks(type)}<option value="llm">{tr("AI")}</option>{/if}
+					{#if (!isInput(type) && type !== 'ESSAY') || keyed || isOpinion(type)}<option value="any">{tr("Any answer earns the marks")}</option>{/if}
 					<option value="manual">{tr("Manual")}</option>
 				</select></div>
 			<div><label for="neg">{tr("Negative marks")}</label><input class="input w-full" id="neg" type="number" min="0" step="0.25" bind:value={negative} /></div>
@@ -304,3 +357,9 @@
 		<button class="btn" type="button" onclick={oncancel}>{tr("Cancel")}</button>
 	</div>
 </form>
+
+<style>
+	.shared { display: grid; gap: 1rem; }
+	@media (min-width: 60rem) { .shared { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); align-items: start; } }
+	.seen { padding: 1rem; border-radius: var(--radius-box); background: var(--color-base-200); border: 1px dashed var(--color-field); }
+</style>

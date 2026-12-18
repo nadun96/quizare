@@ -183,7 +183,7 @@ func (o Overrides) Validate(level Level) error {
 			if name == "ai_guidance" {
 				max = 2000
 			}
-			if len(x) > max {
+			if len([]rune(x)) > max {
 				errs[name] = "too long"
 			}
 		case int:

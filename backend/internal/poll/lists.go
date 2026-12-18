@@ -164,7 +164,7 @@ func (s *Service) Answers(ctx context.Context, teacherID, pollID, questionID, hi
 		r := x.AnswerRow
 		var a Answer
 		_ = json.Unmarshal(x.raw, &a)
-		r.Text = describe(q, a)
+		r.Text = q.Describe(a)
 		r.Name = x.nick
 		if r.Name == "" {
 			r.Name = fmt.Sprintf("Participant %d", x.n)

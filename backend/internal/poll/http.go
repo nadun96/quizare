@@ -9,7 +9,6 @@ import (
 	"mime"
 	"net/http"
 	"net/url"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -320,19 +319,7 @@ func (s *Service) hFile(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	disp := "attachment"
-	if inlineSafe(f.ContentType) {
-		disp = "inline"
-	}
-	h := w.Header()
-	h.Set("Content-Type", f.ContentType)
-	h.Set("Content-Length", strconv.Itoa(len(f.Data)))
-	h.Set("Content-Disposition", mime.FormatMediaType(disp, map[string]string{"filename": f.Name}))
-	// Uploaded bytes never run as a page, even if a browser were to sniff them.
-	h.Set("Content-Security-Policy", "default-src 'none'; media-src 'self'; img-src 'self'; sandbox")
-	h.Set("Cache-Control", "private, no-store")
-	_, err = w.Write(f.Data)
-	return err
+	return f.Serve(w)
 }
 
 // hExport writes one row per participant and one column per question.
@@ -393,7 +380,7 @@ func (s *Service) exportCSV(ctx context.Context, teacherID, id string) (*Poll, [
 		if qid != nil {
 			var a Answer
 			_ = json.Unmarshal(raw, &a)
-			text := describe(byID[*qid], a)
+			text := byID[*qid].Describe(a)
 			if hidden != nil && *hidden {
 				text = "[hidden] " + text
 			}
@@ -449,111 +436,6 @@ func plain(s string) string {
 		s = string([]rune(s)[:60]) + "…"
 	}
 	return s
-}
-
-func name(cs []Choice, id string) string {
-	for _, c := range cs {
-		if c.ID == id {
-			return c.Text
-		}
-	}
-	return id
-}
-
-// describe renders an answer as text for the CSV export.
-func describe(q Question, a Answer) string {
-	b := q.Body
-	join := func(m map[string]string, left, right []Choice) string {
-		keys := make([]string, 0, len(m))
-		for k := range m {
-			keys = append(keys, k)
-		}
-		sort.Strings(keys)
-		var parts []string
-		for _, k := range keys {
-			l, r := k, m[k]
-			if left != nil {
-				l = name(left, k)
-			}
-			if right != nil {
-				r = name(right, m[k])
-			}
-			parts = append(parts, l+" → "+r)
-		}
-		return strings.Join(parts, "; ")
-	}
-	switch q.Type {
-	case Single, Multi:
-		var parts []string
-		for _, id := range a.Selected {
-			parts = append(parts, name(b.Options, id))
-		}
-		return strings.Join(parts, "; ")
-	case Match:
-		return join(a.Pairs, b.Left, b.Right)
-	case BlankOpt:
-		return join(a.Blanks, nil, b.Options)
-	case BlankText:
-		return join(a.Blanks, nil, nil)
-	case Drag:
-		if len(b.Zones) == 0 {
-			var parts []string
-			for _, id := range a.Order {
-				parts = append(parts, name(b.Options, id))
-			}
-			return strings.Join(parts, " > ")
-		}
-		return join(a.Pairs, b.Options, b.Zones)
-	case Essay, ShortText, Code:
-		if a.Text != nil {
-			return *a.Text
-		}
-	case WordCloud:
-		return strings.Join(a.Words, "; ")
-	case Number, Slider, Rating:
-		if a.Number != nil {
-			return strconv.FormatFloat(*a.Number, 'f', -1, 64)
-		}
-	case Date:
-		return a.Date
-	case Time:
-		return a.Time
-	case Likert:
-		labels := map[string]string{}
-		for k, v := range a.Rows {
-			n, _ := strconv.Atoi(v)
-			if n >= 1 && n <= len(b.Scale) {
-				labels[k] = b.Scale[n-1]
-			}
-		}
-		return join(labels, b.Rows, nil)
-	case Matrix:
-		switch b.Mode {
-		case "multi":
-			m := map[string]string{}
-			for row, cols := range a.Multi {
-				var names []string
-				for _, c := range cols {
-					names = append(names, name(b.Columns, c))
-				}
-				m[row] = strings.Join(names, ", ")
-			}
-			return join(m, b.Rows, nil)
-		case "text":
-			m := map[string]string{}
-			for k, v := range a.Cells {
-				row, col, _ := strings.Cut(k, "|")
-				m[name(b.Rows, row)+" / "+name(b.Columns, col)] = v
-			}
-			return join(m, nil, nil)
-		}
-		return join(a.Rows, b.Rows, b.Columns)
-	case File, Audio, Video:
-		if a.File != nil {
-			return a.File.Name
-		}
-	}
-	return ""
 }
 
 func (s *Service) hView(w http.ResponseWriter, r *http.Request) error {

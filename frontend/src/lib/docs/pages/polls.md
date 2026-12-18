@@ -164,6 +164,14 @@ The group leaderboard (`group_leaderboard`) sums each group's question marks; eq
 - Only the poll owner can download. Downloads are sent with `Content-Security-Policy: sandbox`, `nosniff` and `Cache-Control: no-store`. Only images, audio and video are shown inline; everything else downloads as an attachment.
 - Recording needs a secure context (HTTPS or localhost) and the participant's permission. Video is captured at 640×360, 15 fps, about 1.2 Mbit/s.
 
+## Conducting a poll as an exam
+
+**Conduct as exam** on a poll's page makes a quiz from its questions (D-181), so a poll can be a live session, an exam, or both. An exam has everything a quiz has: sign-in, a join code and waiting room, time limits, rules about leaving the page, tries, AI marking, results, re-evaluation and the course report. The teacher chooses the course and topic, the marks (the same for each question, or the poll's points, 100 points being 1 mark) and the rules, starting from *Strict*, *Standard* or *Relaxed*. The poll doesn't change, and the exam doesn't follow later changes to the poll.
+
+All 20 question types come along. A question with no right answer gives its marks to any answer; the teacher sees which ones do before starting. Files, photos and recordings are marked by the teacher. While a student is on such a question, leaving the page is recorded but doesn't count, because choosing a file or allowing the camera leaves the page.
+
+The API is `POST` and `GET /api/teacher/polls/{id}/exams`.
+
 ## Anonymous participants
 
 Joining an anonymous poll returns a random 256-bit token. Only its SHA-256 is stored, and the browser keeps the token in `localStorage` under `qp:poll:CODE` and sends it as `X-Poll-Token`. The token can only answer as that participant in that poll; login sessions remain HttpOnly cookies (ADR-13). Nothing stops someone from joining twice in a private window: anonymous polls count devices, not people. Joins are rate-limited per IP address and answers per participant.

@@ -26,6 +26,7 @@ import (
 	"github.com/riverqueue/river"
 
 	"github.com/nadun96/quizplatform/internal/auth"
+	"github.com/nadun96/quizplatform/internal/live"
 	"github.com/nadun96/quizplatform/internal/platform/audit"
 	"github.com/nadun96/quizplatform/internal/platform/httpx"
 	"github.com/nadun96/quizplatform/internal/poll"
@@ -95,7 +96,7 @@ func areaOf(table string) string {
 	switch table {
 	case "auth.avatars":
 		return "profile_pictures"
-	case "live.answers":
+	case "live.answers", "live.answer_files":
 		return "answers"
 	case "poll.files":
 		return "poll_uploads"
@@ -222,6 +223,7 @@ type FixedLimit struct {
 // fixedLimits are built into the platform (PL-FR-05 shows them).
 var fixedLimits = []FixedLimit{
 	{"Uploads per poll, all files together", fmt.Sprintf("%d MB", poll.PollStorageLimit>>20)},
+	{"Files answering one quiz session, all students together", fmt.Sprintf("%d MB", live.SessionFileLimit>>20)},
 	{"One file answer", fmt.Sprintf("up to %d MB (audio %d MB, video %d MB)", poll.MaxFileMB, poll.AudioMaxBytes>>20, poll.VideoMaxBytes>>20)},
 	{"Participants per poll", fmt.Sprint(poll.MaxParticipants)},
 	{"Whiteboard marks per poll", fmt.Sprint(poll.MaxStrokes)},

@@ -168,11 +168,12 @@ func Check(r GradeRequest, res GradeResult) (GradeResult, bool, string) {
 	if res.Confidence > 0 && res.Confidence < 0.5 {
 		reasons = append(reasons, "the model reported low confidence")
 	}
+	// A cut in the middle of a letter would be text the database refuses.
 	if len(res.Feedback) > 4000 {
-		res.Feedback = res.Feedback[:4000]
+		res.Feedback = strings.ToValidUTF8(res.Feedback[:4000], "")
 	}
 	if len(res.Rationale) > 4000 {
-		res.Rationale = res.Rationale[:4000]
+		res.Rationale = strings.ToValidUTF8(res.Rationale[:4000], "")
 	}
 	return res, len(reasons) > 0, strings.Join(reasons, "; ")
 }

@@ -83,6 +83,14 @@ Marking and feedback (FR-EV). `teams.go` ranks session teams from members' marks
 
 See [Marking & feedback](marking.md).
 
+## ask
+
+`ask` (no tables) holds the question types polls and quizzes share (D-181): the body, right answer and answer of each type, checking them, scoring, what a participant may see, putting an answer in words, and checking an uploaded file. `poll/model.go` is aliases to it.
+
+## exam
+
+`exam` turns a poll into a quiz (D-181): it converts each question and its points, and reports which questions need the teacher's attention. `live/files.go` keeps the files students hand in (500 MB per session) and serves them to that student and the teacher.
+
 ## llm (schema `llm`)
 
 The LLM gateway (FR-EV-02/03/05, ADR-09, ADR-16).

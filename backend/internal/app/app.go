@@ -31,6 +31,7 @@ import (
 	"github.com/nadun96/quizplatform/internal/directory"
 	"github.com/nadun96/quizplatform/internal/drive"
 	"github.com/nadun96/quizplatform/internal/eval"
+	"github.com/nadun96/quizplatform/internal/exam"
 	"github.com/nadun96/quizplatform/internal/grading"
 	"github.com/nadun96/quizplatform/internal/imageurl"
 	"github.com/nadun96/quizplatform/internal/inbox"
@@ -457,6 +458,7 @@ func Build(cfg config.Config, log *slog.Logger, pool *pgxpool.Pool, opt Options)
 			a.Grading.TeacherRoutes(t) // gradebook, weights and attendance (D-122)
 			a.Archive.TeacherRoutes(t) // finished activities (D-149)
 			a.Poll.TeacherRoutes(t)
+			exam.NewService(a.Poll, a.Quiz).TeacherRoutes(t) // a poll as an exam (D-181)
 			a.Meet.TeacherRoutes(t)
 			a.Drive.TeacherRoutes(t)
 			a.Tutorial.TeacherRoutes(t)

@@ -164,8 +164,10 @@ func method(q quiz.Question, configured string) string {
 	switch {
 	case configured == "manual":
 		return "manual"
-	case q.Type == quiz.Essay:
-		return "llm" // essays cannot be key-marked
+	case q.Type.IsMedia():
+		return "manual" // the teacher looks at the file
+	case q.Type == quiz.Essay || q.Type == quiz.Code:
+		return "llm" // these have no answer key
 	case configured == "llm" && q.Type.LLMAllowed():
 		return "llm"
 	default:
@@ -342,6 +344,7 @@ type MarkView struct {
 	Type        quiz.Type       `json:"type"`
 	Text        string          `json:"text"`
 	Format      string          `json:"format,omitempty"` // text format of the question and feedback
+	Body        quiz.Body       `json:"body"`             // as it was in the session
 	Response    *quiz.Response  `json:"response"`
 	Key         *quiz.Key       `json:"key,omitempty"`
 	Method      string          `json:"method"`
@@ -449,6 +452,7 @@ func (s *Service) result(ctx context.Context, d *live.MarkingData) (AttemptResul
 			m = MarkView{QuestionID: it.Question.ID, Status: StatusPending, MaxScore: it.Question.Marks}
 		}
 		m.Code, m.Type, m.Text, m.Format, m.Response = it.Question.Code, it.Question.Type, it.Question.Text, it.Question.Body.Format, it.Response
+		m.Body = it.Question.Body
 		key := it.Question.Key
 		m.Key = &key
 		m.Resources = it.Question.Resources
