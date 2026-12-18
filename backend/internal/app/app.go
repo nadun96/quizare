@@ -213,6 +213,8 @@ func Build(cfg config.Config, log *slog.Logger, pool *pgxpool.Pool, opt Options)
 	river.AddWorker(workers, llmWorker)
 	llmTutorialWorker := &llm.TutorialWorker{}
 	river.AddWorker(workers, llmTutorialWorker)
+	llmPollWorker := &llm.PollWorker{}
+	river.AddWorker(workers, llmPollWorker)
 	analyticsWorker := &analytics.Worker{}
 	river.AddWorker(workers, analyticsWorker)
 	rollupWorker := &analytics.RollupWorker{}
@@ -275,7 +277,7 @@ func Build(cfg config.Config, log *slog.Logger, pool *pgxpool.Pool, opt Options)
 		return nil, err
 	}
 	directoryWorker.Service = a.Directory
-	llmWorker.Service, llmTutorialWorker.Service = a.LLM, a.LLM
+	llmWorker.Service, llmTutorialWorker.Service, llmPollWorker.Service = a.LLM, a.LLM, a.LLM
 	a.Eval.SetLLM(a.LLM)
 	a.Analytics = analytics.NewService(pool, a.Live, a.Eval, a.Auth, rc)
 	analyticsWorker.Service = a.Analytics
@@ -291,6 +293,8 @@ func Build(cfg config.Config, log *slog.Logger, pool *pgxpool.Pool, opt Options)
 	a.Admin = admin.NewService(pool, a.Auth)
 	a.Poll = poll.NewService(pool, a.Content, a.Auth, cfg.BaseURL, log)
 	a.Archive.OnDelete(archive.KindPoll, a.Poll.Forget)
+	a.Poll.SetFeedback(a.LLM) // AI feedback on answers as they come in (D-182)
+	a.LLM.SetPolls(a.Poll)
 	a.Storage = storage.NewService(pool, a.Auth, log, cfg.BackupDir, cfg.NightlyBackupDir, opt.KEK)
 	snapshotWorker.Service = a.Storage
 	// Tutoring's reminders and notices go out as the platform's email jobs (D-84).

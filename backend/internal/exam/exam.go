@@ -98,6 +98,16 @@ func Convert(p ask.Question, code string, marks float64) (q quiz.Question, note 
 			q.Key = quiz.Key{Correct: k.Correct, Pairs: k.Pairs, Blanks: k.Blanks, Order: k.Order, CaseSensitive: k.CaseSensitive}
 		}
 	}
+	if p.AI.Asked() { // the AI feedback the poll gives carries over (D-182)
+		mode := "ai"
+		q.Settings.FeedbackMode = &mode
+		if g := p.AI.Guidance; g != "" {
+			q.Settings.AIGuidance = &g
+		}
+		if q.Type.LLMAllowed() {
+			q.Key.Rubric = p.AI.Rubric
+		}
+	}
 	switch {
 	case q.Type.IsMedia(), q.Type == quiz.Essay, q.Type == quiz.Code:
 		note = &Note{Code: code, Kind: "manual"}

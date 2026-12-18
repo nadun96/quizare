@@ -494,6 +494,19 @@ paths:
       tags: [polls]
       summary: 'Run a closed poll again: a fresh start; earlier sessions keep their answers'
       responses: { '200': { description: 'OK', content: { application/json: { schema: { type: object } } } }, '404': { $ref: '#/components/responses/NotFound' } }
+  /api/teacher/polls/{id}/feedback:
+    parameters: [{ $ref: '#/components/parameters/id' }]
+    get:
+      operationId: getTeacherPollFeedback
+      tags: [polls]
+      summary: "The AI feedback queue (D-182): for each question that asks for feedback, how many answers wait, are done, failed or were never asked about"
+      responses: { '200': { description: 'OK', content: { application/json: { schema: { type: object, properties: { has_key: { type: boolean }, questions: { type: object, additionalProperties: { type: object, properties: { waiting: { type: integer }, done: { type: integer }, failed: { type: integer }, none: { type: integer }, error: { type: string } } } } } } } } }, '404': { $ref: '#/components/responses/NotFound' } }
+    post:
+      operationId: postTeacherPollFeedback
+      tags: [polls]
+      summary: "Ask for AI feedback on a question's answers that have none, or on all of them again"
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [question_id], properties: { question_id: { type: string, format: uuid }, again: { type: boolean } } } } } }
+      responses: { '200': { description: 'Queued', content: { application/json: { schema: { type: object, properties: { queued: { type: integer } } } } } }, '404': { $ref: '#/components/responses/NotFound' }, '409': { $ref: '#/components/responses/Conflict' }, '422': { $ref: '#/components/responses/Invalid' } }
   /api/teacher/poll-runs/{id}:
     parameters: [{ $ref: '#/components/parameters/id' }]
     get:
@@ -3779,7 +3792,16 @@ paths:
       security: []
       parameters: [{ $ref: '#/components/parameters/code' }, { $ref: '#/components/parameters/question' }, { $ref: '#/components/parameters/pollToken' }]
       requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { value: { $ref: '#/components/schemas/PollAnswer' } } } } } }
-      responses: { '200': { description: 'Saved (normalised)', content: { application/json: { schema: { type: object, properties: { value: { $ref: '#/components/schemas/PollAnswer' }, key: { $ref: '#/components/schemas/PollKey' }, score: { $ref: '#/components/schemas/PollScore' } } } } } }, '409': { description: '`poll_closed`, `question_not_active`, `time_up`, `answer_revealed`, `group_answered`, `captain_only` or editing is off' }, '422': { $ref: '#/components/responses/Invalid' } }
+      responses: { '200': { description: 'Saved (normalised)', content: { application/json: { schema: { type: object, properties: { value: { $ref: '#/components/schemas/PollAnswer' }, key: { $ref: '#/components/schemas/PollKey' }, score: { $ref: '#/components/schemas/PollScore' }, feedback: { $ref: '#/components/schemas/PollFeedback' } } } } } }, '409': { description: '`poll_closed`, `question_not_active`, `time_up`, `answer_revealed`, `group_answered`, `captain_only` or editing is off' }, '422': { $ref: '#/components/responses/Invalid' } }
+  /api/polls/{code}/feedback:
+    get:
+      operationId: getPollMyFeedback
+      tags: [polls, public]
+      summary: "The AI's feedback on the participant's own answers, by question (D-182)"
+      description: '`pending` with the answers `ahead` in the queue, `held` until the right answer is shown, `done` or `failed`.'
+      security: []
+      parameters: [{ $ref: '#/components/parameters/code' }, { $ref: '#/components/parameters/pollToken' }]
+      responses: { '200': { description: 'OK', content: { application/json: { schema: { type: object, properties: { feedback: { type: object, additionalProperties: { $ref: '#/components/schemas/PollFeedback' } } } } } } } }
   /api/polls/{code}/presentations:
     parameters: [{ $ref: '#/components/parameters/code' }]
     get:
@@ -5714,6 +5736,10 @@ components:
         key: { $ref: '#/components/schemas/PollKey' }
         points: { type: integer, minimum: 0, maximum: 10000, default: 100 }
         time_limit_sec: { type: [integer, 'null'], minimum: 5, maximum: 3600, description: 'Presenter pacing: answers close after this' }
+        ai: { type: [object, 'null'], description: 'AI feedback on answers as they come in (D-182); null: none. Participants see only `ai_feedback: true`', properties: { guidance: { type: string, maxLength: 2000 }, rubric: { type: string, maxLength: 5000 } } }
+    PollFeedback:
+      type: object
+      properties: { status: { type: string, enum: [pending, held, done, failed] }, text: { type: string }, ahead: { type: integer } }
     PollKey:
       type: object
       description: 'Answer key of a scorable question (SINGLE, MULTI, MATCH, BLANK_OPT, BLANK_TEXT, DRAG, SHORT_TEXT, NUMBER, SLIDER, DATE, TIME). Teachers only; participants receive it once revealed.'

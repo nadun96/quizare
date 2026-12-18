@@ -113,6 +113,42 @@ type Question struct {
 	Key          *Key `json:"key,omitempty"`
 	Points       int  `json:"points"`
 	TimeLimitSec *int `json:"time_limit_sec"`
+	// AI feedback on answers (D-182): teacher-only; participants see AIFeedback.
+	AI         *AI  `json:"ai,omitempty"`
+	AIFeedback bool `json:"ai_feedback,omitempty"`
+}
+
+// AI is what the teacher asks of the feedback on a question's answers.
+type AI struct {
+	Guidance string `json:"guidance,omitempty"` // what the feedback should do
+	Rubric   string `json:"rubric,omitempty"`   // what a good answer has; never shown to participants
+}
+
+// Asked reports whether the question wants feedback; nil means it doesn't.
+func (a *AI) Asked() bool { return a != nil }
+
+// Limits of what the teacher tells the AI.
+const (
+	MaxGuidance = 2000
+	MaxRubric   = 5000
+)
+
+// ValidateAI checks the question's AI feedback settings.
+func (q Question) ValidateAI() map[string]string {
+	f := map[string]string{}
+	if q.AI == nil {
+		return f
+	}
+	if q.Type.IsMedia() {
+		f["ai"] = "the AI can't read files and recordings"
+	}
+	if utf8.RuneCountInString(q.AI.Guidance) > MaxGuidance {
+		f["ai.guidance"] = fmt.Sprintf("guidance can be at most %d characters", MaxGuidance)
+	}
+	if utf8.RuneCountInString(q.AI.Rubric) > MaxRubric {
+		f["ai.rubric"] = fmt.Sprintf("the rubric can be at most %d characters", MaxRubric)
+	}
+	return f
 }
 
 // DefaultLikert is the five-point agreement scale.

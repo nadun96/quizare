@@ -35,7 +35,8 @@ func (s *Service) TeacherRoutes(r chi.Router) {
 	r.Method("POST", "/polls/{id}/status", httpx.Handler(s.hStatus))
 	r.Method("POST", "/polls/{id}/present", httpx.Handler(s.hPresent))
 	r.Method("POST", "/polls/{id}/reset", httpx.Handler(s.hReset))
-	s.runRoutes(r) // poll sessions (D-173)
+	s.runRoutes(r)      // poll sessions (D-173)
+	s.feedbackRoutes(r) // AI feedback (D-182)
 	r.Method("POST", "/polls/{id}/questions", httpx.Handler(s.hAddQuestion))
 	r.Method("PUT", "/polls/{id}/questions/order", httpx.Handler(s.hReorder))
 	r.Method("PUT", "/poll-questions/{id}", httpx.Handler(s.hUpdateQuestion))
@@ -129,6 +130,7 @@ func (s *Service) PublicRoutes(r chi.Router) {
 	r.Method("POST", "/{code}/join", httpx.Handler(s.hJoin))
 	r.Method("PUT", "/{code}/answers/{question}", httpx.Handler(s.hAnswer))
 	r.Method("POST", "/{code}/files/{question}", httpx.Handler(s.hUpload))
+	r.Method("GET", "/{code}/feedback", httpx.Handler(s.hMyFeedback))
 	s.boardPublicRoutes(r)
 	s.presPublicRoutes(r) // presentations (D-165)
 }

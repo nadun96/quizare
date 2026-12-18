@@ -164,6 +164,17 @@ The group leaderboard (`group_leaderboard`) sums each group's question marks; eq
 - Only the poll owner can download. Downloads are sent with `Content-Security-Policy: sandbox`, `nosniff` and `Cache-Control: no-store`. Only images, audio and video are shown inline; everything else downloads as an attachment.
 - Recording needs a secure context (HTTPS or localhost) and the participant's permission. Video is captured at 640×360, 15 fps, about 1.2 Mbit/s.
 
+## AI feedback as answers come in
+
+A question can ask for AI feedback (D-182), with what the feedback should do and what a good answer has. Each saved answer joins a queue, and the participant sees "The AI is reading your answer" with how many are ahead, then the feedback. It uses the teacher's AI key (or the school's model), with the same pseudonyms and scrubbing as marking; the participant's page says the answer goes to an AI service.
+
+- An answer is sent three seconds after it's saved. One changed while it waits is read once, as it ended up (`poll.feedback.job` changes with the answer). Clearing an answer removes its feedback.
+- The queue (`llm_polls`, four at a time) is separate from marking, so a class's essays don't keep a live poll waiting. The teacher's rate limit applies to both.
+- In a scored poll, feedback on a question with a right answer is held until that answer is shown.
+- One participant's answers are sent at most ten times per question that asks.
+- The teacher sees the queue, each answer's feedback, and why any failed, under Live results, and can ask for missing feedback or have it all written again. Feedback is kept with a run when the poll is run again.
+- Files and recordings can't have AI feedback. An exam made from the poll keeps the feedback settings.
+
 ## Conducting a poll as an exam
 
 **Conduct as exam** on a poll's page makes a quiz from its questions (D-181), so a poll can be a live session, an exam, or both. An exam has everything a quiz has: sign-in, a join code and waiting room, time limits, rules about leaving the page, tries, AI marking, results, re-evaluation and the course report. The teacher chooses the course and topic, the marks (the same for each question, or the poll's points, 100 points being 1 mark) and the rules, starting from *Strict*, *Standard* or *Relaxed*. The poll doesn't change, and the exam doesn't follow later changes to the poll.

@@ -55,6 +55,8 @@ type RunParticipant struct {
 	Name    string                     `json:"name"`
 	Score   float64                    `json:"score"`
 	Answers map[string]json.RawMessage `json:"answers"`
+	// Feedback the AI gave, by question (D-182).
+	Feedback map[string]string `json:"feedback,omitempty"`
 }
 
 // beginRun starts a run if none is open.
@@ -79,6 +81,18 @@ func endRun(ctx context.Context, tx pgx.Tx, pollID string, at time.Time) error {
 						ORDER BY pa.created_at)
 					FROM poll.participants pa LEFT JOIN auth.users u ON u.id = pa.user_id WHERE pa.poll_id = $1), '[]'::jsonb))
 		WHERE poll_id = $1 AND ended_at IS NULL`, pollID, at)
+	return err
+}
+
+// keepFeedback adds the AI's feedback to the last run, before its answers are
+// cleared: some of it comes after the poll closed.
+func keepFeedback(ctx context.Context, tx pgx.Tx, pollID string) error {
+	_, err := tx.Exec(ctx, `UPDATE poll.runs x SET snapshot = jsonb_set(x.snapshot, '{people}', (
+			SELECT coalesce(jsonb_agg(person || coalesce((SELECT jsonb_build_object('feedback', jsonb_object_agg(f.question_id, f.text))
+					FROM poll.feedback f WHERE f.participant_id::text = person->>'id' AND f.status = 'done' HAVING count(*) > 0), '{}'::jsonb) ORDER BY n), '[]'::jsonb)
+			FROM jsonb_array_elements(x.snapshot->'people') WITH ORDINALITY AS t(person, n)))
+		WHERE x.poll_id = $1 AND x.snapshot IS NOT NULL AND x.n = (SELECT max(n) FROM poll.runs WHERE poll_id = $1)
+			AND EXISTS (SELECT 1 FROM poll.feedback WHERE poll_id = $1)`, pollID)
 	return err
 }
 
@@ -145,6 +159,9 @@ func (s *Service) RunAgain(ctx context.Context, teacherID, pollID string) (*Poll
 	}
 	if err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		if err := endRun(ctx, tx, pollID, s.now()); err != nil { // a run left open from before
+			return err
+		}
+		if err := keepFeedback(ctx, tx, pollID); err != nil {
 			return err
 		}
 		return audit.Log(ctx, tx, teacherID, "poll_run_again", "poll", pollID, nil)

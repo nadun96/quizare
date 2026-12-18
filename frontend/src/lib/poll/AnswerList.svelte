@@ -8,7 +8,7 @@
 	import ListSearch from '../ui/ListSearch.svelte';
 	import Pager from '../ui/Pager.svelte';
 
-	type Row = { participant_id: string; name: string; real_name?: string; text: string; hidden: boolean; at: string };
+	type Row = { participant_id: string; name: string; real_name?: string; text: string; hidden: boolean; at: string; feedback_status?: 'pending' | 'done' | 'failed'; feedback?: string };
 	let {
 		pollId,
 		questionId,
@@ -42,7 +42,8 @@
 			<ul class="rows">
 				{#each list.rows as r (r.participant_id)}
 					<li class:off={r.hidden}>
-						<span class="min-w-0 flex-1"><span class="small muted">{r.name}{r.real_name ? ` · ${r.real_name}` : ''} · {new Date(r.at).toLocaleTimeString(localeTag())}</span><br /><span class="whitespace-pre-wrap">{r.text}</span></span>
+						<span class="min-w-0 flex-1"><span class="small muted">{r.name}{r.real_name ? ` · ${r.real_name}` : ''} · {new Date(r.at).toLocaleTimeString(localeTag())}</span><br /><span class="whitespace-pre-wrap">{r.text}</span>
+							{#if r.feedback_status}<span class="small muted mt-1 block whitespace-pre-wrap"><strong>{tr("AI feedback")}</strong> {r.feedback_status === 'pending' ? tr("in the queue") : r.feedback_status === 'failed' ? tr("failed: {0}", [r.feedback]) : r.feedback}</span>{/if}</span>
 						{#if r.hidden}<button class="btn btn-ghost btn-xs" onclick={() => setHidden(r, false)}>{tr("Show")}</button>
 						{:else}<button class="btn btn-ghost btn-xs" onclick={() => setHidden(r, true)}>{tr("Hide")}</button>{/if}
 					</li>

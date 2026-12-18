@@ -51,6 +51,9 @@ export type PollQuestion = {
 	key?: PollKey | null;
 	points?: number;
 	time_limit_sec?: number | null;
+	/** AI feedback on answers (D-182): teacher only; participants see ai_feedback. */
+	ai?: import('./feedback').PollAI | null;
+	ai_feedback?: boolean;
 };
 
 /** Answer key of a scorable question (D-42). */
@@ -192,6 +195,7 @@ export type PublicPoll = Omit<PollSettings, 'leaderboard'> & {
 	captain?: boolean;
 	group_answers?: Record<string, GroupAnswer>;
 	board_open?: boolean;
+	feedback?: Record<string, import('./feedback').Feedback>;
 	/** Presentations (D-165): whether the poll asks for them, and what's on the screen. */
 	presentations?: 'student' | 'poll_group' | 'class_group';
 	stage?: import('./present').Stage;

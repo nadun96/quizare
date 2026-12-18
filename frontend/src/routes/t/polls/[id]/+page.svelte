@@ -2,6 +2,8 @@
 	import RunsPanel from '$lib/poll/RunsPanel.svelte';
 	import ExamDialog from '$lib/poll/ExamDialog.svelte';
 	import ExamList from '$lib/poll/ExamList.svelte';
+	import FeedbackQueue from '$lib/poll/FeedbackQueue.svelte';
+	import type { FeedbackState } from '$lib/poll/feedback';
 	import { tr } from '$lib/i18n/i18n.svelte';
 	import AnswerList from '$lib/poll/AnswerList.svelte';
 	import SaveToDrive from '$lib/drive/SaveToDrive.svelte';
@@ -81,6 +83,17 @@
 	onDestroy(() => socket?.close());
 
 	const questions = $derived(poll?.questions ?? []);
+
+	// The AI's queue (D-182), looked at while the results are open.
+	let fb = $state<FeedbackState | null>(null);
+	const loadFb = () => api.get<FeedbackState>('/api/teacher/polls/' + id + '/feedback').then((r) => (fb = r)).catch(() => {});
+	const wantsAI = $derived(questions.some((q) => q.ai));
+	$effect(() => {
+		if (tab !== 'results' || !wantsAI) return;
+		loadFb();
+		const t = setInterval(loadFb, 5000);
+		return () => clearInterval(t);
+	});
 
 	async function setStatus(status: Poll['status']) {
 		try {
@@ -205,6 +218,7 @@
 						{#if poll.scoring && q.key}<span class="badge badge-soft badge-success badge-sm gap-1"><Icon name="check" size={11} />{tr("{0} pts", [fmtPoints(q.points ?? 100)])}</span>
 						{:else if poll.scoring && SCORABLE.has(q.type)}<span class="tooltip" data-tip={tr("Edit the question to set its correct answer")}><span class="badge badge-soft badge-warning badge-sm">{tr("no answer key")}</span></span>{/if}
 						{#if q.time_limit_sec && poll.pacing === 'presenter'}<span class="badge badge-soft badge-sm tabular">{q.time_limit_sec}s</span>{/if}
+						{#if q.ai}<span class="badge badge-soft badge-info badge-sm">{tr("AI feedback")}</span>{/if}
 						<span class="small muted tabular">{tr("{0} answers", [results?.results[q.id]?.responses ?? 0])}</span>
 						<span class="spacer"></span>
 						<IconBtn icon="arrow-up" label={tr("Up")} hint={tr("Move question {0} up", [i + 1])} disabled={i === 0} onclick={() => move(i, -1)} />
@@ -246,6 +260,7 @@
 					<p class="small muted m-0">{tr("Question {0} · {1}", [i + 1, tr(TYPE_META[q.type].label)])}</p>
 					<RichText text={q.text} format={q.body.format} blanks="chip" class="mb-3 font-semibold" />
 					<PollResults question={q} result={results?.results[q.id]} teacher toon={poll?.look !== 'classic'} pollId={id} onmoderate={moderate} />
+					{#if fb?.questions[q.id]}<FeedbackQueue pollId={id} questionId={q.id} count={fb.questions[q.id]} hasKey={fb.has_key} onchange={loadFb} />{/if}
 					<AnswerList pollId={id} questionId={q.id} onmoderate={moderate} />
 				</section>
 			{:else}

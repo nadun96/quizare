@@ -14,7 +14,31 @@ func (q Question) Public() Question {
 		q.Body = q.Mixed()
 	}
 	q.Key = nil
+	q.AIFeedback, q.AI = q.AI.Asked(), nil
 	return q
+}
+
+// DescribeKey puts the right answer in words, or returns "" when there is none.
+func (q Question) DescribeKey() string {
+	k := q.Key
+	if k == nil {
+		return ""
+	}
+	switch q.Type {
+	case ShortText:
+		return strings.Join(k.Accepted, " / ")
+	case Date, Time:
+		return strings.Join(k.Accepted, " / ")
+	case BlankOpt, BlankText:
+		a := Answer{Blanks: map[string]string{}}
+		for b, v := range k.Blanks {
+			if len(v) > 0 {
+				a.Blanks[b] = v[0]
+			}
+		}
+		return q.Describe(a)
+	}
+	return q.Describe(Answer{Selected: k.Correct, Pairs: k.Pairs, Order: k.Order, Number: k.Value})
 }
 
 // Mixed is the question's body with matching choices and drag items mixed:

@@ -95,6 +95,7 @@ See [Marking & feedback](marking.md).
 
 The LLM gateway (FR-EV-02/03/05, ADR-09, ADR-16).
 
+- `poll.go`: feedback on poll answers (D-182): the `llm_poll_feedback` job in its own queue, for `poll/feedback.go`, which keeps the queue's state.
 - `vault.go`: AES-256-GCM envelope encryption. `LoadKEK` reads the master key file and refuses group- or world-readable files on Unix.
 - `providers.go`: `Anthropic` (official Go SDK, structured JSON output, default model `claude-opus-5-5`), `OpenAI` and `Google` (plain HTTP with JSON-schema output), and error classification into permanent vs retryable.
 - `prompt.go`: PII scrubbing, delimited untrusted answer, schema, `Check` (clamping and review flags).

@@ -19,6 +19,8 @@
 	import PollResults from '$lib/poll/PollResults.svelte';
 	import StageView from '$lib/poll/StageView.svelte';
 	import MySubmission from '$lib/poll/MySubmission.svelte';
+	import FeedbackNote from '$lib/poll/FeedbackNote.svelte';
+	import { nextCheck, type Feedback } from '$lib/poll/feedback';
 	import { describeKey, fmtPoints, groupRanks, ordinal, secondsLeft } from '$lib/poll/scoring';
 	import type { PollAnswer, PollKey, PollQuestion, PollScore, PublicPoll } from '$lib/poll/types';
 	import { LiveSocket } from '$lib/socket';
@@ -44,6 +46,25 @@
 	// the shared live update only carries keys revealed to everyone.
 	let ownKeys = $state<Record<string, PollKey>>({});
 	let ownScores = $state<Record<string, PollScore>>({});
+	// AI feedback on this participant's answers (D-182), asked for again while some is on its way.
+	let feedback = $state<Record<string, Feedback>>({});
+	async function loadFeedback() {
+		try {
+			feedback = await pollClient.feedback(code);
+		} catch {
+			feedback = { ...feedback }; // try again at the next check
+		}
+	}
+	$effect(() => {
+		const wait = nextCheck(feedback);
+		if (wait === null) return;
+		const t = setTimeout(loadFeedback, wait * 1000);
+		return () => clearTimeout(t);
+	});
+	// Held feedback comes with the right answer.
+	$effect(() => {
+		if (Object.entries(feedback).some(([q, f]) => f.status === 'held' && v?.keys?.[q])) loadFeedback();
+	});
 	let clockOffset = 0; // server time minus local time
 	let now = $state(Date.now());
 	let socket: LiveSocket | null = null;
@@ -78,6 +99,7 @@
 			const view = await pollClient.view(code);
 			v = view;
 			answers = { ...(view.answers ?? {}) };
+			feedback = view.feedback ?? {};
 			personal(view);
 			notOpen = notFound = false;
 		} catch (e) {
@@ -184,6 +206,8 @@
 			if (r.key) ownKeys[q.id] = r.key;
 			if (r.score) ownScores[q.id] = r.score;
 			else delete ownScores[q.id];
+			if (r.feedback) feedback[q.id] = r.feedback;
+			else delete feedback[q.id];
 			saving[q.id] = 'saved';
 		} catch (e) {
 			saving[q.id] = 'error';
@@ -339,6 +363,8 @@
 					{#if ta}<p class="team-note small m-0 mb-2"><Icon name="users" size={14} /><span><strong>{ta.by || tr("A teammate")}</strong> {tr("answered for your group.")}</span></p>
 					{:else if teamPlay && v.group_acceptance === 'captain' && !v.captain && v.status === 'open'}<p class="team-note small m-0 mb-2"><Icon name="star" size={14} /><span>{tr("Your captain answers for the group. Talk it through together!")}</span></p>{/if}
 					<PollInput question={q} value={answers[q.id] ?? ta?.value} disabled={!canEdit(q)} onchange={(a) => save(q, a)} upload={(f, n, p) => upload(q, f, n, p)} />
+					{#if feedback[q.id]}<FeedbackNote feedback={feedback[q.id]} />
+					{:else if q.ai_feedback && !hasAnswer(q, answers[q.id]) && v.status === 'open'}<p class="small muted m-0 mt-2">{tr("You get AI feedback on this answer: it’s sent to an AI service, without your name.")}</p>{/if}
 					{#if !v.allow_edit && hasAnswer(q, v.answers?.[q.id]) && v.status === 'open'}<p class="small muted m-0 mt-2">{tr("Answers can't be changed in this poll.")}</p>{/if}
 					{#if k}
 						<div class="feedback" class:right={sc?.correct} class:wrong={sc && !sc.correct} in:scaleIn>
