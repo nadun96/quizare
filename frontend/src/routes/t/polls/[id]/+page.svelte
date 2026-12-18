@@ -1,5 +1,9 @@
 <script lang="ts">
 	import RunsPanel from '$lib/poll/RunsPanel.svelte';
+	import ExamDialog from '$lib/poll/ExamDialog.svelte';
+	import ExamList from '$lib/poll/ExamList.svelte';
+	import FeedbackQueue from '$lib/poll/FeedbackQueue.svelte';
+	import type { FeedbackState } from '$lib/poll/feedback';
 	import { tr } from '$lib/i18n/i18n.svelte';
 	import AnswerList from '$lib/poll/AnswerList.svelte';
 	import SaveToDrive from '$lib/drive/SaveToDrive.svelte';
@@ -41,6 +45,8 @@
 	let tab = $state<'questions' | 'results' | 'groups' | 'presentations' | 'runs' | 'settings' | 'share' | 'people'>('questions');
 	// Bumped on each live message, so the presentations tab refreshes (D-165).
 	let liveVersion = $state(0);
+	let examining = $state(false); // the exam dialog (D-181)
+	let examVersion = $state(0);
 	let editing = $state<PollQuestion | 'new' | null>(null);
 	let settings = $state<PollSettings | null>(null);
 	let classroomId = $state<string | null>(null);
@@ -77,6 +83,17 @@
 	onDestroy(() => socket?.close());
 
 	const questions = $derived(poll?.questions ?? []);
+
+	// The AI's queue (D-182), looked at while the results are open.
+	let fb = $state<FeedbackState | null>(null);
+	const loadFb = () => api.get<FeedbackState>('/api/teacher/polls/' + id + '/feedback').then((r) => (fb = r)).catch(() => {});
+	const wantsAI = $derived(questions.some((q) => q.ai));
+	$effect(() => {
+		if (tab !== 'results' || !wantsAI) return;
+		loadFb();
+		const t = setInterval(loadFb, 5000);
+		return () => clearInterval(t);
+	});
 
 	async function setStatus(status: Poll['status']) {
 		try {
@@ -164,6 +181,7 @@
 			{:else}
 				<button class="btn" onclick={() => setStatus('closed')}><Icon name="pause" size={16} />{tr("Close")}</button>
 			{/if}
+			<button class="btn" onclick={() => (examining = true)} disabled={!questions.length} title={tr("Students sign in and answer under exam rules")}><Icon name="key" size={16} />{tr("Conduct as exam")}</button>
 			<a class="btn" href={'/t/polls/' + id + '/present'} target="_blank" rel="noopener"><Icon name="monitor" size={16} />{tr("Present")}</a>
 		</div>
 		<p class="small muted m-0">{tr("{0} · {1} · Results: {2}{3} · Code", [IDENTITY_LABEL[poll.identity], poll.pacing === 'presenter' ? tr("Presenter-led") : tr("Self-paced"), RESULTS_LABEL[poll.show_results].toLowerCase(), poll.scoring ? tr(" · Scored") : ''])} <strong class="tabular">{poll.join_code}</strong></p>
@@ -180,6 +198,7 @@
 			{/each}
 		</div>
 
+		{#if tab === 'questions' || tab === 'runs'}<ExamList pollId={id} version={examVersion} />{/if}
 		{#if tab === 'questions'}
 			{#if editing}
 				<div class="card card-border bg-base-100 p-4 shadow-sm sm:p-6" in:flyIn>
@@ -199,6 +218,7 @@
 						{#if poll.scoring && q.key}<span class="badge badge-soft badge-success badge-sm gap-1"><Icon name="check" size={11} />{tr("{0} pts", [fmtPoints(q.points ?? 100)])}</span>
 						{:else if poll.scoring && SCORABLE.has(q.type)}<span class="tooltip" data-tip={tr("Edit the question to set its correct answer")}><span class="badge badge-soft badge-warning badge-sm">{tr("no answer key")}</span></span>{/if}
 						{#if q.time_limit_sec && poll.pacing === 'presenter'}<span class="badge badge-soft badge-sm tabular">{q.time_limit_sec}s</span>{/if}
+						{#if q.ai}<span class="badge badge-soft badge-info badge-sm">{tr("AI feedback")}</span>{/if}
 						<span class="small muted tabular">{tr("{0} answers", [results?.results[q.id]?.responses ?? 0])}</span>
 						<span class="spacer"></span>
 						<IconBtn icon="arrow-up" label={tr("Up")} hint={tr("Move question {0} up", [i + 1])} disabled={i === 0} onclick={() => move(i, -1)} />
@@ -216,6 +236,7 @@
 				<span class="badge badge-soft gap-1" class:ok={connected}>{#if connected}<span class="status status-success animate-pulse" aria-hidden="true"></span>{tr("Live")}{:else}<Icon name="wifi-off" size={12} />{tr("Reconnecting…")}{/if}</span>
 				<span class="spacer"></span>
 				<a class="btn btn-sm" href={'/api/teacher/polls/' + id + '/export.csv'} download><Icon name="arrow-right" size={14} />{tr("Export CSV")}</a>
+				<a class="btn btn-sm" href={'/t/paper/poll/' + id} target="_blank" rel="noopener"><Icon name="table" size={14} />{tr("Print papers")}</a>
 				<SaveToDrive kind="poll" {id} size="btn-sm" />
 				<button class="btn btn-sm btn-ghost text-error" onclick={reset}>{tr("Clear responses")}</button>
 			</div>
@@ -240,6 +261,7 @@
 					<p class="small muted m-0">{tr("Question {0} · {1}", [i + 1, tr(TYPE_META[q.type].label)])}</p>
 					<RichText text={q.text} format={q.body.format} blanks="chip" class="mb-3 font-semibold" />
 					<PollResults question={q} result={results?.results[q.id]} teacher toon={poll?.look !== 'classic'} pollId={id} onmoderate={moderate} />
+					{#if fb?.questions[q.id]}<FeedbackQueue pollId={id} questionId={q.id} count={fb.questions[q.id]} hasKey={fb.has_key} onchange={loadFb} />{/if}
 					<AnswerList pollId={id} questionId={q.id} onmoderate={moderate} />
 				</section>
 			{:else}
@@ -289,6 +311,7 @@
 		{/if}
 	{/if}
 </div>
+{#if examining && poll}<ExamDialog {poll} {classrooms} onclose={() => (examining = false)} oncreated={() => examVersion++} />{/if}
 </ToonPage>
 
 <style>

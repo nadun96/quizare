@@ -1,17 +1,19 @@
 <script lang="ts">
+	import AnswerView from '$lib/marking/AnswerView.svelte';
+	import CriteriaMarks from '$lib/marking/CriteriaMarks.svelte';
 	import { tr } from '$lib/i18n/i18n.svelte';
 	import MathText from '$lib/richtext/MathText.svelte';
 	import { page } from '$app/state';
 	import { api, ApiError } from '$lib/api';
-	import { describeKey, describeResponse } from '$lib/answerText';
+	import { describeKey } from '$lib/answerText';
 	import { reviewNote, type Review } from '$lib/grading/review';
 	import Icon from '$lib/ui/Icon.svelte';
-	import type { Key, Resource, Response, StudentQuestion } from '$lib/types';
+	import type { CriterionMark, Key, Resource, Response, StudentQuestion } from '$lib/types';
 	import RichText from '$lib/richtext/RichText.svelte';
 	import Celebration from '$lib/progress/Celebration.svelte';
 	import { news, progress, quizXP, type Badge } from '$lib/progress/progress.svelte';
 
-	type Q = { question: StudentQuestion; response?: Response; correct_answer?: Key; score: number | null; max_score: number; status: string; correct: boolean | null; feedback?: string; ai_feedback?: string; ai_marked: boolean; feedback_resources?: Resource[] };
+	type Q = { question: StudentQuestion; response?: Response; correct_answer?: Key; score: number | null; max_score: number; status: string; correct: boolean | null; feedback?: string; ai_feedback?: string; ai_marked: boolean; criteria?: CriterionMark[]; feedback_resources?: Resource[] };
 	type Team = { name: string; color: number; rank: number; of: number; pct: number; members: number; finished: number; complete: boolean };
 	type Result = { review?: Review; session_title: string; score: number; max_score: number; pct: number; pass_mark_pct: number; passed: boolean; complete: boolean; state: string; questions: Q[]; team?: Team };
 	let res = $state<Result | null>(null);
@@ -65,9 +67,10 @@
 					{:else}<span class="badge badge-soft badge-warning">{tr("Being marked")}</span>{/if}
 				</div>
 				<RichText text={q.question.text} format={q.question.body.format} />
-				{#if q.response !== undefined}<p><span class="muted small">{tr("Your answer")}</span><br /><MathText text={describeResponse(q.question.type, q.question.body, q.response)} /></p>{/if}
-				{#if q.correct_answer}<p><span class="muted small">{q.question.type === 'ESSAY' ? tr("Model answer") : tr("Correct answer")}</span><br /><MathText text={describeKey(q.question.type, q.question.body, q.correct_answer)} /></p>{/if}
+				{#if q.response !== undefined}<div><span class="muted small">{tr("Your answer")}</span><br /><AnswerView type={q.question.type} body={q.question.body} response={q.response} files={'/api/attempts/' + page.params.id + '/files'} /></div>{/if}
+				{#if q.correct_answer && describeKey(q.question.type, q.question.body, q.correct_answer)}<p><span class="muted small">{q.question.type === 'ESSAY' ? tr("Model answer") : tr("Correct answer")}</span><br /><MathText text={describeKey(q.question.type, q.question.body, q.correct_answer)} /></p>{/if}
 				{#if q.feedback}<div class="alert alert-soft alert-success"><RichText text={q.feedback} format={q.question.body.format} /></div>{/if}
+				{#if q.criteria?.length}<CriteriaMarks criteria={q.criteria} />{/if}
 				{#if q.ai_feedback}<p class="alert alert-soft alert-success" style="white-space:pre-wrap"><strong>{tr("Feedback:")}</strong> {q.ai_feedback}</p>{/if}
 				{#each q.feedback_resources ?? [] as r (r.id)}<img src={r.url} alt={r.alt_text} style="max-width:100%" referrerpolicy="no-referrer" />{/each}
 			</div>

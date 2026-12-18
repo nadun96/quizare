@@ -202,6 +202,7 @@ type questionInput struct {
 		LLMKeyID             *string `json:"llm_key_id"`
 		LLMModel             *string `json:"llm_model"`
 		FeedbackMode         *string `json:"feedback_mode"`
+		AIGuidance           *string `json:"ai_guidance"`
 		OptionOrder          *string `json:"option_order"`
 	} `json:"settings"`
 }
@@ -217,6 +218,7 @@ func (in questionInput) toQuestion() Question {
 	q.Settings.QuestionTimeLimitSec, q.Settings.EvaluationMethod = st.QuestionTimeLimitSec, st.EvaluationMethod
 	q.Settings.LLMKeyID, q.Settings.LLMModel = st.LLMKeyID, st.LLMModel
 	q.Settings.FeedbackMode, q.Settings.OptionOrder = st.FeedbackMode, st.OptionOrder
+	q.Settings.AIGuidance = st.AIGuidance
 	return q
 }
 

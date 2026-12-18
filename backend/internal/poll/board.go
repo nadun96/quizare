@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -229,14 +230,14 @@ func (s *Service) mayDraw(ctx context.Context, p *Poll, a BoardAccess, pid strin
 	case "everyone":
 		return true, nil
 	case "selected":
-		if contains(a.Participants, pid) {
+		if slices.Contains(a.Participants, pid) {
 			return true, nil
 		}
 		var group *string
 		if err := s.pool.QueryRow(ctx, `SELECT group_id::text FROM poll.participants WHERE id=$1`, pid).Scan(&group); err != nil {
 			return false, err
 		}
-		return group != nil && contains(a.Groups, *group), nil
+		return group != nil && slices.Contains(a.Groups, *group), nil
 	}
 	return false, nil
 }

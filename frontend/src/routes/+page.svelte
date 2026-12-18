@@ -4,6 +4,7 @@
 	import { auth } from '$lib/session.svelte';
 	import { flyIn } from '$lib/ui/motion';
 	import { t } from '$lib/i18n/i18n.svelte';
+	import { VERSION } from '$lib/version';
 
 	$effect(() => {
 		if (auth.loaded && auth.user) goto(auth.home(), { replaceState: true });
@@ -93,6 +94,7 @@
 			</li>
 		{/each}
 	</ol>
+	<p class="small muted text-center" data-testid="version">{tr("Version {0}", [VERSION])}</p>
 </section>
 
 <style>

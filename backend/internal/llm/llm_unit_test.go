@@ -247,3 +247,28 @@ func TestKeyFileMask(t *testing.T) {
 		t.Fatalf("without systemd mask = %o", m)
 	}
 }
+
+// D-180: criteria and guidance reach the model, and the schema asks for a mark each.
+func TestCriteriaPromptAndSchema(t *testing.T) {
+	r := req()
+	if _, ok := schema(r)["properties"].(map[string]any)["criteria"]; ok {
+		t.Fatal("criteria asked for without any")
+	}
+	r.Criteria = []quiz.Criterion{{ID: "c1", Name: "Light", Description: "says where energy comes from", Marks: 5}}
+	r.Guidance = "Two sentences"
+	p := userPrompt(r)
+	if !strings.Contains(p, "says where energy comes from") || !strings.Contains(p, "Two sentences") {
+		t.Fatal(p)
+	}
+	if _, ok := schema(r)["properties"].(map[string]any)["criteria"]; !ok {
+		t.Fatal("no criteria in the schema")
+	}
+	res, flagged, _ := Check(r, GradeResult{Score: 4, Confidence: 0.9})
+	if res.Score != 0 || !flagged {
+		t.Fatalf("a missing criterion: %+v %v", res, flagged)
+	}
+	r.FeedbackOnly, r.KnownScore = true, 3
+	if res, _, _ := Check(r, GradeResult{Score: 3, Confidence: 0.9}); res.Score != 3 {
+		t.Fatalf("feedback only: %+v", res)
+	}
+}

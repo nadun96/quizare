@@ -45,6 +45,8 @@ When a session is created, defaults, platform, teacher and the classroom-to-quiz
 | `evaluation_method` | teacher, quiz, question | `key` | `key`, `llm`, `manual` |
 | `llm_key_id`, `llm_model` | teacher, quiz, question | teacher default key/model | |
 | `feedback_mode` | teacher, quiz, question | `predefined` | `none`, `predefined`, `ai`, `both` |
+| `ai_marking` | teacher, quiz, session | `on_submit` | `on_submit`, `on_session_end`, `manual` (D-179) |
+| `ai_guidance` | teacher, quiz, question | empty | what AI feedback should do, up to 2000 characters (D-180) |
 | `violation_policy` | classroom, quiz, session | `invalidate` | `invalidate`, `warn_then_invalidate`, `log_only` |
 | `allowed_warnings` | classroom, quiz, session | 1 | used by `warn_then_invalidate` |
 | `blur_grace_ms` | classroom, quiz, session | 2000 | ignore shorter focus losses (R-01) |

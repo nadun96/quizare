@@ -13,6 +13,8 @@ export type Meta = {
 	/** Shown only while this holds, e.g. the warning count only for "Warn first". */
 	when?: (get: (key: string) => unknown) => boolean;
 	kind: 'int' | 'bool' | 'enum' | 'text';
+	/** For text: several lines. */
+	long?: boolean;
 	levels: Level[];
 	section: SectionId;
 	options?: Option[];
@@ -81,6 +83,12 @@ export const SETTINGS: Meta[] = [
 		{ v: 'ai', label: 'AI', icon: 'sparkles', hint: 'Written by your AI key for each answer.' },
 		{ v: 'both', label: 'Both', icon: 'plus', hint: 'Your feedback, then the AI’s.' }
 	] },
+	{ key: 'ai_marking', short: 'AI marks', label: 'When the AI marks', kind: 'enum', section: 'marking', levels: ['teacher', 'quiz', 'session'], options: [
+		{ v: 'on_submit', label: 'As they hand in', icon: 'send', hint: 'Each student’s written answers go to the AI as soon as they hand in.' },
+		{ v: 'on_session_end', label: 'When it ends', icon: 'clock', hint: 'The AI marks the whole class together when you end the session.' },
+		{ v: 'manual', label: 'When I say', icon: 'user', hint: 'Answers wait until you start the AI in Results, right then or at a time you choose.' }
+	] },
+	{ key: 'ai_guidance', short: 'AI guidance', label: 'What AI feedback should do', kind: 'text', long: true, section: 'marking', levels: ['teacher', 'quiz', 'question'], help: 'For example: “Two sentences, in Sinhala. Name one strength, then one thing to improve.”' },
 	{ key: 'llm_model', short: 'Model', label: 'AI model', kind: 'text', section: 'marking', levels: ['teacher', 'quiz', 'question'], help: 'Leave empty for the provider’s default.' },
 	{ key: 'pass_mark_pct', short: 'Pass mark', label: 'Pass mark', kind: 'int', unit: '%', section: 'marking', levels: ['classroom', 'quiz'] },
 	{ key: 'results_release', short: 'Released', label: 'Students see results', kind: 'enum', section: 'results', levels: ['quiz', 'session'], options: [
@@ -147,5 +155,6 @@ export function describe(m: Meta, v: Val): string {
 	if (m.kind === 'bool') return lower((v ? m.on : m.off) ?? (v ? 'On' : 'Off'));
 	if (m.kind === 'int' && Number(v) === 0 && (m.zeroIsNone || m.zeroLabel)) return m.zeroLabel ?? 'no limit';
 	if (m.kind === 'int') return amount(Number(v), m.unit);
+	if (m.long && String(v).length > 40) return String(v).slice(0, 40) + '…';
 	return String(v);
 }

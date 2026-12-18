@@ -120,6 +120,9 @@ type AnswerRow struct {
 	Text          string    `json:"text"` // the answer as one line of text, as in the export
 	Hidden        bool      `json:"hidden"`
 	At            time.Time `json:"at"`
+	// The AI's feedback on it (D-182): pending, done or failed.
+	FeedbackStatus string `json:"feedback_status,omitempty"`
+	Feedback       string `json:"feedback,omitempty"` // or why there is none
 }
 
 // Answers returns one page of every answer to a question, newest first by
@@ -133,9 +136,11 @@ func (s *Service) Answers(ctx context.Context, teacherID, pollID, questionID, hi
 	if q.PollID != pollID {
 		return nil, 0, httpx.ErrNotFound
 	}
-	rows, err := s.pool.Query(ctx, `SELECT r.participant_id, pa.n, coalesce(pa.nickname, ''), pa.user_id, r.value, r.hidden, r.updated_at
+	rows, err := s.pool.Query(ctx, `SELECT r.participant_id, pa.n, coalesce(pa.nickname, ''), pa.user_id, r.value, r.hidden, r.updated_at,
+			coalesce(f.status, ''), CASE WHEN f.status='failed' THEN f.error ELSE coalesce(f.text, '') END
 		FROM poll.responses r JOIN (SELECT id, nickname, user_id, row_number() OVER (ORDER BY created_at, id) AS n
 		      FROM poll.participants WHERE poll_id = $1) pa ON pa.id = r.participant_id
+		LEFT JOIN poll.feedback f ON f.participant_id = r.participant_id AND f.question_id = r.question_id
 		WHERE r.question_id = $2 AND ($3 = '' OR r.hidden = ($3 = 'true'))`, pollID, q.ID, hidden)
 	if err != nil {
 		return nil, 0, err
@@ -149,7 +154,7 @@ func (s *Service) Answers(ctx context.Context, teacherID, pollID, questionID, hi
 	}
 	list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (row, error) {
 		var x row
-		err := r.Scan(&x.ParticipantID, &x.n, &x.nick, &x.userID, &x.raw, &x.Hidden, &x.At)
+		err := r.Scan(&x.ParticipantID, &x.n, &x.nick, &x.userID, &x.raw, &x.Hidden, &x.At, &x.FeedbackStatus, &x.Feedback)
 		return x, err
 	})
 	if err != nil {
@@ -164,7 +169,7 @@ func (s *Service) Answers(ctx context.Context, teacherID, pollID, questionID, hi
 		r := x.AnswerRow
 		var a Answer
 		_ = json.Unmarshal(x.raw, &a)
-		r.Text = describe(q, a)
+		r.Text = q.Describe(a)
 		r.Name = x.nick
 		if r.Name == "" {
 			r.Name = fmt.Sprintf("Participant %d", x.n)
@@ -172,7 +177,7 @@ func (s *Service) Answers(ctx context.Context, teacherID, pollID, questionID, hi
 		if x.userID != nil {
 			r.RealName = names[*x.userID]
 		}
-		if p.Matches(r.Text, r.Name, r.RealName) {
+		if p.Matches(r.Text, r.Name, r.RealName, r.Feedback) {
 			out = append(out, r)
 		}
 	}

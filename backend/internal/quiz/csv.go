@@ -201,6 +201,10 @@ func questionFromRow(get func(string) string) (Question, map[string]string) {
 	f := map[string]string{}
 	q := Question{Code: get("question_code"), Type: Type(strings.ToUpper(get("type"))), Text: get("question_text"), Category: get("category")}
 	q.PartialCredit = DefaultPartialCredit(q.Type)
+	if q.Type.IsInput() {
+		f["type"] = "add " + string(q.Type) + " questions in the editor: a file can't hold their options"
+		return q, f
+	}
 
 	num := func(col string, dst *float64) {
 		if v := get(col); v != "" {

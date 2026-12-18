@@ -6,98 +6,14 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"mime"
 	"net/http"
-	"path"
-	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/nadun96/quizplatform/internal/ask"
 	"github.com/nadun96/quizplatform/internal/platform/httpx"
 )
-
-// File answers (D-40): sniffed, size-limited and stored in PostgreSQL. The
-// type is decided from the bytes, not from what the browser claims.
-
-var (
-	imageTypes = map[string]bool{"image/png": true, "image/jpeg": true, "image/gif": true, "image/webp": true}
-	docExt     = map[string]bool{".docx": true, ".xlsx": true, ".pptx": true, ".odt": true, ".ods": true, ".odp": true}
-	// Browsers record audio as WebM/Ogg (Chrome, Firefox) or MP4 (Safari);
-	// content sniffing reports WebM and MP4 as video even for audio only.
-	audioTypes = map[string]bool{"video/webm": true, "audio/webm": true, "application/ogg": true, "audio/ogg": true, "video/mp4": true, "audio/mp4": true, "audio/mpeg": true, "audio/wave": true}
-	videoTypes = map[string]bool{"video/webm": true, "video/mp4": true}
-)
-
-func baseType(ct string) string {
-	t, _, err := mime.ParseMediaType(ct)
-	if err != nil {
-		return strings.ToLower(strings.TrimSpace(strings.Split(ct, ";")[0]))
-	}
-	return t
-}
-
-// allowedFile decides whether sniffed content of name is acceptable for q
-// and returns the content type to store.
-func allowedFile(q Question, name, sniffed, claimed string) (string, bool) {
-	sniffed, claimed = baseType(sniffed), baseType(claimed)
-	switch q.Type {
-	case Audio:
-		if audioTypes[sniffed] {
-			// Keep the browser's audio/* label for playback when the bytes agree.
-			if strings.HasPrefix(claimed, "audio/") && audioTypes[claimed] {
-				return claimed, true
-			}
-			return sniffed, true
-		}
-		return "", false
-	case Video:
-		return sniffed, videoTypes[sniffed]
-	case File:
-		ext := strings.ToLower(path.Ext(name))
-		for _, a := range q.Body.Accept {
-			switch {
-			case (a == "image" || a == "any") && imageTypes[sniffed]:
-				return sniffed, true
-			case (a == "pdf" || a == "document" || a == "any") && sniffed == "application/pdf":
-				return sniffed, true
-			case (a == "document" || a == "any") && sniffed == "text/plain":
-				return "text/plain; charset=utf-8", true
-			case (a == "document" || a == "any") && sniffed == "application/zip" && docExt[ext]:
-				return mime.TypeByExtension(ext), true
-			}
-		}
-	}
-	return "", false
-}
-
-func maxBytes(q Question) int64 {
-	switch q.Type {
-	case Audio:
-		return AudioMaxBytes
-	case Video:
-		return VideoMaxBytes
-	}
-	return int64(q.Body.MaxMB) << 20
-}
-
-func cleanName(name string) string {
-	name = path.Base(strings.ReplaceAll(name, "\\", "/"))
-	name = strings.Map(func(r rune) rune {
-		if r < 32 || r == '"' || r == 127 {
-			return -1
-		}
-		return r
-	}, name)
-	if name == "" || name == "." || name == "/" {
-		name = "answer"
-	}
-	if utf8.RuneCountInString(name) > 120 {
-		name = string([]rune(name)[:120])
-	}
-	return name
-}
 
 // Upload stores a file answer for the caller, replacing any earlier one.
 func (s *Service) Upload(ctx context.Context, code, questionID string, c Caller, name, claimedType string, body io.Reader) (FileRef, error) {
@@ -111,7 +27,7 @@ func (s *Service) Upload(ctx context.Context, code, questionID string, c Caller,
 	if !s.uploads.Allow(pid) {
 		return FileRef{}, httpx.NewError(http.StatusTooManyRequests, "rate_limited", "too many uploads; wait a moment")
 	}
-	limit := maxBytes(q)
+	limit := ask.MaxBytes(q)
 	data, err := io.ReadAll(io.LimitReader(body, limit+1))
 	if err != nil {
 		return FileRef{}, httpx.BadRequest("could not read the upload")
@@ -122,8 +38,8 @@ func (s *Service) Upload(ctx context.Context, code, questionID string, c Caller,
 	if int64(len(data)) > limit {
 		return FileRef{}, httpx.Invalid(map[string]string{"file": fmt.Sprintf("the file is larger than %d MB", limit>>20)})
 	}
-	name = cleanName(name)
-	ct, ok := allowedFile(q, name, http.DetectContentType(data), claimedType)
+	name = ask.CleanName(name)
+	ct, ok := ask.AllowedFile(q, name, http.DetectContentType(data), claimedType)
 	if !ok {
 		return FileRef{}, httpx.Invalid(map[string]string{"file": "this kind of file isn't accepted here"})
 	}
@@ -158,11 +74,7 @@ func (s *Service) Upload(ctx context.Context, code, questionID string, c Caller,
 	return ref, nil
 }
 
-type StoredFile struct {
-	Name        string
-	ContentType string
-	Data        []byte
-}
+type StoredFile = ask.StoredFile
 
 // GetFile returns a file answer to the poll's owner.
 func (s *Service) GetFile(ctx context.Context, teacherID, pollID, fileID string) (StoredFile, error) {
@@ -175,13 +87,6 @@ func (s *Service) GetFile(ctx context.Context, teacherID, pollID, fileID string)
 		return f, httpx.ErrNotFound
 	}
 	return f, err
-}
-
-// inlineSafe types can be shown in the page (players, images); everything
-// else downloads.
-func inlineSafe(ct string) bool {
-	t := baseType(ct)
-	return imageTypes[t] || strings.HasPrefix(t, "audio/") || strings.HasPrefix(t, "video/") || t == "application/ogg"
 }
 
 // Clean-up (PL-FR-06): the admin can free the space taken by uploaded files
