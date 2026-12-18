@@ -26,7 +26,11 @@ export type Key = {
 	tolerance?: number;
 	model_answer?: string;
 	rubric?: string;
+	/** The rubric as separately marked parts (D-180). */
+	criteria?: Criterion[];
 };
+export type Criterion = { id: string; name: string; description?: string; marks: number };
+export type CriterionMark = { id: string; name: string; score: number; max: number; comment?: string };
 export type Resource = { id: string; role: 'Q' | 'O' | 'F'; n: number; url: string; alt_text: string; source_url?: string; status?: string; message?: string };
 export type StudentQuestion = { id: string; code: string; type: QType; text: string; body: Body; marks: number; resources: Resource[] };
 export type Response = { selected?: string[]; pairs?: Record<string, string>; blanks?: Record<string, string>; order?: string[]; text?: string };

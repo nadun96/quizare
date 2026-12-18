@@ -36,6 +36,7 @@ type Attempts interface {
 type Marks interface {
 	ApplyLLM(ctx context.Context, attemptID, questionID, mode string, o eval.LLMOutcome) error
 	LLMFailed(ctx context.Context, attemptID, questionID, mode, reason string) error
+	KnownScore(ctx context.Context, attemptID, questionID string) (*float64, error)
 	MarkPendingTx(ctx context.Context, tx pgx.Tx, attemptID, questionID string, max float64) error
 }
 
@@ -452,7 +453,9 @@ func answerText(q quiz.Question, r *quiz.Response) string {
 }
 
 func buildRequest(d *live.MarkingData, it live.MarkingItem, feedbackOnly bool) GradeRequest {
-	return gradeRequest(pseudonym(d.AttemptID), it.Question, it.Response, feedbackOnly)
+	r := gradeRequest(pseudonym(d.AttemptID), it.Question, it.Response, feedbackOnly)
+	r.Guidance = it.Effective.AIGuidance
+	return r
 }
 
 // gradeRequest is what the provider reads about one answer.
@@ -465,8 +468,12 @@ func gradeRequest(who string, q quiz.Question, resp *quiz.Response, feedbackOnly
 		}
 		model = strings.Join(parts, "\n")
 	}
+	guidance := ""
+	if q.Settings.AIGuidance != nil {
+		guidance = *q.Settings.AIGuidance
+	}
 	// Scrub here, at the boundary, so no adapter ever holds personal data (ADR-16).
-	return GradeRequest{Pseudonym: who, QuestionType: q.Type, Question: q.Text, ModelAnswer: model,
+	return GradeRequest{Guidance: guidance, Criteria: q.Key.Criteria, Pseudonym: who, QuestionType: q.Type, Question: q.Text, ModelAnswer: model,
 		Rubric: q.Key.Rubric, Answer: Scrub(answerText(q, resp)), MaxScore: q.Marks, FeedbackOnly: feedbackOnly, WantsFeedback: true}
 }
 
@@ -543,6 +550,12 @@ func (s *Service) Process(ctx context.Context, req eval.LLMRequest) error {
 	gr := buildRequest(d, *item, feedbackOnly)
 	if feedbackOnly {
 		gr.KnownScore = eval.MarkByKey(item.Question, item.Response).Score
+		// The mark as it stands: a teacher may have changed it.
+		if v, err := s.marks.KnownScore(ctx, req.AttemptID, req.QuestionID); err != nil {
+			return err
+		} else if v != nil {
+			gr.KnownScore = *v
+		}
 	}
 	res, err := s.call(ctx, k, req.Model, gr)
 	if err != nil {
@@ -550,5 +563,5 @@ func (s *Service) Process(ctx context.Context, req eval.LLMRequest) error {
 	}
 	res, flagged, reason := Check(gr, res)
 	return s.marks.ApplyLLM(ctx, req.AttemptID, req.QuestionID, req.Mode, eval.LLMOutcome{
-		Score: res.Score, Feedback: res.Feedback, Rationale: res.Rationale, Flagged: flagged, FlagReason: reason})
+		Score: res.Score, Feedback: res.Feedback, Rationale: res.Rationale, Flagged: flagged, FlagReason: reason, Criteria: gr.criteriaMarks(res)})
 }
