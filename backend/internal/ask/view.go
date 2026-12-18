@@ -12,6 +12,8 @@ import (
 func (q Question) Public() Question {
 	if q.Key != nil {
 		q.Body = q.Mixed()
+	} else {
+		q.Points = 0 // nothing to score, so nothing to promise
 	}
 	q.Key = nil
 	q.AIFeedback, q.AI = q.AI.Asked(), nil

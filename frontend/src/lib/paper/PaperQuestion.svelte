@@ -71,7 +71,7 @@
 		{:else if q.type === 'RATING'}<p class="scale">{#each rows(input.points ?? 5) as i (i)}<span class="num">{i + 1}</span>{/each}</p>
 		{:else if q.type === 'LIKERT' || q.type === 'MATRIX'}
 			{@const heads = q.type === 'LIKERT' ? (input.scale ?? []) : (input.columns ?? []).map((c) => c.text)}
-			<table class="grid"><thead><tr><th></th>{#each heads as h, i (i)}<th>{h}</th>{/each}</tr></thead><tbody>{#each input.rows ?? [] as x (x.id)}<tr><th>{x.text}</th>{#each heads as _, i (i)}<td>{#if input.mode !== 'text'}<span class="box" class:round={input.mode !== 'multi'}></span>{/if}</td>{/each}</tr>{/each}</tbody></table>
+			<table class="table-paper"><thead><tr><th></th>{#each heads as h, i (i)}<th>{h}</th>{/each}</tr></thead><tbody>{#each input.rows ?? [] as x (x.id)}<tr><th>{x.text}</th>{#each heads as _, i (i)}<td>{#if input.mode !== 'text'}<span class="box" class:round={input.mode !== 'multi'}></span>{/if}</td>{/each}</tr>{/each}</tbody></table>
 		{:else if q.type === 'FILE' || q.type === 'AUDIO' || q.type === 'VIDEO'}<p class="hint">{q.type === 'FILE' ? tr("Attach your work to this paper.") : tr("A recording: hand it in as your teacher asks.")}</p>
 		{:else if !choose && q.type !== 'BLANK_TEXT'}
 			{#each rows(answerLines(q)) as i (i)}<div class="rule">{#if i === 0 && input.unit}<span class="unit">{input.unit}</span>{/if}</div>{/each}
@@ -99,7 +99,7 @@
 	.box { flex: none; display: inline-grid; place-items: center; width: 1em; height: 1em; margin-top: 0.2em; border: 1.2px solid #333; font-size: 0.85em; line-height: 1; font-weight: 700; }
 	.round { border-radius: 50%; }
 	.ok { color: #14713a; }
-	.answer, .key, .fb, .hint, .none, .two, .rule, .scale, .grid { margin: 0.4rem 0 0 1.6rem; }
+	.answer, .key, .fb, .hint, .none, .two, .rule, .scale, .table-paper { margin: 0.4rem 0 0 1.6rem; }
 	.label { font-size: 0.78em; font-weight: 700; color: #555; margin-right: 0.35rem; }
 	.said, .pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 	.said { display: inline; }
@@ -118,10 +118,10 @@
 	.hint { color: #444; }
 	.scale { display: flex; gap: 0.6rem; }
 	.num { display: grid; place-items: center; width: 1.8em; height: 1.8em; border: 1px solid #333; border-radius: 50%; }
-	.grid { border-collapse: collapse; width: calc(100% - 1.6rem); font-size: 0.9em; }
-	.grid th, .grid td { border: 1px solid #aaa; padding: 0.3rem 0.4rem; text-align: center; font-weight: 400; height: 1.8rem; background: none; color: inherit; }
-	.grid tbody th { text-align: left; }
-	.grid tr { break-inside: avoid; }
+	.table-paper { border-collapse: collapse; width: calc(100% - 1.6rem); font-size: 0.9em; }
+	.table-paper th, .table-paper td { border: 1px solid #aaa; padding: 0.3rem 0.4rem; text-align: center; font-weight: 400; height: 1.8rem; background: none; color: inherit; }
+	.table-paper tbody th { text-align: left; }
+	.table-paper tr { break-inside: avoid; }
 	.pic { display: block; max-width: 60%; max-height: 8cm; margin: 0.4rem 0; }
 	.pic.small { max-height: 3cm; }
 </style>

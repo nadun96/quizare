@@ -79,6 +79,17 @@ describe('papers to print (D-183)', () => {
 		expect(blank).toContain('(2)');
 	});
 
+	it('keeps a statement table a table (Tailwind has a .grid of its own)', () => {
+		const target = document.createElement('div');
+		const q = { id: 'q1', type: 'LIKERT', text: 'This lesson', format: '', body: { input: { rows: [{ id: 'r', text: 'was clear' }], scale: ['No', 'Yes'] } }, key: null, max: null, resources: [] };
+		const c = mount(PaperQuestionView, { target, props: { q, n: 1, mode: 'blank', showKey: false, showMarks: false, showFeedback: false, showFiles: false } as never });
+		flushSync();
+		const table = target.querySelector('table')!;
+		expect([...table.classList]).not.toContain('grid');
+		expect(table.querySelectorAll('tbody td').length).toBe(2);
+		unmount(c);
+	});
+
 	it('reads the words of a Word document', async () => {
 		const xml = '<?xml version="1.0"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>Plants </w:t></w:r><w:r><w:t xml:space="preserve">use light</w:t><w:br/><w:t>daily</w:t></w:r></w:p><w:tbl><w:tr><w:tc><w:p><w:pPr><w:numPr/></w:pPr><w:r><w:t>ශාක</w:t></w:r></w:p></w:tc></w:tr></w:tbl></w:body></w:document>';
 		expect(await docxParagraphs(zip([['[Content_Types].xml', '<x/>'], ['word/document.xml', xml]]))).toEqual(['Plants use light\ndaily', '• ශාක']);

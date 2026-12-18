@@ -100,7 +100,7 @@
 		{#if p && show.marks && paper!.marked}<div class="score"><strong>{p.score} / {p.max}</strong>{#if p.pct != null}<span>{p.pct}%</span>{/if}</div>
 		{:else if !p && total > 0}<div class="score"><span>{tr("Out of")}</span><strong>{total}</strong></div>{/if}
 	</header>
-	{#if p}<p class="who"><strong>{nameOf(p, i)}</strong>{#if show.names && p.number} · {p.number}{/if}{#if p.note}<span class="flag"> {p.note === 'invalidated' ? tr("(attempt invalidated)") : tr("(still being marked)")}</span>{/if}</p>
+	{#if p}<p class="who"><strong>{nameOf(p, i)}</strong>{#if show.names && p.number}{' · '}{p.number}{/if}{#if p.note}{' '}<span class="flag">{p.note === 'invalidated' ? tr("(attempt invalidated)") : tr("(still being marked)")}</span>{/if}</p>
 	{:else if mode === 'blank'}<p class="who blank-who"><span>{tr("Name")}</span><i></i><span>{tr("Student ID")}</span><i></i></p>{/if}
 {/snippet}
 
@@ -170,14 +170,14 @@
 	@media (max-width: 760px) { .work { grid-template-columns: minmax(0, 1fr); } .side { position: static; max-height: none; } }
 	.sheets { background: none; display: grid; gap: 1rem; justify-items: center; min-width: 0; }
 	.sheet { width: 100%; max-width: 21cm; min-height: 12cm; padding: 1.4cm; background: #fff; color: #111; border: 1px solid var(--color-base-300); font-size: 11pt; line-height: 1.45; }
-	.top { display: flex; gap: 0.9rem; align-items: center; padding-bottom: 0.5rem; border-bottom: 2px solid #333; }
+	.top { display: flex; gap: 0.9rem; align-items: center; margin-bottom: 0.7rem; padding-bottom: 0.5rem; border-bottom: 2px solid #333; }
 	.logo { max-height: 1.6cm; max-width: 4cm; }
 	.top h1 { margin: 0; font-size: 15pt; color: #111; }
 	.inst { font-weight: 600; color: #444; }
 	.meta { color: #555; font-size: 9.5pt; }
 	.score { display: grid; justify-items: end; font-size: 13pt; white-space: nowrap; }
 	.score span { font-size: 9.5pt; color: #555; }
-	.who { margin: 0.6rem 0 1rem; }
+	.who { margin: 0 0 1rem; }
 	.flag { color: #a33; }
 	.blank-who { display: grid; grid-template-columns: auto 1fr auto 0.6fr; gap: 0.5rem; align-items: end; }
 	.blank-who i { border-bottom: 1px solid #333; }
