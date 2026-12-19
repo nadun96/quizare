@@ -41,7 +41,7 @@
 </div>
 
 <style>
-	.toon-choices { display: grid; gap: 1rem; }
+	.toon-choices { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
 	.chart { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: clamp(0.4rem, 2vw, 1.5rem); height: 11rem; padding: 0 0.5rem; }
 	.big .chart { height: clamp(11rem, 32vh, 22rem); padding: 0 clamp(0.5rem, 4vw, 4rem); }
 	.col { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; min-width: 0; height: 100%; justify-items: center; }
@@ -66,7 +66,7 @@
 	/* With the answer shown, the others lose their colour; the figures stay. */
 	.judged .tile:not(.right) { background: #fff; box-shadow: none; }
 	.tile.right { outline: 3px solid var(--toon-ink, #1b2148); outline-offset: 2px; }
-	.mark { display: grid; flex: none; }
+	.mark { display: grid; grid-template-columns: minmax(0, 1fr); flex: none; }
 	.opt-label { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 	.tick { display: grid; place-items: center; flex: none; width: 1.7em; height: 1.7em; border-radius: 999px; background: var(--toon-ink, #1b2148); color: #fff; }
 	.share { flex: none; font-weight: 700; }

@@ -198,8 +198,8 @@
 					</ul>
 				</details>
 			{:else if auth.loaded}
-				<a class="btn btn-ghost btn-sm" href="/login">{t('nav.login')}</a>
-				<a class="btn btn-primary btn-sm" href="/register">{t('nav.signup')}</a>
+				<a class="btn btn-ghost btn-sm max-sm:px-2" href="/login">{t('nav.login')}</a>
+				<a class="btn btn-primary btn-sm max-sm:px-2" href="/register">{t('nav.signup')}</a>
 			{/if}
 		</div>
 	</header>

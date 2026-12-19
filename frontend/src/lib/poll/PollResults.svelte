@@ -331,12 +331,12 @@
 </div>
 
 <style>
-	.results { display: grid; gap: 0.75rem; }
+	.results { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.75rem; }
 	.res-head { display: flex; align-items: center; gap: 0.5rem; }
 	.waiting { display: flex; align-items: center; gap: 0.5rem; padding: 1rem 0; }
 
 	/* Horizontal bars: ≤ 24 px, rounded data end, one hue, value at the tip. */
-	.bars { list-style: none; padding: 0; margin: 0; display: grid; gap: 0.6rem; }
+	.bars { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.6rem; }
 	.bar-row { position: relative; display: grid; grid-template-columns: minmax(6rem, 14rem) minmax(0, 1fr) auto; gap: 0.75rem; align-items: center; outline: none; }
 	.big .bar-row { grid-template-columns: minmax(8rem, 22rem) minmax(0, 1fr) auto; font-size: 1.25rem; }
 	@media (max-width: 520px) { .bar-row { grid-template-columns: minmax(0, 1fr) auto; } .bar-track { grid-column: 1 / -1; grid-row: 2; } }
@@ -366,7 +366,7 @@
 
 	/* Stat tiles. */
 	.tiles { display: grid; gap: 0.5rem; grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr)); }
-	.tile { display: grid; padding: 0.6rem 0.8rem; border-radius: var(--radius-field); background: var(--color-base-200); }
+	.tile { display: grid; grid-template-columns: minmax(0, 1fr); padding: 0.6rem 0.8rem; border-radius: var(--radius-field); background: var(--color-base-200); }
 	.tile-label { font-size: 0.8rem; color: var(--color-muted); font-weight: 600; }
 	.tile-value { font-size: 1.4rem; font-weight: 700; }
 	.big .tile-value { font-size: 2.2rem; }
@@ -381,11 +381,11 @@
 	.col-label { font-size: 0.72rem; color: var(--color-muted); padding-top: 0.25rem; border-top: 1px solid var(--color-base-300); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 	/* Likert: validated diverging palettes (disagree red ↔ agree blue, grey neutral). */
-	.likert { display: grid; gap: 0.75rem; }
+	.likert { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.75rem; }
 	.legend { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.35rem 0.9rem; font-size: 0.8rem; color: var(--color-muted); }
 	.legend li { display: inline-flex; align-items: center; gap: 0.35rem; }
 	.sw { width: 0.8rem; height: 0.8rem; border-radius: 3px; }
-	.lk-row { display: grid; gap: 0.3rem; }
+	.lk-row { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.3rem; }
 	.lk-label { font-weight: 600; }
 	.lk-track { position: relative; height: 1.75rem; }
 	.lk-mid { position: absolute; left: 50%; top: -3px; bottom: -3px; width: 1px; background: var(--color-field); }
@@ -414,7 +414,7 @@
 	.cell.ink { color: var(--color-primary-content); }
 
 	/* Ranking. */
-	.ranks { list-style: none; padding: 0; margin: 0; display: grid; gap: 0.4rem; }
+	.ranks { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.4rem; }
 	.ranks li { display: flex; align-items: center; gap: 0.75rem; padding: 0.5rem 0.75rem; border: 1px solid var(--color-base-300); border-radius: var(--radius-field); background: var(--color-base-100); }
 	.rank-n { width: 1.75rem; height: 1.75rem; border-radius: 999px; display: grid; place-items: center; font-weight: 700; background: var(--color-primary); color: var(--color-primary-content); flex: none; }
 	.rank-label { flex: 1; font-weight: 600; min-width: 0; overflow-wrap: anywhere; }

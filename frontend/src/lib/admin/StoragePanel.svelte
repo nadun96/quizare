@@ -226,7 +226,7 @@
 
 <style>
 	.figure { font-size: 1.5rem; font-weight: 700; }
-	.bars { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.45rem; }
+	.bars { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.45rem; }
 	.bars li { display: grid; grid-template-columns: minmax(8rem, 14rem) 1fr 5.5rem; align-items: center; gap: 0.75rem; }
 	.track { height: 0.75rem; }
 	.bar { display: block; height: 100%; background: var(--cat-1); border-radius: 0 4px 4px 0; }

@@ -455,7 +455,7 @@
 	.quiz-bar-inner { display: flex; gap: 0.5rem; align-items: center; padding: 0.5rem 1rem; max-width: 48rem; margin: 0 auto; min-height: 3.25rem; }
 	.title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 	.quiz-progress { display: block; height: 0.25rem; border-radius: 0; width: 100%; }
-	.content { width: 100%; max-width: 48rem; margin: 0 auto; padding: 1rem; display: grid; gap: 0.875rem; align-content: start; flex: 1; }
+	.content { width: 100%; max-width: 48rem; margin: 0 auto; padding: 1rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.875rem; align-content: start; flex: 1; }
 	.lead { font-size: 1.075rem; color: var(--color-muted); max-width: 36rem; margin-inline: auto; }
 	.state-card { text-align: center; padding: 2.5rem 0.5rem; display: grid; justify-items: center; gap: 0.75rem; }
 	.state-card h1 { margin: 0; }
@@ -493,7 +493,7 @@
 	}
 	.flag-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
 	.flag-head h2 { display: flex; align-items: center; gap: 0.4rem; }
-	.flag-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.4rem; }
+	.flag-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.4rem; }
 	.flag-item { width: 100%; min-height: 2.75rem; display: flex; align-items: center; gap: 0.5rem; justify-content: space-between; padding: 0.5rem 0.75rem; border-radius: var(--radius-field); border: 1px solid var(--color-base-300); background: var(--color-base-100); color: var(--color-base-content); cursor: pointer; text-align: left; }
 	.flag-item:hover { background: var(--color-base-200); }
 	.flag-item.cur { border-color: var(--color-primary); box-shadow: 0 0 0 2px color-mix(in oklab, var(--color-primary) 25%, transparent); }

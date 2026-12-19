@@ -75,7 +75,7 @@
 </div>
 
 <style>
-	.og-wrap { display: grid; gap: 0.3rem; min-width: 0; }
+	.og-wrap { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.3rem; min-width: 0; }
 	.og { display: flex; flex-wrap: wrap; gap: 0.3rem; }
 	.og button { display: inline-flex; align-items: center; gap: 0.4rem; min-height: 2.25rem; padding: 0 0.75rem; border-radius: var(--radius-field); border: 1px solid var(--color-base-300); background: var(--color-base-100); color: var(--color-base-content); font-size: 0.875rem; font-weight: 550; cursor: pointer; transition: border-color var(--motion-fast), background-color var(--motion-fast); }
 	.og-md button { min-height: 2.6rem; padding: 0 0.9rem; font-size: 0.925rem; }

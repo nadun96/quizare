@@ -27,7 +27,7 @@
 </div>
 
 <style>
-	.tile { display: grid; gap: 0.15rem; padding: 0.9rem 1rem; border-radius: var(--radius-box); background: var(--color-base-100); border: 1px solid var(--color-base-300); min-width: 0; }
+	.tile { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.15rem; padding: 0.9rem 1rem; border-radius: var(--radius-box); background: var(--color-base-100); border: 1px solid var(--color-base-300); min-width: 0; }
 	.label { margin: 0; font-size: 0.8rem; color: color-mix(in oklab, var(--color-base-content) 70%, transparent); }
 	.value { margin: 0; font-size: 1.85rem; font-weight: 650; line-height: 1.1; letter-spacing: -0.01em; }
 	.unit { font-size: 1rem; font-weight: 600; margin-left: 0.1rem; color: color-mix(in oklab, var(--color-base-content) 70%, transparent); }

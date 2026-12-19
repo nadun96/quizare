@@ -34,7 +34,7 @@
 {/if}
 
 <style>
-	.items { list-style: none; margin: 0; padding: 0; display: grid; }
+	.items { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); }
 	.items li { display: flex; align-items: center; gap: 0.75rem; padding: 0.6rem 0; border-top: 1px solid var(--color-base-300); }
 	.items li:first-child { border-top: 0; }
 	.icon { display: grid; place-items: center; width: 2.25rem; height: 2.25rem; border-radius: 0.6rem; background: color-mix(in oklab, var(--color-primary) 12%, var(--color-base-100)); color: var(--color-primary); flex: none; }

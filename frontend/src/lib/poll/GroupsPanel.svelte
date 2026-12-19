@@ -159,7 +159,7 @@
 <style>
 	.groups { display: grid; gap: 0.75rem; grid-template-columns: repeat(auto-fill, minmax(min(17rem, 100%), 1fr)); }
 	.dot { width: 0.85rem; height: 0.85rem; border-radius: 999px; flex: none; }
-	.members { list-style: none; margin: 0.5rem 0 0; padding: 0; display: grid; gap: 0.15rem; }
+	.members { list-style: none; margin: 0.5rem 0 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.15rem; }
 	.member { display: flex; align-items: center; gap: 0.5rem; padding: 0.25rem 0; border-top: 1px solid var(--color-base-200); }
 	.swatch { width: 1.5rem; height: 1.5rem; border-radius: 999px; border: 2px solid transparent; cursor: pointer; }
 	.swatch.on { border-color: var(--color-base-content); }

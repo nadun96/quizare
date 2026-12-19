@@ -80,8 +80,8 @@
 	nav a { display: block; padding: 0.3rem 0.5rem; border-radius: 6px; text-decoration: none; color: var(--text); font-size: 0.95rem; }
 	nav a:hover { background: var(--bg); }
 	nav a.active { background: var(--bg); color: var(--primary); font-weight: 600; box-shadow: inset 3px 0 0 var(--primary); }
-	.results { margin-top: 0.5rem; display: grid; gap: 0.25rem; }
-	.results a { display: grid; padding: 0.4rem; border-radius: 6px; text-decoration: none; color: var(--text); border: 1px solid var(--color-base-300); }
+	.results { margin-top: 0.5rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.25rem; }
+	.results a { display: grid; grid-template-columns: minmax(0, 1fr); padding: 0.4rem; border-radius: 6px; text-decoration: none; color: var(--text); border: 1px solid var(--color-base-300); }
 	.main { min-width: 0; }
 	.docs-menu { display: none; }
 	@media (max-width: 860px) {

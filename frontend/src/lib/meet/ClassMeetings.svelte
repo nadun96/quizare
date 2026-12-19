@@ -128,7 +128,7 @@
 					{#if open === m.id}
 						<tr><td colspan="7" class="bg-base-200/50">
 							{#if who.length}
-								<ul class="m-0 p-0 list-none grid gap-1 small">
+								<ul class="m-0 p-0 list-none grid grid-cols-1 gap-1 small">
 									{#each who as a (a.user_id)}<li class="flex flex-wrap gap-2"><strong>{a.name || '—'}</strong><span class="muted">{when(a.first_joined)} · {tr("{0} min", [minutes(a.first_joined, a.last_seen)])}{#if a.joins > 1} · {tr("joined {0} times", [a.joins])}{/if}</span>{#if a.online}<span class="badge badge-success badge-soft badge-xs">{tr("in now")}</span>{/if}</li>{/each}
 								</ul>
 							{:else}<span class="small muted">{tr("Nobody has joined.")}</span>{/if}

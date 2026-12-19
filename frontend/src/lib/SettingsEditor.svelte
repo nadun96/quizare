@@ -133,7 +133,7 @@
 </form>
 
 <style>
-	.sections { display: grid; gap: 0.5rem; }
+	.sections { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.5rem; }
 	.section { border: 1px solid var(--color-base-300); border-radius: var(--radius-box); background: var(--color-base-100); }
 	.section > summary { display: flex; align-items: center; gap: 0.75rem; padding: 0.75rem 0.9rem; cursor: pointer; list-style: none; border-radius: var(--radius-box); }
 	.section > summary::-webkit-details-marker { display: none; }
@@ -145,10 +145,10 @@
 	.chev { color: var(--color-muted); transition: transform var(--motion-fast); }
 	.section[open] .chev { transform: rotate(90deg); }
 	.section[open] .s-sum { display: none; }
-	.rows { display: grid; padding: 0 0.9rem 0.4rem; }
+	.rows { display: grid; grid-template-columns: minmax(0, 1fr); padding: 0 0.9rem 0.4rem; }
 	.srow { display: grid; grid-template-columns: minmax(0, 15rem) minmax(0, 1fr); gap: 0.5rem 1.25rem; align-items: start; padding: 0.8rem 0; border-top: 1px solid var(--color-base-300); }
 	@media (max-width: 40rem) { .srow { grid-template-columns: minmax(0, 1fr); } }
-	.slabel { display: grid; gap: 0.15rem; padding-top: 0.4rem; }
-	.scontrol { display: grid; gap: 0.35rem; justify-items: start; min-width: 0; }
+	.slabel { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.15rem; padding-top: 0.4rem; }
+	.scontrol { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.35rem; justify-items: start; min-width: 0; }
 	.reset { background: none; border: 0; padding: 0; color: var(--color-primary); cursor: pointer; }
 </style>

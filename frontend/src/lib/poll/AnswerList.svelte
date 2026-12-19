@@ -58,7 +58,7 @@
 
 <style>
 	.answers summary { cursor: pointer; }
-	.rows { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.3rem; }
+	.rows { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.3rem; }
 	.rows li { display: flex; align-items: flex-start; gap: 0.5rem; padding: 0.45rem 0.6rem; border: 1px solid var(--color-base-300); border-radius: var(--radius-box); }
 	.rows li.off { opacity: 0.6; }
 </style>

@@ -88,7 +88,7 @@
 {/if}
 
 <style>
-	.bars { display: grid; gap: 0.35rem; }
+	.bars { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.35rem; }
 	.bar { display: grid; grid-template-columns: 1.6rem 1fr 6.5rem; align-items: center; gap: 0.6rem; }
 	.pos { display: grid; place-items: center; height: 1.5rem; font-weight: 700; font-size: 0.8rem; border: 1px solid var(--color-base-300); }
 	.track { height: 0.75rem; background: var(--color-base-200); }

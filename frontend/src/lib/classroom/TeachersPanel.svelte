@@ -110,7 +110,7 @@
 </div>
 
 <style>
-	.list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.5rem; }
+	.list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.5rem; }
 	.list li { display: flex; align-items: center; gap: 0.75rem; padding: 0.4rem 0; border-bottom: 1px solid var(--color-base-200); }
 	.list li:last-child { border-bottom: 0; }
 </style>

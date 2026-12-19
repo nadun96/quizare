@@ -135,7 +135,7 @@
 	.hello > div { flex-basis: 14rem; }
 	@media (max-width: 560px) { .hello > .btn { width: 100%; } }
 	.counts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.5rem; }
-	.count { display: grid; gap: 0.1rem; padding: 0.75rem 0.9rem; border-radius: var(--radius-box); background: var(--color-base-100); border: 1px solid var(--color-base-300); text-decoration: none; color: var(--color-base-content); }
+	.count { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.1rem; padding: 0.75rem 0.9rem; border-radius: var(--radius-box); background: var(--color-base-100); border: 1px solid var(--color-base-300); text-decoration: none; color: var(--color-base-content); }
 	.count strong { font-size: 1.5rem; line-height: 1; font-variant-numeric: tabular-nums; }
 	.count span { font-size: 0.8rem; color: color-mix(in oklab, var(--color-base-content) 70%, transparent); }
 	.count.alert-count strong { color: var(--color-error); }

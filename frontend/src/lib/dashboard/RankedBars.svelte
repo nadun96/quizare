@@ -19,9 +19,9 @@
 </ol>
 
 <style>
-	.bars { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.75rem; }
-	.head { display: flex; justify-content: space-between; gap: 0.75rem; margin-bottom: 0.3rem; }
-	.name { min-width: 0; font-weight: 600; }
+	.bars { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.75rem; }
+	.head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 0.75rem; margin-bottom: 0.3rem; }
+	.name { flex: 1 1 8rem; min-width: 0; font-weight: 600; }
 	.figs { display: inline-flex; gap: 0.5rem; white-space: nowrap; font-variant-numeric: tabular-nums; }
 	.track { height: 10px; border-radius: 5px; background: var(--viz-accent-wash); overflow: hidden; }
 	.fill { height: 100%; border-radius: 5px; background: var(--viz-accent); }

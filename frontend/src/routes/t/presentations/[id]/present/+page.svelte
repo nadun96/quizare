@@ -161,21 +161,21 @@
 </div>
 
 <style>
-	.presenter { padding: 0.75rem 1rem 1rem; display: grid; gap: 0.75rem; max-width: 1600px; margin: 0 auto; }
+	.presenter { padding: 0.75rem 1rem 1rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.75rem; max-width: 1600px; margin: 0 auto; }
 	.bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; }
 	.code { font-family: ui-monospace, monospace; letter-spacing: 0.1em; font-size: 1.05rem; }
 	.dot { width: 0.5rem; height: 0.5rem; border-radius: 999px; background: currentColor; }
 	.grid-main { display: grid; grid-template-columns: minmax(0, 1fr) 20rem; gap: 1rem; align-items: start; }
 	@media (max-width: 900px) { .grid-main { grid-template-columns: minmax(0, 1fr); } }
-	.current { display: grid; gap: 0.75rem; }
+	.current { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.75rem; }
 	.current img { width: 100%; height: auto; max-height: calc(100vh - 11rem); object-fit: contain; background: #fff; border-radius: 0.75rem; border: 1px solid var(--color-base-300); }
 	.controls { display: flex; align-items: center; justify-content: center; gap: 1rem; }
-	.side { display: grid; gap: 0.75rem; }
+	.side { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.75rem; }
 	.next { width: 100%; height: auto; border-radius: 0.5rem; border: 1px solid var(--color-base-300); background: #fff; }
 	.counts { display: grid; grid-template-columns: 1fr 1fr; gap: 0.25rem 0.75rem; font-size: 0.9rem; }
 	.counts .ok strong { color: var(--color-success); }
 	.counts .warn strong { color: var(--color-warning); }
-	.people { list-style: none; margin: 0; padding: 0; max-height: 40vh; overflow-y: auto; display: grid; }
+	.people { list-style: none; margin: 0; padding: 0; max-height: 40vh; overflow-y: auto; display: grid; grid-template-columns: minmax(0, 1fr); }
 	.people li { display: flex; justify-content: space-between; gap: 0.5rem; padding: 0.3rem 0.4rem; border-left: 3px solid var(--color-success); }
 	.people li.off { border-left-color: var(--color-info); }
 	.people li.away { border-left-color: var(--color-warning); }

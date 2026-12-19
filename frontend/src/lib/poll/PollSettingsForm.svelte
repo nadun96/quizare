@@ -165,11 +165,11 @@
 </div>
 
 <style>
-	.block { display: grid; }
+	.block { display: grid; grid-template-columns: minmax(0, 1fr); }
 	.b-title { display: flex; align-items: center; gap: 0.45rem; margin: 0 0 0.25rem; font-size: 1rem; }
 	.b-title :global(svg) { color: var(--color-primary); }
 	.srow { display: grid; grid-template-columns: minmax(0, 13rem) minmax(0, 1fr); gap: 0.5rem 1.25rem; align-items: start; padding: 0.75rem 0; border-top: 1px solid var(--color-base-300); }
 	@media (max-width: 40rem) { .srow { grid-template-columns: minmax(0, 1fr); } }
-	.slabel { display: grid; gap: 0.15rem; padding-top: 0.4rem; }
-	.scontrol { display: grid; gap: 0.5rem; justify-items: start; min-width: 0; }
+	.slabel { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.15rem; padding-top: 0.4rem; }
+	.scontrol { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.5rem; justify-items: start; min-width: 0; }
 </style>
