@@ -43,16 +43,57 @@ export function byRole(people: GroupPerson[]): GroupPerson[] {
 	return [...people].sort((a, b) => rank(a.role) - rank(b.role) || a.name.localeCompare(b.name));
 }
 
+type Named = Pick<GroupPerson, 'name' | 'student_number'>;
+const low = (s: string | null | undefined) => (s ?? '').toLowerCase().replace(/\s+/g, ' ').trim();
+
 /**
- * Whether a student matches a search: by name or student ID, any part. Several
- * searches can be pasted at once, split by commas, semicolons or new lines,
- * and a student matching any of them matches (D-164).
+ * The students matching a search (D-191): every word of it somewhere in the
+ * name or student ID, in any order. Those whose ID or name starts with it
+ * come first, then those with a word that does; otherwise the given order.
  */
-export function matchesSearch(s: Pick<GroupPerson, 'name' | 'student_number'>, q: string): boolean {
-	const terms = q.split(/[,;\n]+/).map((t) => t.trim().toLowerCase()).filter(Boolean);
-	if (!terms.length) return true;
-	const hay = `${s.name} ${s.student_number ?? ''}`.toLowerCase();
-	return terms.some((t) => hay.includes(t));
+export function findStudents<T extends Named>(students: T[], q: string): T[] {
+	const text = low(q);
+	if (!text) return students;
+	const words = text.split(' ');
+	const rank = (s: T) => {
+		const name = low(s.name), num = low(s.student_number);
+		if (!words.every((w) => name.includes(w) || num.includes(w))) return -1;
+		if (num === text || name === text) return 0;
+		if (name.startsWith(text) || num.startsWith(text)) return 1;
+		return words.every((w) => name.split(' ').some((n) => n.startsWith(w))) ? 2 : 3;
+	};
+	return students
+		.map((s) => ({ s, r: rank(s) }))
+		.filter((x) => x.r >= 0)
+		.sort((x, y) => x.r - y.r)
+		.map((x) => x.s);
+}
+
+/**
+ * The students named in a pasted list (D-164): split by new lines, commas or
+ * semicolons. Tabs are columns of one row (from a spreadsheet), so one
+ * matching column is enough. An entry with no match, or several, is missing.
+ */
+export function pastedStudents<T extends Named>(students: T[], text: string): { found: T[]; missing: string[] } {
+	const one = (entry: string) => {
+		const e = low(entry);
+		const exact = students.filter((s) => low(s.student_number) === e);
+		if (exact.length === 1) return exact[0];
+		const named = students.filter((s) => low(s.name) === e);
+		if (named.length) return named.length === 1 ? named[0] : undefined;
+		const some = findStudents(students, entry);
+		return some.length === 1 ? some[0] : undefined;
+	};
+	const found = new Set<T>();
+	const missing: string[] = [];
+	for (const row of text.split(/[\n\r,;]+/)) {
+		const cells = row.split('\t').map((c) => c.trim()).filter(Boolean);
+		if (!cells.length) continue;
+		const hit = cells.map(one).find(Boolean);
+		if (hit) found.add(hit);
+		else missing.push(cells.join(' '));
+	}
+	return { found: [...found], missing };
 }
 
 /** The students in none of these groups. */
