@@ -797,7 +797,7 @@
 	.body.docked { grid-template-columns: minmax(0, 1fr) auto var(--panel-w); }
 	.stage { min-width: 0; min-height: 0; overflow-y: auto; padding: 0.75rem; display: flex; flex-direction: column; gap: 0.75rem; }
 	/* While in a breakout group, the group comes first and the main room shrinks (D-79). */
-	.main-room { display: grid; gap: 0.5rem; width: 100%; }
+	.main-room { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.5rem; width: 100%; }
 	/* The main video is as big as the window's height allows, with nothing to scroll. */
 	.main-room:not(.mini) { max-width: max(16rem, calc((100dvh - 13rem) * 16 / 9)); margin-inline: auto; }
 	.main-room.mini { max-width: 22rem; }

@@ -163,6 +163,6 @@
 </dialog>
 
 <style>
-	.pick { list-style: none; margin: 0; padding: 0.25rem 0; max-height: 14rem; overflow-y: auto; display: grid; gap: 0.35rem; }
+	.pick { list-style: none; margin: 0; padding: 0.25rem 0; max-height: 14rem; overflow-y: auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.35rem; }
 	fieldset { border: 0; padding: 0; margin: 0; }
 </style>

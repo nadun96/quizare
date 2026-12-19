@@ -95,7 +95,7 @@
 </dialog>
 
 <style>
-	.recs { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.25rem; }
+	.recs { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.25rem; }
 	.recs li { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; padding: 0.45rem 0; border-top: 1px solid var(--color-base-300); }
 	.recs li:first-child { border-top: 0; }
 </style>

@@ -192,7 +192,7 @@
 	.qcard { border-left: 4px solid var(--color-base-300); }
 	.qcard.ok { border-left-color: var(--color-success); }
 	.qtext { font-size: 1.05rem; }
-	.opts { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.4rem; }
+	.opts { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.4rem; }
 	.opts li { display: flex; align-items: center; gap: 0.75rem; padding: 0.55rem 0.75rem; border: 1px solid var(--color-base-300); }
 	.opts li.right { border-color: var(--color-success); background: color-mix(in oklab, var(--color-success) 10%, transparent); color: inherit; }
 	.pos { display: grid; place-items: center; flex: none; width: 1.6rem; height: 1.6rem; font-weight: 700; font-size: 0.8rem; border: 1px solid var(--color-base-300); }

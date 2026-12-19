@@ -60,13 +60,13 @@
 </div>
 
 <style>
-	.matrix { display: grid; gap: 0.5rem; }
+	.matrix { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.5rem; }
 	.mhead { display: none; }
 	.mrow { border: 1px solid var(--color-base-300); border-radius: var(--radius-box); padding: 0.6rem 0.75rem 0.75rem; margin: 0; }
 	.mlabel { font-weight: 600; padding: 0 0.25rem; }
-	.mcells { display: grid; gap: 0.35rem; }
+	.mcells { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.35rem; }
 	.mcell { display: flex; align-items: center; gap: 0.6rem; margin: 0; font-weight: 400; padding: 0.4rem 0.6rem; border-radius: var(--radius-field); min-height: 2.75rem; cursor: pointer; }
-	.mcell.text { display: grid; gap: 0.25rem; cursor: default; }
+	.mcell.text { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.25rem; cursor: default; }
 	.mcell.on { background: color-mix(in oklab, var(--color-primary) 10%, transparent); }
 	@media (min-width: 640px) {
 		.mhead, .mrow { display: grid; grid-template-columns: minmax(8rem, 1.3fr) repeat(var(--cols), minmax(0, 1fr)); align-items: center; gap: 0.25rem; }

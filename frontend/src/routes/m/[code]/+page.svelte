@@ -327,7 +327,7 @@
 </div>
 
 <style>
-	.slides-box { width: 100%; height: 100%; overflow: auto; display: grid; align-items: center; }
+	.slides-box { width: 100%; height: 100%; overflow: auto; display: grid; grid-template-columns: minmax(0, 1fr); align-items: center; }
 	.slides-panel { position: fixed; right: 0.75rem; top: 4rem; bottom: 5.5rem; width: min(24rem, calc(100vw - 1.5rem)); overflow: auto; z-index: 30; }
 	.look-root.classic { background: none; }
 	.look-root:not(.classic) { min-height: 100dvh; }

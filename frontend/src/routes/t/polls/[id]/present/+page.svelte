@@ -449,7 +449,7 @@
 		.keys { margin-bottom: 0.4rem; }
 	}
 	.side-title { display: block; font-size: 1.1rem; font-weight: 650; }
-	.join-card, .people-card { display: grid; gap: 0.5rem; padding: 0.9rem; margin: 0 1.5rem 1rem; min-width: 0; }
+	.join-card, .people-card { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.5rem; padding: 0.9rem; margin: 0 1.5rem 1rem; min-width: 0; }
 	.join-card { justify-items: center; text-align: center; }
 	@media (max-width: 1179px) { .join-card { display: none; } .layout .main { order: 0; } .layout .people-card { order: 1; } }
 	.mini-qr { width: 150px; max-width: 100%; }
@@ -460,9 +460,9 @@
 	.code-inline { letter-spacing: 0.08em; }
 	.main { flex: 1; width: 100%; min-width: 0; max-width: 78rem; margin: 0 auto; padding: 2rem 1.5rem 1rem; }
 	.question :global(.q-title) { font-size: clamp(1.6rem, 1rem + 2.2vw, 2.75rem); font-weight: 650; line-height: 1.2; margin: 0.25rem 0 0; }
-	.boards { display: grid; gap: 2rem; }
+	.boards { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2rem; }
 	@media (min-width: 1000px) { .boards { grid-template-columns: 1.4fr 1fr; } }
-	.board-view { display: grid; gap: 0.75rem; }
+	.board-view { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.75rem; }
 	.board-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; }
 	.pick { display: flex; flex-wrap: wrap; gap: 0.35rem; align-items: center; }
 	.gdot { width: 0.6rem; height: 0.6rem; border-radius: 999px; display: inline-block; }

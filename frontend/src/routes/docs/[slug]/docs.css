@@ -19,8 +19,8 @@
 .doc li + li { margin-top: 0.2rem; }
 .doc img { max-width: 100%; }
 .doc .pager { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-top: 3rem; }
-.doc .pager a { text-decoration: none; color: inherit; display: grid; gap: 0.2rem; }
-.toc { position: sticky; top: 1rem; align-self: start; display: grid; gap: 0.3rem; font-size: 0.85rem; max-height: calc(100dvh - 2rem); overflow-y: auto; }
+.doc .pager a { text-decoration: none; color: inherit; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.2rem; }
+.toc { position: sticky; top: 1rem; align-self: start; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.3rem; font-size: 0.85rem; max-height: calc(100dvh - 2rem); overflow-y: auto; }
 .toc a { text-decoration: none; color: var(--muted); }
 .toc a:hover { color: var(--accent); }
 .toc a.sub { padding-left: 0.8rem; }

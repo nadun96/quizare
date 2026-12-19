@@ -170,7 +170,7 @@
 {/if}
 
 <style>
-	.opts { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.35rem; }
+	.opts { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.35rem; }
 	.chart { position: relative; }
 	.chart svg { width: 100%; height: auto; display: block; overflow: visible; }
 	.grid { stroke: var(--color-base-300); stroke-width: 1; }

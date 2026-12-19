@@ -118,7 +118,7 @@
 
 <style>
 	.chat { min-height: 0; }
-	.msgs { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.5rem; max-height: 50vh; overflow-y: auto; }
+	.msgs { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.5rem; max-height: 50vh; overflow-y: auto; }
 	.msgs li { padding: 0.4rem 0.6rem; border-radius: 0.6rem; background: var(--color-base-200); }
 	.msgs li.mine { background: color-mix(in oklab, var(--color-primary) 12%, var(--color-base-100)); }
 	.text { white-space: pre-wrap; overflow-wrap: anywhere; }

@@ -315,7 +315,7 @@
 </ToonPage>
 
 <style>
-	.lb-grid { display: grid; gap: 1.5rem; }
+	.lb-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.5rem; }
 	@media (min-width: 900px) { .lb-grid.two { grid-template-columns: 1fr 1fr; } }
 	.stats-grid { display: grid; gap: 0.75rem; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); }
 	.q-num { width: 1.75rem; height: 1.75rem; border-radius: 999px; display: grid; place-items: center; font-weight: 700; font-size: 0.85rem; background: var(--color-base-200); }

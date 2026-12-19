@@ -105,7 +105,7 @@
 	.lead { font-size: 1.125rem; line-height: 1.55; color: var(--color-muted); max-width: 34rem; margin: 0; }
 
 	/* The scene: the projector, with the phone in front of it. */
-	.scene { display: grid; }
+	.scene { display: grid; grid-template-columns: minmax(0, 1fr); }
 	.board { background: var(--color-base-100); border: 1px solid var(--color-base-300); border-radius: var(--radius-box); overflow: hidden; box-shadow: 0 1px 2px rgb(0 0 0 / 0.04), 0 12px 32px -12px rgb(0 0 0 / 0.18); }
 	.board-bar { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: 0.6rem 1rem; font-size: 0.85rem; font-weight: 650; border-bottom: 1px solid var(--color-base-300); background: var(--color-base-200); }
 	.joined { display: inline-flex; align-items: center; gap: 0.4rem; color: var(--color-success); font-weight: 600; }
@@ -117,18 +117,18 @@
 	.face:first-child { margin-left: 0; }
 	.more { margin-left: 0.5rem; font-size: 0.8rem; color: var(--color-muted); font-weight: 600; }
 	.qr { width: clamp(5.5rem, 26%, 9rem); flex: none; fill: var(--color-base-content); }
-	.code-block { display: grid; gap: 0.35rem; min-width: 0; }
+	.code-block { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.35rem; min-width: 0; }
 	.code-label { font-size: 0.85rem; color: var(--color-muted); }
 	/* The join code is the handshake between board and phone: set large, wide, in tabular figures. */
 	.code { font-size: clamp(1.9rem, 1rem + 3.4vw, 3.4rem); font-weight: 800; letter-spacing: 0.14em; line-height: 1; font-variant-numeric: tabular-nums; color: var(--color-base-content); }
 
-	.phone { position: relative; justify-self: end; margin: -4.25rem 1.25rem 0 0; width: clamp(12rem, 46%, 15rem); padding: 0.85rem 0.85rem 0.95rem; border-radius: 1.6rem; background: var(--color-base-100); border: 1px solid var(--color-base-300); outline: 0.4rem solid var(--color-base-content); outline-offset: -1px; box-shadow: 0 24px 40px -18px rgb(0 0 0 / 0.45); display: grid; gap: 0.55rem; font-size: 0.8rem; }
+	.phone { position: relative; justify-self: end; margin: -4.25rem 1.25rem 0 0; width: clamp(12rem, 46%, 15rem); padding: 0.85rem 0.85rem 0.95rem; border-radius: 1.6rem; background: var(--color-base-100); border: 1px solid var(--color-base-300); outline: 0.4rem solid var(--color-base-content); outline-offset: -1px; box-shadow: 0 24px 40px -18px rgb(0 0 0 / 0.45); display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.55rem; font-size: 0.8rem; }
 	.phone-top { display: flex; justify-content: space-between; align-items: center; font-weight: 650; }
 	.timer { padding: 0.1rem 0.5rem; border-radius: 999px; border: 1px solid var(--color-base-300); font-variant-numeric: tabular-nums; }
 	.phone-bar { height: 0.2rem; border-radius: 999px; background: var(--color-base-300); overflow: hidden; }
 	.phone-bar i { display: block; height: 100%; width: 37.5%; background: var(--color-primary); }
 	.phone-q { margin: 0.15rem 0 0; font-weight: 600; line-height: 1.35; }
-	.opts { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.35rem; }
+	.opts { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.35rem; }
 	.opts li { display: flex; align-items: center; gap: 0.5rem; padding: 0.4rem 0.5rem; border-radius: 0.6rem; border: 1px solid var(--color-base-300); }
 	.opts b { display: grid; place-items: center; width: 1.3rem; height: 1.3rem; border-radius: 999px; font-size: 0.7rem; background: var(--color-base-200); }
 	.opts .picked { border-color: var(--color-primary); background: color-mix(in oklab, var(--color-primary) 10%, var(--color-base-100)); font-weight: 600; }

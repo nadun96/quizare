@@ -297,7 +297,7 @@
 
 <style>
 	.thumbs { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr)); gap: 0.75rem; }
-	.thumbs li { display: grid; gap: 0.35rem; min-width: 0; }
+	.thumbs li { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.35rem; min-width: 0; }
 	.thumbs img { width: 100%; height: auto; border-radius: 0.5rem; border: 1px solid var(--color-base-300); background: #fff; }
 	.thumbs span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 </style>

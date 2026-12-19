@@ -293,7 +293,7 @@
 	.b-title :global(svg) { color: var(--color-primary); }
 	.srow { display: grid; grid-template-columns: minmax(0, 15rem) minmax(0, 1fr); gap: 0.5rem 1.25rem; align-items: start; padding: 0.75rem 0; border-top: 1px solid var(--color-base-300); }
 	@media (max-width: 40rem) { .srow { grid-template-columns: minmax(0, 1fr); } }
-	.slabel { display: grid; gap: 0.15rem; padding-top: 0.3rem; }
+	.slabel { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.15rem; padding-top: 0.3rem; }
 	.scontrol { display: grid; gap: 0.35rem; justify-items: stretch; min-width: 0; }
 	.redirect { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem 0.6rem; padding: 0.6rem 0.75rem; border-radius: 0.6rem; background: var(--color-base-200); }
 	.redirect code { min-width: 0; flex: 1 1 14rem; font-size: 0.85rem; }

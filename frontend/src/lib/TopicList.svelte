@@ -64,7 +64,7 @@
 </form>
 
 <style>
-	.topics { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.25rem; }
+	.topics { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.25rem; }
 	.topics li { display: flex; align-items: center; gap: 0.5rem; border-radius: var(--radius-field); }
 	.topics li:hover { background: var(--color-base-200); }
 	.topic { flex: 1; min-width: 0; display: flex; align-items: center; gap: 0.5rem; padding: 0.55rem 0.5rem; color: var(--color-base-content); text-decoration: none; font-weight: 600; }

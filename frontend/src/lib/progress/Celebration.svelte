@@ -65,7 +65,7 @@
 	.spark { position: absolute; left: -3px; top: -3px; width: 6px; height: 6px; background: var(--color-accent); opacity: 0; }
 	.spark-arm:nth-child(3n) .spark { background: var(--color-primary); }
 	.spark-arm:nth-child(4n) .spark { background: var(--color-success); }
-	.earned { list-style: none; margin: 1rem 0 0; padding: 0; display: grid; gap: 0.6rem; }
+	.earned { list-style: none; margin: 1rem 0 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.6rem; }
 	.earned li { display: flex; align-items: center; gap: 0.75rem; }
 	.disc { display: grid; place-items: center; flex: none; width: 2.25rem; height: 2.25rem; border-radius: 9999px; background: var(--color-accent); color: var(--color-accent-content); }
 </style>
