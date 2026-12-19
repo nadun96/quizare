@@ -235,9 +235,9 @@
 	.b-title :global(svg) { color: var(--color-primary); }
 	.srow { display: grid; grid-template-columns: minmax(0, 15rem) minmax(0, 1fr); gap: 0.5rem 1.25rem; align-items: start; padding: 0.75rem 0; border-top: 1px solid var(--color-base-300); }
 	@media (max-width: 40rem) { .srow { grid-template-columns: minmax(0, 1fr); } }
-	.slabel { display: grid; gap: 0.15rem; padding-top: 0.3rem; }
+	.slabel { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.15rem; padding-top: 0.3rem; }
 	.scontrol { display: grid; gap: 0.35rem; justify-items: stretch; min-width: 0; }
-	.steps-list { list-style: none; margin: 0.75rem 0 0; padding: 0; display: grid; gap: 0.4rem; }
+	.steps-list { list-style: none; margin: 0.75rem 0 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.4rem; }
 	.steps-list li { display: flex; gap: 0.5rem; align-items: flex-start; }
 	.steps-list li :global(svg) { color: var(--color-success); flex: none; margin-top: 0.15rem; }
 	.steps-list li.bad :global(svg) { color: var(--color-error); }

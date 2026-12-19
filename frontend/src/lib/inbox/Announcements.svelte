@@ -201,5 +201,5 @@
 
 <style>
 	.unread { border-left: 4px solid var(--color-primary); }
-	.readers { list-style: none; margin: 0; padding: 0.5rem 0.75rem; border-radius: var(--radius-box); background: var(--color-base-200); display: grid; gap: 0.25rem; max-height: 18rem; overflow-y: auto; }
+	.readers { list-style: none; margin: 0; padding: 0.5rem 0.75rem; border-radius: var(--radius-box); background: var(--color-base-200); display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.25rem; max-height: 18rem; overflow-y: auto; }
 </style>

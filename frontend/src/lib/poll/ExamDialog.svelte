@@ -136,7 +136,7 @@
 
 <style>
 	.presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: 0.5rem; }
-	.preset { display: grid; gap: 0.1rem; text-align: left; padding: 0.6rem 0.75rem; border: 1.5px solid var(--color-base-300); border-radius: var(--radius-field); background: var(--color-base-100); cursor: pointer; }
+	.preset { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.1rem; text-align: left; padding: 0.6rem 0.75rem; border: 1.5px solid var(--color-base-300); border-radius: var(--radius-field); background: var(--color-base-100); cursor: pointer; }
 	.preset.on { border-color: var(--color-primary); background: color-mix(in oklab, var(--color-primary) 8%, var(--color-base-100)); }
 	.rules { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: 0.5rem 1rem; }
 	.rules label { margin: 0; font-size: 0.85rem; }

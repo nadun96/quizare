@@ -126,7 +126,7 @@
 	.bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; padding: 0.9rem 1.5rem; background: var(--color-base-100); border-bottom: 1px solid var(--color-base-300); }
 	.title { font-size: clamp(1.3rem, 1rem + 1.5vw, 2rem); font-weight: 750; }
 	.main { flex: 1; width: 100%; max-width: 80rem; margin: 0 auto; padding: 1.5rem; }
-	.boards { display: grid; gap: 2rem; }
+	.boards { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2rem; }
 	@media (min-width: 1000px) { .boards.two { grid-template-columns: 1fr 1fr; } }
 	.board-h { display: flex; align-items: center; gap: 0.5rem; margin: 0 0 0.75rem; font-size: 1.4rem; }
 	.center-box { margin: auto; display: grid; justify-items: center; gap: 0.75rem; padding: 3rem 1.5rem; text-align: center; }

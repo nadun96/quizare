@@ -127,8 +127,8 @@
 </div>
 
 <style>
-	.viewer { max-width: 1100px; display: grid; gap: 1rem; }
-	.stage { display: grid; gap: 0.75rem; background: var(--color-base-100); border: 1px solid var(--color-base-300); border-radius: 1rem; padding: 0.75rem; }
+	.viewer { max-width: 1100px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+	.stage { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.75rem; background: var(--color-base-100); border: 1px solid var(--color-base-300); border-radius: 1rem; padding: 0.75rem; }
 	.stage img { width: 100%; height: auto; max-height: 75vh; object-fit: contain; border-radius: 0.5rem; background: #fff; }
 	.controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.75rem; }
 	.stage.full { border-radius: 0; border: 0; padding: 0.5rem; background: #000; grid-template-rows: 1fr auto; height: 100vh; }

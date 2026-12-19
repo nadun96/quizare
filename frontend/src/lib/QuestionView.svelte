@@ -264,7 +264,7 @@
 
 <style>
 	.question :global(.qtext) { font-size: 1.1rem; }
-	.lettered { list-style: none; margin: 0; padding: 0.5rem 0.75rem; display: grid; gap: 0.35rem; background: var(--color-base-200); }
+	.lettered { list-style: none; margin: 0; padding: 0.5rem 0.75rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.35rem; background: var(--color-base-200); }
 	.lettered li { display: flex; gap: 0.6rem; align-items: baseline; }
 	.lettered b { flex: none; min-width: 1.2rem; }
 	.math-preview { padding: 0.5rem 0.75rem; border-left: 3px solid var(--color-primary); background: var(--color-base-200); white-space: pre-wrap; }
@@ -274,7 +274,7 @@
 	.small-res { max-height: 80px; }
 	/* Answer tiles: 56 px targets, a letter marker (A, B, C…) so options can be
 	   named aloud and told apart without colour, and a check when selected. */
-	.choices { display: grid; gap: 0.625rem; }
+	.choices { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.625rem; }
 	.choice { display: flex; gap: 0.875rem; align-items: center; font-weight: 400; font-size: 1.05rem; line-height: 1.45; padding: 0.75rem 1rem; border: 1.5px solid var(--color-base-300); border-radius: var(--radius-box); background: var(--color-base-100); min-height: 3.5rem; margin: 0; cursor: pointer; transition: border-color var(--motion-fast), background-color var(--motion-fast), transform var(--motion-fast) var(--ease-out), box-shadow var(--motion-fast); }
 	.choice:hover { border-color: color-mix(in oklab, var(--color-primary) 45%, var(--color-base-300)); }
 	.choice:active { transform: scale(0.99); }
@@ -288,12 +288,12 @@
 	.choice-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 	.match { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0.5rem 0.75rem; align-items: center; margin-bottom: 0.625rem; }
 	@media (max-width: 480px) { .match { grid-template-columns: 1fr; gap: 0.25rem; margin-bottom: 1rem; } }
-	.drag-list { padding: 0; list-style: none; display: grid; gap: 0.5rem; }
+	.drag-list { padding: 0; list-style: none; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.5rem; }
 	.drag-item { padding: 0.75rem 1rem; min-height: 3rem; display: flex; align-items: center; border: 1.5px solid var(--color-base-300); border-radius: var(--radius-field); background: var(--color-base-100); cursor: grab; touch-action: none; user-select: none; transition: box-shadow var(--motion-fast), border-color var(--motion-fast); }
 	.drag-item.fixed { cursor: default; }
 	.drag-item:hover { border-color: color-mix(in oklab, var(--color-primary) 45%, var(--color-base-300)); }
 	:global(.sortable-chosen) { box-shadow: 0 8px 24px -8px color-mix(in oklab, var(--color-base-content) 35%, transparent); border-color: var(--color-primary) !important; }
-	.drag-pool, .zone-drop { min-height: 3.5rem; padding: 0.5rem; border: 2px dashed var(--color-field); border-radius: var(--radius-box); display: grid; gap: 0.5rem; transition: background-color var(--motion-fast); }
+	.drag-pool, .zone-drop { min-height: 3.5rem; padding: 0.5rem; border: 2px dashed var(--color-field); border-radius: var(--radius-box); display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.5rem; transition: background-color var(--motion-fast); }
 	.zone-drop:has(:global(.sortable-ghost)) { background: color-mix(in oklab, var(--color-primary) 6%, transparent); }
 	.essay { font-size: 1.05rem; line-height: 1.6; }
 	.zones { display: grid; gap: 0.75rem; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); }

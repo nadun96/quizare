@@ -56,8 +56,8 @@
 </div>
 
 <style>
-	.lb { display: grid; gap: 0.5rem; }
-	.rows { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.35rem; }
+	.lb { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.5rem; }
+	.rows { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.35rem; }
 	.row { display: grid; grid-template-columns: 2rem minmax(0, 1fr) auto auto; gap: 0.75rem; align-items: center; padding: 0.5rem 0.75rem; border-radius: var(--radius-box); background: var(--color-base-100); border: 1px solid var(--color-base-300); }
 	.row.me { border-color: var(--color-primary); background: color-mix(in oklab, var(--color-primary) 8%, var(--color-base-100)); }
 	.pos { width: 2rem; height: 2rem; border-radius: 999px; display: grid; place-items: center; font-weight: 750; background: var(--color-base-200); }

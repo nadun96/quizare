@@ -222,12 +222,12 @@
 </div>
 
 <style>
-	.learn { max-width: 1040px; display: grid; gap: 1rem; }
+	.learn { max-width: 1040px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
 	/* Newspaper style (D-107): serif type, a masthead, ruled columns for long
 	   text on wide screens, a drop cap, square everything. Sinhala and Tamil
 	   fall back to their own serif faces. */
 	.learn { --paper-serif: 'Iowan Old Style', 'Charter', 'Georgia', 'Cambria', 'Noto Serif Sinhala', 'Iskoola Pota', 'Noto Serif Tamil', 'Latha', serif; }
-	.masthead { border-top: 4px solid var(--color-base-content); border-bottom: 1px solid var(--color-base-content); box-shadow: 0 3px 0 var(--color-base-200), 0 4px 0 var(--color-base-content); padding: 0.9rem 0 0.8rem; margin-bottom: 0.4rem; display: grid; gap: 0.45rem; }
+	.masthead { border-top: 4px solid var(--color-base-content); border-bottom: 1px solid var(--color-base-content); box-shadow: 0 3px 0 var(--color-base-200), 0 4px 0 var(--color-base-content); padding: 0.9rem 0 0.8rem; margin-bottom: 0.4rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.45rem; }
 	.kicker { margin: 0; font-size: 0.75rem; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: var(--color-primary); }
 	.headline { margin: 0; font-family: var(--paper-serif); font-size: clamp(1.9rem, 4.2vw, 3.1rem); line-height: 1.08; font-weight: 700; letter-spacing: -0.015em; text-wrap: balance; }
 	.standfirst { margin: 0; font-family: var(--paper-serif); font-size: clamp(1.05rem, 1.8vw, 1.3rem); line-height: 1.45; font-style: italic; color: color-mix(in oklab, var(--color-base-content) 78%, transparent); max-width: 46rem; text-wrap: pretty; }
@@ -253,7 +253,7 @@
 	.dot.done { background: color-mix(in oklab, var(--color-success) 18%, var(--color-base-100)); border-color: var(--color-success); }
 	.dot.here { background: var(--color-primary); color: var(--color-primary-content); border-color: var(--color-primary); }
 	.dot:disabled { opacity: 0.45; cursor: not-allowed; }
-	.question { display: grid; gap: 0.6rem; padding-top: 1rem; border-top: 2px solid var(--color-base-content); }
+	.question { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.6rem; padding-top: 1rem; border-top: 2px solid var(--color-base-content); }
 	.mark { display: flex; gap: 0.6rem; align-items: flex-start; padding: 0.75rem 0.9rem; border-radius: 0.75rem; background: color-mix(in oklab, var(--color-error) 10%, var(--color-base-100)); }
 	.mark.right { background: color-mix(in oklab, var(--color-success) 12%, var(--color-base-100)); }
 	.mark.pending { background: var(--color-base-200); }

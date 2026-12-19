@@ -17,7 +17,7 @@
 {#if exams.length}
 	<section class="card card-border bg-base-100 p-4 shadow-sm" aria-label={tr("Exams from this poll")}>
 		<h2 class="m-0 mb-2 text-base font-semibold">{tr("Exams from this poll")}</h2>
-		<ul class="list-none m-0 p-0 grid gap-2">
+		<ul class="list-none m-0 p-0 grid grid-cols-1 gap-2">
 			{#each exams as q (q.id)}
 				<li class="flex flex-wrap items-center gap-2"><Icon name="check-circle" size={16} /><a class="link font-semibold" href={'/t/quizzes/' + q.id}>{q.title}</a>
 					<span class="small muted">{count(q.question_count, 'question')} · {count(q.total_marks, 'mark')}{q.created_at ? ' · ' + new Date(q.created_at).toLocaleDateString(localeTag()) : ''}</span>

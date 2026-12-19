@@ -138,7 +138,7 @@
 	.fresh { display: flex; gap: 1rem; align-items: center; padding: 0.85rem; border-radius: var(--radius-box); background: color-mix(in oklab, var(--color-success) 9%, var(--color-base-100)); border: 1px solid color-mix(in oklab, var(--color-success) 35%, var(--color-base-300)); }
 	@media (max-width: 520px) { .fresh { flex-direction: column; align-items: stretch; } .qr { align-self: center; } }
 	.qr { background: #fff; padding: 0.4rem; border-radius: 0.6rem; flex: none; }
-	.links { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.3rem; }
+	.links { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.3rem; }
 	.link { display: flex; align-items: center; gap: 0.5rem; padding: 0.45rem 0.6rem; border-radius: var(--radius-box); border: 1px solid var(--color-base-300); }
 	.link.off { opacity: 0.6; }
 </style>

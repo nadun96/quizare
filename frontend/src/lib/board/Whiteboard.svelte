@@ -365,7 +365,7 @@
 </div>
 
 <style>
-	.wb { display: grid; gap: 0.5rem; }
+	.wb { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.5rem; }
 	/* Full screen: above the page and its menus (z-40), below messages (z-50). */
 	.wb.full {
 		position: fixed; inset: 0; z-index: 45; align-content: start; overflow: auto;

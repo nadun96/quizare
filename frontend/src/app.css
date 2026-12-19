@@ -235,17 +235,18 @@
 	.alert.info { --alert-color: var(--color-info); }
 }
 
-@layer components {
-	/* Tab bars scroll sideways on phones instead of wrapping. */
-	.tabs-scroll { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; margin-bottom: 1rem; }
-	.tabs-scroll > .tab { white-space: nowrap; min-height: 2.75rem; height: auto; font-weight: 600; }
-}
-
 /*
  * Overrides of daisyUI components. daisyUI sits in nested layers inside
  * `utilities`, so these must live in `utilities` itself to win.
  */
 @layer utilities {
+	/* Tab bars scroll sideways on phones instead of wrapping. */
+	.tabs-scroll { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; margin-bottom: 1rem; }
+	.tabs-scroll > .tab { flex: none; white-space: nowrap; min-height: 2.75rem; height: auto; font-weight: 600; }
+
+	/* On phones there is nothing to hover with, and a hidden tooltip near the edge would widen the page. */
+	@media (max-width: 639px) { .tooltip::before, .tooltip::after { display: none; } }
+
 	/* Form fields: daisyUI's look with a 3:1 border and 44 px touch height. */
 	.input, .select, .textarea { --input-color: var(--color-field); font-size: 1rem; }
 	.input, .select { min-height: 2.75rem; height: auto; }

@@ -111,9 +111,9 @@
 	.b-title :global(svg) { color: var(--color-primary); }
 	.srow { display: grid; grid-template-columns: minmax(0, 15rem) minmax(0, 1fr); gap: 0.5rem 1.25rem; align-items: start; padding: 0.75rem 0; border-top: 1px solid var(--color-base-300); }
 	@media (max-width: 40rem) { .srow { grid-template-columns: minmax(0, 1fr); } }
-	.slabel { display: grid; gap: 0.15rem; padding-top: 0.3rem; }
+	.slabel { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.15rem; padding-top: 0.3rem; }
 	.scontrol { display: grid; gap: 0.35rem; justify-items: stretch; min-width: 0; }
-	.steps-list { margin: 0.25rem 0 0; padding-left: 1.25rem; display: grid; gap: 0.4rem; }
+	.steps-list { margin: 0.25rem 0 0; padding-left: 1.25rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.4rem; }
 	.copy { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; margin-top: 0.3rem; padding: 0.35rem 0.6rem; border-radius: 0.5rem; background: var(--color-base-200); }
 	.copy code { min-width: 0; flex: 1 1 12rem; overflow-wrap: anywhere; }
 </style>

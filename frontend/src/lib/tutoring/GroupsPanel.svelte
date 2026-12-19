@@ -176,9 +176,9 @@
 </section>
 
 <style>
-	.group { display: grid; gap: 0.35rem; padding: 0.6rem; border: 1px solid var(--color-base-300); border-radius: 0.6rem; }
+	.group { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.35rem; padding: 0.6rem; border: 1px solid var(--color-base-300); border-radius: 0.6rem; }
 	.group.help { border-color: var(--color-warning); }
 	.group.here { background: color-mix(in oklab, var(--color-primary) 8%, var(--color-base-100)); }
-	.members { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.2rem; }
+	.members { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.2rem; }
 	.members li { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; font-size: 0.875rem; }
 </style>
