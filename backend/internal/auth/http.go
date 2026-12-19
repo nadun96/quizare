@@ -45,7 +45,14 @@ func (s *Service) Middleware(next http.Handler) http.Handler {
 				return
 			}
 			if ok {
-				r = r.WithContext(WithUser(r.Context(), u))
+				ctx := r.Context()
+				if u.Acting != nil { // an admin as a teacher (D-186)
+					if ctx, err = s.actAs(r, u); err != nil {
+						httpx.WriteError(w, r, err)
+						return
+					}
+				}
+				r = r.WithContext(WithUser(ctx, u))
 			}
 		}
 		next.ServeHTTP(w, r)
@@ -106,6 +113,7 @@ func (s *Service) Routes(r chi.Router) {
 	}))
 	r.Method("POST", "/logout", httpx.Handler(s.handleLogout))
 	r.Method("GET", "/me", httpx.Handler(s.handleMe))
+	r.Method("POST", "/acting/stop", httpx.Handler(s.handleStopActing)) // an admin stops viewing as a teacher (D-186)
 	r.Method("DELETE", "/me", httpx.Handler(s.handleDeleteMe))
 	s.accountRoutes(r)
 	s.emailRoutes(r)
@@ -127,6 +135,8 @@ func (s *Service) AdminRoutes(r chi.Router) {
 	// How fast people may sign in: admins only, like other server settings (D-126).
 	r.With(RequireRole(RoleAdmin)).Method("GET", "/sign-in-limits", httpx.Handler(s.handleGetSignInLimits))
 	r.With(RequireRole(RoleAdmin)).Method("PUT", "/sign-in-limits", httpx.Handler(s.handleSetSignInLimits))
+	// Opening the platform as a teacher: admins only (D-186).
+	r.With(s.AdminOnly()).Method("POST", "/users/{id}/act", httpx.Handler(s.handleStartActing))
 	s.managerRoutes(r)
 }
 

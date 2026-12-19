@@ -29,6 +29,15 @@ func actorRole(ctx context.Context) any {
 	return nil
 }
 
+type actingKey struct{}
+
+// WithActingAdmin marks the request as an admin's, acting as a teacher
+// (D-186): its events are logged in the admin's name, with the teacher in
+// the details as "acting_as".
+func WithActingAdmin(ctx context.Context, adminID string) context.Context {
+	return context.WithValue(WithActorRole(ctx, "admin"), actingKey{}, adminID)
+}
+
 // Log writes one audit event. actorID may be "" for system actions.
 func Log(ctx context.Context, db Execer, actorID, action, targetType, targetID string, details any) error {
 	var b []byte
@@ -39,6 +48,18 @@ func Log(ctx context.Context, db Execer, actorID, action, targetType, targetID s
 		}
 	} else {
 		b = []byte("{}")
+	}
+	if admin, _ := ctx.Value(actingKey{}).(string); admin != "" && actorID != "" && actorID != admin {
+		d := map[string]any{}
+		if json.Unmarshal(b, &d) != nil || d == nil {
+			d = map[string]any{"details": json.RawMessage(b)}
+		}
+		d["acting_as"] = actorID
+		var err error
+		if b, err = json.Marshal(d); err != nil {
+			return err
+		}
+		actorID = admin
 	}
 	var actor any
 	if actorID != "" {
