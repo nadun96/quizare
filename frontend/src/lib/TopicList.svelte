@@ -10,6 +10,7 @@
 	import { deleteWithContents } from './deleting';
 	import { promptDialog } from './ui/dialog.svelte';
 	import Pager from './ui/Pager.svelte';
+	import { views } from './ui/views.svelte';
 	import { toast } from './ui/toast.svelte';
 
 	let { moduleId }: { moduleId: string } = $props();
@@ -43,7 +44,7 @@
 </script>
 
 {#if list.rows.length}
-	<ul class="topics">
+	<ul class="topics" class:cards={views.of('topics', 'list') === 'cards'}>
 		{#each list.rows as t (t.id)}
 			<li>
 				<a class="topic" href={'/t/topics/' + t.id + '?name=' + encodeURIComponent(t.name)}><Icon name="book" size={16} /><span class="truncate">{t.name}</span></a>
@@ -67,6 +68,8 @@
 	.topics { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.25rem; }
 	.topics li { display: flex; align-items: center; gap: 0.5rem; border-radius: var(--radius-field); }
 	.topics li:hover { background: var(--color-base-200); }
+	.topics.cards { gap: 0.6rem; grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr)); }
+	.topics.cards li { padding: 0.35rem 0.5rem; border: 1px solid var(--color-base-300); background: var(--color-base-100); }
 	.topic { flex: 1; min-width: 0; display: flex; align-items: center; gap: 0.5rem; padding: 0.55rem 0.5rem; color: var(--color-base-content); text-decoration: none; font-weight: 600; }
 	.topic :global(svg) { color: var(--color-primary); flex: none; }
 	.topic:hover span { text-decoration: underline; }

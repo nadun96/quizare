@@ -3,6 +3,9 @@
 	import { stopActing } from '$lib/acting';
 	import { tr } from '$lib/i18n/i18n.svelte';
 	import '../app.css';
+	import '@fontsource-variable/fredoka';
+	import '$lib/poll/toon.css';
+	import '$lib/ui/toon-app.css';
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
 	import { goto, afterNavigate } from '$app/navigation';

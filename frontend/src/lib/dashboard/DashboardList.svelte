@@ -5,6 +5,7 @@
 	import { urlState } from '../urlstate';
 	import Icon from '../ui/Icon.svelte';
 	import Pager from '../ui/Pager.svelte';
+	import { views } from '../ui/views.svelte';
 	import Skeleton from '../ui/Skeleton.svelte';
 	import { KIND, tone, when, type Item, type ListName } from './dashboard';
 	import { t } from '../i18n/i18n.svelte';
@@ -26,7 +27,7 @@
 	{:else if !list.rows.length}
 		<p class="m-0 small muted">{empty}</p>
 	{:else}
-		<ul class="m-0 p-0 list-none">
+		<ul class="m-0 p-0 list-none" class:cards={views.of('dashboard', 'list') === 'cards'}>
 			{#each list.rows as it (it.kind + it.id)}
 				<li class="row-item">
 					<span class="kind tone-{tone(it.status)}" aria-hidden="true"><Icon name={KIND[it.kind].icon} size={18} /></span>
@@ -49,6 +50,9 @@
 <style>
 	.row-item { display: flex; align-items: flex-start; gap: 0.75rem; padding: 0.6rem 0; border-top: 1px solid var(--color-base-200); }
 	.row-item:first-child { border-top: none; }
+	.cards { display: grid; gap: 0.6rem; grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr)); }
+	.cards .row-item, .cards .row-item:first-child { padding: 0.75rem; border: 1px solid var(--color-base-300); border-radius: var(--radius-box); }
+	.cards .title { white-space: normal; }
 	.kind { flex: none; display: grid; place-items: center; width: 2.1rem; height: 2.1rem; border-radius: 0.6rem; background: var(--color-base-200); }
 	.title { display: block; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 	a.title { color: var(--color-base-content); text-decoration: none; }

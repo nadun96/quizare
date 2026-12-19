@@ -24,6 +24,7 @@
 	import { Paged } from '$lib/paged.svelte';
 	import { urlState } from '$lib/urlstate';
 	import Pager from '$lib/ui/Pager.svelte';
+	import ViewToggle from '$lib/ui/ViewToggle.svelte';
 	import TopicList from '$lib/TopicList.svelte';
 	import ClassroomFiles from '$lib/drive/ClassroomFiles.svelte';
 
@@ -138,6 +139,7 @@ if (!(await confirmDialog({ title: tr("Generate a new join code?"), body: tr("Th
 		</div>
 
 		{#if tab === 'content'}
+			{#if modules.rows.length}<div class="flex justify-end"><ViewToggle name="topics" usual="list" /></div>{/if}
 			{#each modules.rows as m (m.id)}
 				<div class="card card-border bg-base-100 shadow-sm p-4 sm:p-6 vstack">
 					<div class="row"><h3 style="margin:0">{m.name}</h3><span class="spacer"></span>

@@ -1,0 +1,36 @@
+/* The cartoon look on every page (D-188), when someone picks it in Display
+   settings: <html> has the toon class, so lib/poll/toon.css styles the panels
+   and controls, and this file the parts only the whole app has. */
+html.toon {
+	min-height: 100%;
+	--color-base-300: #a9bbe4; /* dividers inside a panel; the panels' own edges are ink */
+	background: linear-gradient(var(--toon-sky), #e9f7ff 60%, #fff) no-repeat, #fff;
+}
+html.toon body { background: transparent; color: inherit; font-family: inherit; }
+
+/* The bar, its menus and the phone's tab bar. */
+html.toon .topbar { background: #fff; backdrop-filter: none; border-bottom: var(--toon-line); }
+html.toon .pill { background: #fff; border: 2px solid var(--toon-ink); }
+html.toon .pill-mark { background: #ffc72e; box-shadow: 0 0 0 2px var(--toon-ink); }
+html.toon .pill-link.on { color: var(--toon-ink); }
+html.toon .tabbar { background: #fff; border: var(--toon-line); border-radius: 1.1rem; box-shadow: var(--toon-shadow); }
+html.toon .tab-link.on { color: var(--toon-ink); }
+html.toon .tab-link.on .tab-icon { background: #ffc72e; box-shadow: 0 0 0 2px var(--toon-ink); }
+html.toon :is(.dropdown-content, .modal-box) { border: var(--toon-line); border-radius: 1rem; box-shadow: var(--toon-shadow); }
+html.toon .menu-active { background: #ffc72e; color: var(--toon-ink); }
+
+/* Buttons: small ones get thinner edges. */
+html.toon :is(.btn-sm, .btn-xs) { border-width: 2px; border-radius: 0.65rem; box-shadow: 2px 2px 0 var(--toon-ink); }
+html.toon .btn-ghost { box-shadow: none; }
+html.toon .btn-circle { border-radius: 999px; }
+html.toon .btn-error { background: #ffd0cb; }
+html.toon .btn-active { background: #ffc72e; }
+html.toon :is(.input-sm, .select-sm) { border-width: 2px; border-radius: 0.65rem; }
+
+/* States keep their colour: a tint under the same ink. */
+html.toon .badge:is(.ok, .badge-success) { background: #c4f3d9; }
+html.toon .badge:is(.warn, .badge-warning) { background: #ffe39a; }
+html.toon .badge:is(.danger, .badge-error) { background: #ffd0cb; }
+html.toon .badge:is(.badge-info, .badge-primary) { background: #cfe3ff; }
+html.toon .alert { border: 2px solid var(--toon-ink); border-radius: 1rem; }
+html.toon .counts .count { border-width: 2px; border-color: var(--toon-ink); border-radius: 0.9rem; }

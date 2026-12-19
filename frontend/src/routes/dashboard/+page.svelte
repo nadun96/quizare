@@ -59,6 +59,8 @@
 			toast(err instanceof ApiError ? err.message : tr("Could not send the link"), 'error');
 		}
 	}
+	import ViewToggle from '$lib/ui/ViewToggle.svelte';
+	import { views } from '$lib/ui/views.svelte';
 </script>
 
 <svelte:head><title>{tr("Dashboard")}</title></svelte:head>
@@ -77,12 +79,12 @@
 			{/if}
 			<div class="min-w-0 flex-1">
 				<h1 class="m-0 truncate">{greeting}, {callName(auth.user.name)}</h1>
-				<p class="m-0 small muted truncate">{auth.user.email}{' · '}<a href="/account">{t('dash.editProfile')}</a></p>
+				<p class="m-0 small muted truncate">{auth.user.email}{#if !auth.user.acting}{' · '}<a href="/account">{t('dash.editProfile')}</a>{/if}</p>
 			</div>
 			{#if teacher}<a class="btn btn-primary" href="/t">{t('nav.classrooms')}</a>{:else}<a class="btn btn-primary" href="/join">{t('dash.joinCode')}</a>{/if}
 		</header>
 
-		{#if !auth.user.email_verified}
+		{#if !auth.user.email_verified && !auth.user.acting}
 			<div class="alert alert-soft alert-warning" role="status">
 				<Icon name="alert" size={18} />
 				<span class="flex-1">{t('dash.unverified')}</span>
@@ -106,7 +108,8 @@
 
 		{#if !teacher}<AllMyGroups /><MyResults />{/if}
 
-		<div class="grid-2">
+		<div class="flex items-center justify-end"><ViewToggle name="dashboard" usual="list" /></div>
+		<div class="grid-2" class:wide={views.of('dashboard', 'list') === 'cards'}>
 			{#each LISTS as l (l.id)}
 				<DashboardList name={l.id} title={t(teacher ? l.teacherTitle : l.title)} empty={t(teacher ? l.teacherEmpty : l.empty)} />
 			{/each}
@@ -145,6 +148,7 @@
 	.count.alert-count strong { color: var(--color-error); }
 	.grid-2 > :global(*) { margin: 0; }
 	.grid-2 { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr)); align-items: start; }
+	.grid-2.wide { grid-template-columns: minmax(0, 1fr); }
 	.classes { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.4rem; grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr)); }
 	.classes li { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; padding: 0.55rem 0.75rem; border-radius: 0.6rem; background: var(--color-base-200); }
 	@media (max-width: 560px) { .counts { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
