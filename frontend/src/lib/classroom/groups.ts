@@ -2,15 +2,17 @@
 // leaders, a public name the leader chooses, and students choosing their own
 // while the teacher allows it.
 
+import type { GroupSet, MySet } from './groupsets';
+
 export type Role = 'member' | 'leader' | 'assistant';
 
 export type GroupPerson = { enrolment_id?: string; user_id: string; name: string; student_number?: string | null; role: Role; self_joined?: boolean; gender?: string };
 
-export type ClassGroup = { id: string; classroom_id: string; name: string; color: number; position: number; members: number; public_name: string | null; people: GroupPerson[] };
+export type ClassGroup = { id: string; classroom_id: string; name: string; color: number; position: number; members: number; public_name: string | null; people: GroupPerson[]; set_id?: string };
 
 export type GroupPolicy = { self_join: boolean; opens_at: string | null; closes_at: string | null; max_per_student: number; max_size: number | null; open: boolean };
 
-export type GroupsView = { groups: ClassGroup[]; policy: GroupPolicy; students: GroupPerson[] };
+export type GroupsView = { groups: ClassGroup[]; policy: GroupPolicy; students: GroupPerson[]; sets: GroupSet[] };
 
 export type MyGroup = {
 	id: string;
@@ -24,9 +26,10 @@ export type MyGroup = {
 	self_joined?: boolean;
 	full: boolean;
 	members?: GroupPerson[];
+	set_id?: string; // made for an assessment (D-187)
 };
 
-export type MyGroupsView = { groups: MyGroup[]; policy: GroupPolicy; chosen: number };
+export type MyGroupsView = { groups: MyGroup[]; policy: GroupPolicy; chosen: number; sets?: MySet[] };
 
 export const ROLES: { v: Role; label: string }[] = [
 	{ v: 'member', label: 'Member' },
@@ -52,7 +55,7 @@ export function matchesSearch(s: Pick<GroupPerson, 'name' | 'student_number'>, q
 	return terms.some((t) => hay.includes(t));
 }
 
-/** The students in no group. */
+/** The students in none of these groups. */
 export function ungrouped(students: GroupPerson[], groups: ClassGroup[]): GroupPerson[] {
 	const placed = new Set(groups.flatMap((g) => g.people.map((p) => p.user_id)));
 	return students.filter((s) => !placed.has(s.user_id));

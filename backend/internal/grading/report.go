@@ -89,19 +89,19 @@ func (s *Service) ResultAccess(ctx context.Context, kind, itemID, userID string)
 
 // ReportItem is a quiz or tutorial with its setup, and how the class did on it.
 type ReportItem struct {
-	Kind          string    `json:"kind"`
-	ID            string    `json:"id"`
-	Title         string    `json:"title"`
-	Topic         string    `json:"topic"`
-	Module        string    `json:"module"`
-	Included      bool      `json:"included"`
-	Weight        float64   `json:"weight"`
-	Pick          string    `json:"pick"`
-	Detail        string    `json:"detail"`
-	ReviewMinutes int       `json:"review_minutes"`
-	GroupRule     string    `json:"group_rule"` // how a group's mark comes from its members' (D-141)
+	Kind          string  `json:"kind"`
+	ID            string  `json:"id"`
+	Title         string  `json:"title"`
+	Topic         string  `json:"topic"`
+	Module        string  `json:"module"`
+	Included      bool    `json:"included"`
+	Weight        float64 `json:"weight"`
+	Pick          string  `json:"pick"`
+	Detail        string  `json:"detail"`
+	ReviewMinutes int     `json:"review_minutes"`
+	GroupRule     string  `json:"group_rule"` // how a group's mark comes from its members' (D-141)
 	// Participation: the percent of the mark every student who took part gets (D-175).
-	Participation float64 `json:"participation"`
+	Participation float64   `json:"participation"`
 	Taken         int       `json:"taken"`
 	Avg           *float64  `json:"avg"`
 	High          *float64  `json:"high"`

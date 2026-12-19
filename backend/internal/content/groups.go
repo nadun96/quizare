@@ -75,6 +75,9 @@ func (s *Service) ClassGroups(ctx context.Context, teacherID, classroomID string
 	if _, err := s.GetClassroom(ctx, teacherID, classroomID); err != nil {
 		return nil, GroupPolicy{}, err
 	}
+	if err := s.SettleGroupSets(ctx, classroomID); err != nil {
+		return nil, GroupPolicy{}, err
+	}
 	pol, err := s.groupPolicy(ctx, s.pool.QueryRow(ctx, policyCols, classroomID))
 	if err != nil {
 		return nil, pol, err
@@ -229,6 +232,7 @@ type MyGroup struct {
 	Self    bool          `json:"self_joined,omitempty"` // they chose it, so they may leave
 	Members []GroupMember `json:"members,omitempty"`     // only of their own groups
 	Full    bool          `json:"full"`
+	SetID   *string       `json:"set_id,omitempty"` // made for an assessment (D-187)
 }
 
 // MyGroupsView is a student's view of the classroom's groups.
@@ -236,6 +240,8 @@ type MyGroupsView struct {
 	Groups []MyGroup   `json:"groups"`
 	Policy GroupPolicy `json:"policy"`
 	Chosen int         `json:"chosen"` // groups they chose themselves
+	// The groups made for assessments (D-187), newest first.
+	Sets []MyGroupSet `json:"sets"`
 }
 
 // enrolledActive returns the student's active enrolment in the classroom.
@@ -253,6 +259,17 @@ func (s *Service) MyGroups(ctx context.Context, userID, classroomID string) (MyG
 	if _, err := s.enrolledActive(ctx, userID, classroomID); err != nil {
 		return MyGroupsView{}, err
 	}
+	if err := s.SettleGroupSets(ctx, classroomID); err != nil {
+		return MyGroupsView{}, err
+	}
+	sets, err := s.mySets(ctx, userID, classroomID)
+	if err != nil {
+		return MyGroupsView{}, err
+	}
+	most := map[string]*int{}
+	for _, x := range sets {
+		most[x.ID] = x.MaxSize
+	}
 	pol, err := s.groupPolicy(ctx, s.pool.QueryRow(ctx, policyCols, classroomID))
 	if err != nil {
 		return MyGroupsView{}, err
@@ -261,17 +278,21 @@ func (s *Service) MyGroups(ctx context.Context, userID, classroomID string) (MyG
 	if err != nil {
 		return MyGroupsView{}, err
 	}
-	view := MyGroupsView{Groups: []MyGroup{}, Policy: pol}
+	view := MyGroupsView{Groups: []MyGroup{}, Policy: pol, Sets: sets}
 	for _, g := range all {
-		mg := MyGroup{ID: g.ID, Name: g.Name, Teacher: g.Name, Public: g.PublicName, Color: g.Color, Size: g.Category.Members}
+		mg := MyGroup{ID: g.ID, Name: g.Name, Teacher: g.Name, Public: g.PublicName, Color: g.Color, Size: g.Category.Members, SetID: g.SetID}
 		if g.PublicName != nil {
 			mg.Name = *g.PublicName
 		}
-		mg.Full = pol.MaxSize != nil && g.Category.Members >= *pol.MaxSize
+		limit := pol.MaxSize
+		if g.SetID != nil {
+			limit = most[*g.SetID]
+		}
+		mg.Full = limit != nil && g.Category.Members >= *limit
 		for _, m := range g.People {
 			if m.UserID == userID {
 				mg.Mine, mg.Role, mg.Self = true, m.Role, m.SelfJoined
-				if m.SelfJoined {
+				if m.SelfJoined && g.SetID == nil {
 					view.Chosen++
 				}
 			}
@@ -289,8 +310,8 @@ func (s *Service) MyGroups(ctx context.Context, userID, classroomID string) (MyG
 // groupOfStudent returns the group and its classroom, if the student is enrolled there.
 func (s *Service) groupOfStudent(ctx context.Context, userID, categoryID string) (Category, string, error) {
 	var c Category
-	err := s.pool.QueryRow(ctx, `SELECT c.id, c.classroom_id, c.name, c.color, c.position FROM content.categories c WHERE c.id=$1`, categoryID).
-		Scan(&c.ID, &c.ClassroomID, &c.Name, &c.Color, &c.Position)
+	err := s.pool.QueryRow(ctx, `SELECT c.id, c.classroom_id, c.name, c.color, c.position, c.set_id FROM content.categories c WHERE c.id=$1`, categoryID).
+		Scan(&c.ID, &c.ClassroomID, &c.Name, &c.Color, &c.Position, &c.SetID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return c, "", httpx.ErrNotFound
 	}
@@ -354,6 +375,9 @@ func (s *Service) JoinGroup(ctx context.Context, userID, categoryID string) erro
 	if err != nil {
 		return err
 	}
+	if c.SetID != nil {
+		return s.joinSetGroup(ctx, userID, enrolment, categoryID, *c.SetID)
+	}
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		// One student at a time per classroom, so limits hold.
 		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext('groups:' || $1))`, c.ClassroomID); err != nil {
@@ -369,7 +393,7 @@ func (s *Service) JoinGroup(ctx context.Context, userID, categoryID string) erro
 		var in, chosen, size int
 		if err := tx.QueryRow(ctx, `SELECT
 				(SELECT count(*) FROM content.enrolment_categories WHERE enrolment_id=$1 AND category_id=$2),
-				(SELECT count(*) FROM content.enrolment_categories WHERE enrolment_id=$1 AND self_joined),
+				(SELECT count(*) FROM content.enrolment_categories ec JOIN content.categories c ON c.id=ec.category_id WHERE ec.enrolment_id=$1 AND ec.self_joined AND c.set_id IS NULL),
 				(SELECT count(*) FROM content.enrolment_categories ec JOIN content.enrolments e ON e.id=ec.enrolment_id AND e.status='active' WHERE ec.category_id=$2)`,
 			enrolment, categoryID).Scan(&in, &chosen, &size); err != nil {
 			return err
@@ -395,6 +419,9 @@ func (s *Service) LeaveGroup(ctx context.Context, userID, categoryID string) err
 	c, enrolment, err := s.groupOfStudent(ctx, userID, categoryID)
 	if err != nil {
 		return err
+	}
+	if c.SetID != nil {
+		return s.leaveSetGroup(ctx, enrolment, categoryID, *c.SetID)
 	}
 	pol, err := s.groupPolicy(ctx, s.pool.QueryRow(ctx, policyCols, c.ClassroomID))
 	if err != nil {
@@ -470,7 +497,11 @@ func (s *Service) groupRoutes(r chi.Router) {
 		if err != nil {
 			return err
 		}
-		httpx.JSON(w, http.StatusOK, map[string]any{"groups": gs, "policy": pol, "students": students})
+		sets, err := s.groupSets(r.Context(), chi.URLParam(r, "id"))
+		if err != nil {
+			return err
+		}
+		httpx.JSON(w, http.StatusOK, map[string]any{"groups": gs, "policy": pol, "students": students, "sets": sets})
 		return nil
 	}))
 	r.Method("PUT", "/classrooms/{id}/group-policy", httpx.Handler(func(w http.ResponseWriter, r *http.Request) error {
@@ -513,7 +544,11 @@ func (s *Service) myGroupRoutes(r chi.Router) {
 		if err != nil {
 			return err
 		}
-		httpx.JSON(w, http.StatusOK, map[string]any{"groups": gs})
+		sets, err := s.mySets(r.Context(), uid(r), "") // still being made (D-187)
+		if err != nil {
+			return err
+		}
+		httpx.JSON(w, http.StatusOK, map[string]any{"groups": gs, "sets": sets})
 		return nil
 	}))
 	r.Method("GET", "/my/classrooms/{id}/groups", httpx.Handler(func(w http.ResponseWriter, r *http.Request) error {
@@ -533,6 +568,19 @@ func (s *Service) myGroupRoutes(r chi.Router) {
 	}))
 	r.Method("DELETE", "/my/groups/{id}", httpx.Handler(func(w http.ResponseWriter, r *http.Request) error {
 		if err := s.LeaveGroup(r.Context(), uid(r), chi.URLParam(r, "id")); err != nil {
+			return err
+		}
+		w.WriteHeader(http.StatusNoContent)
+		return nil
+	}))
+	r.Method("POST", "/my/groups/{id}/vote", httpx.Handler(func(w http.ResponseWriter, r *http.Request) error {
+		var in struct {
+			UserID string `json:"user_id"`
+		}
+		if err := httpx.Decode(w, r, &in); err != nil {
+			return err
+		}
+		if err := s.VoteLeader(r.Context(), uid(r), chi.URLParam(r, "id"), in.UserID); err != nil {
 			return err
 		}
 		w.WriteHeader(http.StatusNoContent)

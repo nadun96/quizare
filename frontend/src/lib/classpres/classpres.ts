@@ -19,6 +19,8 @@ export type PresTask = {
 	submitted: number;
 	marked: number;
 	groups: number;
+	/** The groups made for it (D-187); null: the course's own. */
+	group_set_id?: string | null;
 };
 
 export type GroupPres = {
@@ -64,7 +66,7 @@ export type MyTaskGroup = { id: string; name: string; can_upload: boolean; prese
 export type MyTask = PresTask & { my_groups: MyTaskGroup[] };
 export type MyClassPresentations = { tasks: MyTask[]; stage: ClassStage | null; can_convert: boolean };
 
-export type TaskInput = { title: string; instructions: string; topic_id: string; upload_by: 'any' | 'leader'; out_of: number; rating: boolean; due_at: string | null };
+export type TaskInput = { title: string; instructions: string; topic_id: string; upload_by: 'any' | 'leader'; out_of: number; rating: boolean; due_at: string | null; group_set_id: string | null };
 
 export const MAX_SLIDES = 100;
 
@@ -103,7 +105,8 @@ export function taskForm(t?: PresTask | null): TaskInput {
 		upload_by: t?.upload_by ?? 'any',
 		out_of: t?.out_of ?? 0,
 		rating: t?.rating ?? false,
-		due_at: t?.due_at ?? null
+		due_at: t?.due_at ?? null,
+		group_set_id: t?.group_set_id ?? null
 	};
 }
 

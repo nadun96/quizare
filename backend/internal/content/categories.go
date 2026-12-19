@@ -22,6 +22,8 @@ type Category struct {
 	Members     int    `json:"members"`
 	// What its leader named it for everyone to see (D-158); empty: its name.
 	PublicName *string `json:"public_name"`
+	// The assessment groups it belongs to (D-187); none: the course's own.
+	SetID *string `json:"set_id,omitempty"`
 }
 
 // Shown is the name people see: the leader's choice if there is one.
@@ -62,14 +64,14 @@ func (s *Service) ListCategories(ctx context.Context, teacherID, classroomID str
 func (s *Service) categories(ctx context.Context, classroomID string) ([]Category, error) {
 	rows, err := s.pool.Query(ctx, `SELECT c.id, c.classroom_id, c.name, c.color, c.position,
 		(SELECT count(*) FROM content.enrolment_categories ec JOIN content.enrolments e ON e.id=ec.enrolment_id
-		 WHERE ec.category_id=c.id AND e.status='active'), c.public_name
+		 WHERE ec.category_id=c.id AND e.status='active'), c.public_name, c.set_id
 		FROM content.categories c WHERE c.classroom_id=$1 ORDER BY c.position, lower(c.name)`, classroomID)
 	if err != nil {
 		return nil, err
 	}
 	out, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (Category, error) {
 		var c Category
-		err := r.Scan(&c.ID, &c.ClassroomID, &c.Name, &c.Color, &c.Position, &c.Members, &c.PublicName)
+		err := r.Scan(&c.ID, &c.ClassroomID, &c.Name, &c.Color, &c.Position, &c.Members, &c.PublicName, &c.SetID)
 		return c, err
 	})
 	if out == nil {
@@ -87,7 +89,7 @@ func (s *Service) CreateCategory(ctx context.Context, teacherID, classroomID str
 		name = strings.TrimSpace(*in.Name)
 	}
 	var n int
-	if err := s.pool.QueryRow(ctx, `SELECT count(*) FROM content.categories WHERE classroom_id=$1`, classroomID).Scan(&n); err != nil {
+	if err := s.pool.QueryRow(ctx, `SELECT count(*) FROM content.categories WHERE classroom_id=$1 AND set_id IS NULL`, classroomID).Scan(&n); err != nil {
 		return Category{}, err
 	}
 	color = n%8 + 1 // next palette slot, so neighbouring categories differ
@@ -216,13 +218,25 @@ func (s *Service) categoriesOf(ctx context.Context, classroomID string) (map[str
 	return out, rows.Err()
 }
 
+// OfSet keeps the groups of one set; "" is the course's own.
+func OfSet(cats []Category, setID string) []Category {
+	out := []Category{}
+	for _, c := range cats {
+		if (c.SetID == nil && setID == "") || (c.SetID != nil && *c.SetID == setID) {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
 // CategoryMember is an active student in a category, for forming groups (V2-06).
 type CategoryMember struct {
 	CategoryID   string
 	CategoryName string // the name people see: its public name if its leader set one
 	Color        int
 	UserID       string
-	Role         string // member, leader or assistant (D-158)
+	Role         string  // member, leader or assistant (D-158)
+	SetID        *string // made for an assessment (D-187)
 }
 
 // CategoryMembers lists active students per category of a classroom the teacher owns.
@@ -230,7 +244,7 @@ func (s *Service) CategoryMembers(ctx context.Context, teacherID, classroomID st
 	if _, err := s.GetClassroom(ctx, teacherID, classroomID); err != nil {
 		return nil, err
 	}
-	rows, err := s.pool.Query(ctx, `SELECT c.id, coalesce(c.public_name, c.name), c.color, e.user_id, ec.role FROM content.categories c
+	rows, err := s.pool.Query(ctx, `SELECT c.id, coalesce(c.public_name, c.name), c.color, e.user_id, ec.role, c.set_id FROM content.categories c
 		JOIN content.enrolment_categories ec ON ec.category_id=c.id
 		JOIN content.enrolments e ON e.id=ec.enrolment_id AND e.status='active'
 		WHERE c.classroom_id=$1 ORDER BY c.position, lower(c.name), e.created_at`, classroomID)
@@ -239,7 +253,7 @@ func (s *Service) CategoryMembers(ctx context.Context, teacherID, classroomID st
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (CategoryMember, error) {
 		var m CategoryMember
-		err := r.Scan(&m.CategoryID, &m.CategoryName, &m.Color, &m.UserID, &m.Role)
+		err := r.Scan(&m.CategoryID, &m.CategoryName, &m.Color, &m.UserID, &m.Role, &m.SetID)
 		return m, err
 	})
 }
