@@ -34,7 +34,7 @@ describe('group presentations in a classroom (D-166)', () => {
 	});
 
 	it('fills the task form', () => {
-		expect(taskForm()).toEqual({ title: '', instructions: '', topic_id: '', upload_by: 'any', out_of: 0, rating: false, due_at: null });
+		expect(taskForm()).toEqual({ title: '', instructions: '', topic_id: '', upload_by: 'any', out_of: 0, rating: false, due_at: null, group_set_id: null });
 		const f = taskForm({ title: 'Talks', topic_id: null, upload_by: 'leader', out_of: 20, rating: true, due_at: null, instructions: 'x' } as never);
 		expect(f.topic_id).toBe('');
 		expect(f.upload_by).toBe('leader');

@@ -31,7 +31,8 @@ export const KIND: Record<string, { label: string; icon: IconName }> = {
 	offline: { label: 'Offline assignment', icon: 'pencil' },
 	// Group work (D-177): a presentation to upload or give, one to peer review.
 	group_presentation: { label: 'Group presentation', icon: 'monitor' },
-	peer_review: { label: 'Peer review', icon: 'users' }
+	peer_review: { label: 'Peer review', icon: 'users' },
+	group_choice: { label: 'Your group', icon: 'users' } // D-187
 };
 export const kindOf = (k: string) => KIND[k] ?? { label: k, icon: 'list' as IconName };
 

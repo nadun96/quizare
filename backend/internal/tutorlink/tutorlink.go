@@ -335,6 +335,9 @@ func (s *Service) handleCategories(w http.ResponseWriter, r *http.Request) error
 	out := []CategoryGroup{}
 	idx := map[string]int{}
 	for _, m := range members {
+		if m.SetID != nil {
+			continue // made for an assessment (D-187): tutoring uses the course's own
+		}
 		i, ok := idx[m.CategoryID]
 		if !ok {
 			i = len(out)

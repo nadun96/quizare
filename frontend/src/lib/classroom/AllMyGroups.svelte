@@ -4,17 +4,26 @@
 	import { api } from '$lib/api';
 	import Icon from '$lib/ui/Icon.svelte';
 	import type { GroupPerson, Role } from './groups';
+	import { todo, type MySet } from './groupsets';
 
 	type Mine = { id: string; name: string; color: number; role: Role; classroom_id: string; classroom: string; members: GroupPerson[] };
 	let groups = $state<Mine[]>([]);
+	let sets = $state<MySet[]>([]); // being made, with something for the student to do (D-187)
 	$effect(() => {
-		api.get<{ groups: Mine[] }>('/api/my/groups').then((r) => (groups = r.groups ?? []), () => (groups = []));
+		api.get<{ groups: Mine[]; sets?: MySet[] }>('/api/my/groups').then((r) => {
+			groups = r.groups ?? [];
+			sets = (r.sets ?? []).filter(todo);
+		}, () => (groups = []));
 	});
 </script>
 
-{#if groups.length}
+{#if groups.length || sets.length}
 	<section class="card card-border bg-base-100 shadow-sm p-4 sm:p-5 vstack gap-3" aria-labelledby="dash-groups">
 		<h2 id="dash-groups" class="m-0 text-lg">{tr("Your groups")}</h2>
+		{#each sets as s (s.id)}
+			<p class="m-0 flex flex-wrap items-center gap-2 rounded-field bg-base-200 p-3"><Icon name="users" size={16} /><span class="grow min-w-0">{todo(s) === 'join' ? tr("Choose your group for {0}", [s.name]) : tr("Vote for your group’s leader: {0}", [s.name])} <span class="small muted">· {s.classroom}</span></span>
+				<a class="btn btn-sm btn-primary" href={'/my/classrooms/' + s.classroom_id + '#groups-h'}>{todo(s) === 'join' ? tr("Choose") : tr("Vote")}</a></p>
+		{/each}
 		<ul class="groups">
 			{#each groups as g (g.id)}
 				<li>

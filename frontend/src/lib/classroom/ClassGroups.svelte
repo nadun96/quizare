@@ -12,6 +12,8 @@
 	import RowMenu from '$lib/ui/RowMenu.svelte';
 	import Skeleton from '$lib/ui/Skeleton.svelte';
 	import { toast } from '$lib/ui/toast.svelte';
+	import GroupSetBar from './GroupSetBar.svelte';
+	import GroupSetForm from './GroupSetForm.svelte';
 	import { byRole, matchesSearch, policyState, ROLES, shareOut, ungrouped, type ClassGroup, type GroupPerson, type GroupsView, type Role } from './groups';
 
 	let { classroomId }: { classroomId: string } = $props();
@@ -38,7 +40,10 @@
 	let maxSize = $state<number | null>(null);
 
 	const base = $derived(`/api/teacher/classrooms/${classroomId}`);
-	const loose = $derived(view ? ungrouped(view.students, view.groups) : []);
+	// The course's own groups; those made for an assessment (D-187) are listed under them.
+	const own = $derived((view?.groups ?? []).filter((g) => !g.set_id));
+	let makingSet = $state(false);
+	const loose = $derived(view ? ungrouped(view.students, own) : []);
 	const phase = $derived(view ? policyState(view.policy) : 'off');
 	const needle = $derived(q.trim().toLowerCase());
 	const shown = $derived(
@@ -152,10 +157,10 @@
 		run(() => api.del(`/api/teacher/categories/${g.id}/public-name`), tr("Back to “{0}”", [g.name]));
 	}
 	async function share() {
-		if (!view || !view.groups.length || !loose.length) return;
+		if (!view || !own.length || !loose.length) return;
 		const ok = await confirmDialog({ title: tr("Share out {0} students?", [loose.length]), body: tr("Students in no group go at random to the smallest groups, so the groups end up even."), confirm: tr("Share out") });
 		if (!ok) return;
-		const plan = shareOut(view.groups.map((g) => ({ id: g.id, size: g.members })), loose.map((s) => s.enrolment_id!));
+		const plan = shareOut(own.map((g) => ({ id: g.id, size: g.members })), loose.map((s) => s.enrolment_id!));
 		run(async () => {
 			for (const [id, ens] of plan) if (ens.length) await api.post(`/api/teacher/categories/${id}/members`, { enrolment_ids: ens, assigned: true });
 		}, tr("Shared out"));
@@ -165,8 +170,73 @@
 		run(() => api.put(`${base}/group-policy`, { self_join: selfJoin, opens_at: fromLocalInput(opens) ?? null, closes_at: fromLocalInput(closes) ?? null, max_per_student: perStudent, max_size: maxSize || null }), tr("Saved"));
 	}
 	const when = (s: string | null) => (s ? new Date(s).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '');
+	const most = (g: ClassGroup) => (g.set_id ? view?.sets.find((x) => x.id === g.set_id)?.max_size : view?.policy.max_size);
 	const roleLabel = (r: Role) => tr(ROLES.find((x) => x.v === r)?.label ?? r);
 </script>
+
+{#snippet card(g: ClassGroup)}
+	{@const out = (view?.students ?? []).filter((s) => !g.people.some((p) => p.user_id === s.user_id))}
+	{@const list = picking === g.id ? candidates(g) : []}
+	<section class="card card-border bg-base-100 p-4 vstack gap-2 m-0 self-start" aria-label={g.name}>
+		<div class="flex items-start gap-2">
+			<span class="dot mt-1.5" style:background="var(--cat-{g.color})" aria-hidden="true"></span>
+			<div class="grow min-w-0">
+				<h3 class="m-0 text-base break-words">{g.public_name ?? g.name}</h3>
+				{#if g.public_name}<p class="m-0 text-xs muted">{tr("Named by its leader · yours: {0}", [g.name])} <button class="link text-xs" onclick={() => clearName(g)}>{tr("Use yours")}</button></p>{/if}
+			</div>
+			<span class="badge badge-ghost tabular" title={tr("Students")}>{g.members}{#if most(g)}/{most(g)}{/if}</span>
+			<RowMenu hint={tr("More actions for {0}", [g.name])} actions={[
+				{ label: 'Rename', icon: 'pencil', onclick: () => rename(g) },
+				{ label: 'Delete group', icon: 'trash', danger: true, onclick: () => remove(g) }
+			]} />
+		</div>
+		<div class="flex gap-1" role="radiogroup" aria-label={tr("Colour of {0}", [g.name])}>
+			{#each [1, 2, 3, 4, 5, 6, 7, 8] as c (c)}
+				<button class="swatch" class:on={c === g.color} style:background="var(--cat-{c})" role="radio" aria-checked={c === g.color} aria-label={tr("Colour {0}", [c])} disabled={busy} onclick={() => c !== g.color && recolor(g, c)}></button>
+			{/each}
+		</div>
+		{#if g.people.length}
+			<ul class="m-0 p-0 list-none vstack gap-1 members">
+				{#each byRole(g.people) as p (p.user_id)}
+					<li class="flex items-center gap-2">
+						<span class="grow min-w-0 truncate small">{p.name}{#if p.self_joined}<span class="text-xs muted">{' · '}{tr("chose it")}</span>{/if}</span>
+						<select class="select select-xs w-auto role" value={p.role} aria-label={tr("Role of {0}", [p.name])} disabled={busy} onchange={(e) => setRole(g, p, e.currentTarget.value as Role)}>
+							{#each ROLES as r (r.v)}<option value={r.v}>{roleLabel(r.v)}</option>{/each}
+						</select>
+						<button class="btn btn-ghost btn-xs" aria-label={tr("Take {0} out of {1}", [p.name, g.name])} disabled={busy} onclick={() => take(g, p)}><Icon name="x" size={13} /></button>
+					</li>
+				{/each}
+			</ul>
+		{:else}
+			<p class="m-0 small muted">{tr("No students yet.")}</p>
+		{/if}
+		{#if out.length}
+			<button class="btn btn-sm self-start" aria-expanded={picking === g.id} onclick={() => openPicker(g)}><Icon name="plus" size={14} />{tr("Add students")}</button>
+			{#if picking === g.id}
+				<div class="vstack gap-2 rounded-box border border-base-300 p-2" role="group" aria-label={tr("Add students to {0}", [g.name])}>
+					<!-- svelte-ignore a11y_autofocus -->
+					<textarea class="textarea textarea-sm w-full min-h-0" rows={pickQ.includes('\n') ? 3 : 1} bind:value={pickQ} autofocus placeholder={tr("Name or ID; paste several, one a line or comma-separated")} aria-label={tr("Find students to add to {0}", [g.name])}></textarea>
+					<div class="flex flex-wrap items-center gap-2 small">
+						<label class="flex items-center gap-1"><input type="checkbox" class="checkbox checkbox-xs" bind:checked={pickLoose} />{tr("Only those in no group")}</label>
+						<span class="grow"></span>
+						{#if list.length}<button class="btn btn-ghost btn-xs" onclick={() => pickAll(list)}>{list.every((s) => picked.has(s.enrolment_id!)) ? tr("Clear these") : tr("Tick all {0}", [list.length])}</button>{/if}
+					</div>
+					<ul class="m-0 p-0 list-none pick">
+						{#each list as s (s.user_id)}
+							<li><label class="flex items-center gap-2 small py-0.5"><input type="checkbox" class="checkbox checkbox-xs" checked={picked.has(s.enrolment_id!)} onchange={() => togglePick(s.enrolment_id!)} /><span class="truncate">{s.name}{#if s.student_number && s.student_number !== s.name}<span class="muted"> · {s.student_number}</span>{/if}</span></label></li>
+						{:else}
+							<li class="small muted">{tr("Nobody matches.")}</li>
+						{/each}
+					</ul>
+					<div class="flex gap-2">
+						<button class="btn btn-primary btn-sm" disabled={busy || !picked.size} onclick={() => addPicked(g)}>{picked.size ? tr("Add {0}", [picked.size]) : tr("Add")}</button>
+						<button class="btn btn-ghost btn-sm" onclick={() => (picking = null)}>{tr("Cancel")}</button>
+					</div>
+				</div>
+			{/if}
+		{/if}
+	</section>
+{/snippet}
 
 {#if !view}
 	<Skeleton lines={4} />
@@ -200,11 +270,13 @@
 				<input class="input input-sm w-48" bind:value={newName} maxlength="60" placeholder={tr("New group")} aria-label={tr("New group name")} />
 				<button class="btn btn-sm" disabled={busy || !newName.trim()}><Icon name="plus" size={14} />{tr("Add group")}</button>
 			</form>
-			<button class="btn btn-sm" disabled={busy || !view.groups.length || !loose.length} onclick={share}><Icon name="shuffle" size={15} />{tr("Share out students in no group")}</button>
+			<button class="btn btn-sm" disabled={busy || !own.length || !loose.length} onclick={share}><Icon name="shuffle" size={15} />{tr("Share out students in no group")}</button>
 			<button class="btn btn-sm" aria-expanded={randomOpen} onclick={() => (randomOpen = !randomOpen)}><Icon name="shuffle" size={15} />{tr("Random groups")}</button>
+			<button class="btn btn-sm" aria-expanded={makingSet} onclick={() => (makingSet = !makingSet)}><Icon name="plus" size={14} />{tr("Groups for an assessment")}</button>
 			<span class="grow"></span>
 			{#if view.groups.length}<input class="input input-sm w-full sm:w-56" type="search" bind:value={q} placeholder={tr("Group or student")} aria-label={tr("Search groups")} />{/if}
 		</div>
+		{#if makingSet}<GroupSetForm {classroomId} oncancel={() => (makingSet = false)} onmade={() => { makingSet = false; run(async () => {}, tr("The groups are made")); }} />{/if}
 		{#if randomOpen}
 			<form class="card card-border bg-base-100 p-4 vstack gap-3" onsubmit={makeRandom} aria-label={tr("Random groups")}>
 				<p class="m-0 small muted">{tr("Makes new groups and shares all {0} students among them at random. Students keep their other groups. Those who don’t fit stay out for you to place; you can move anyone afterwards, past the limit.", [view.students.length])}</p>
@@ -218,7 +290,7 @@
 				<div class="flex gap-2"><button class="btn btn-primary btn-sm" disabled={busy}>{tr("Make the groups")}</button><button type="button" class="btn btn-ghost btn-sm" onclick={() => (randomOpen = false)}>{tr("Cancel")}</button></div>
 			</form>
 		{/if}
-		{#if loose.length && view.groups.length}
+		{#if loose.length && own.length}
 			<details class="small">
 				<summary class="cursor-pointer text-warning">{loose.length === 1 ? tr("1 student is in no group") : tr("{0} students are in no group", [loose.length])}</summary>
 				<p class="m-0 mt-1 muted">{loose.map((s) => s.name).join(', ')}</p>
@@ -228,71 +300,18 @@
 		{#if !view.groups.length}
 			<div class="card card-border bg-base-100"><EmptyState icon="users" title={tr("No groups yet")}>{tr("Add a group, then put students in it, or let students choose.")}</EmptyState></div>
 		{:else}
-			<div class="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-				{#each shown as g (g.id)}
-					{@const out = view.students.filter((s) => !g.people.some((p) => p.user_id === s.user_id))}
-					{@const list = picking === g.id ? candidates(g) : []}
-					<section class="card card-border bg-base-100 p-4 vstack gap-2 m-0 self-start" aria-label={g.name}>
-						<div class="flex items-start gap-2">
-							<span class="dot mt-1.5" style:background="var(--cat-{g.color})" aria-hidden="true"></span>
-							<div class="grow min-w-0">
-								<h3 class="m-0 text-base break-words">{g.public_name ?? g.name}</h3>
-								{#if g.public_name}<p class="m-0 text-xs muted">{tr("Named by its leader · yours: {0}", [g.name])} <button class="link text-xs" onclick={() => clearName(g)}>{tr("Use yours")}</button></p>{/if}
-							</div>
-							<span class="badge badge-ghost tabular" title={tr("Students")}>{g.members}{#if view.policy.max_size}/{view.policy.max_size}{/if}</span>
-							<RowMenu hint={tr("More actions for {0}", [g.name])} actions={[
-								{ label: 'Rename', icon: 'pencil', onclick: () => rename(g) },
-								{ label: 'Delete group', icon: 'trash', danger: true, onclick: () => remove(g) }
-							]} />
-						</div>
-						<div class="flex gap-1" role="radiogroup" aria-label={tr("Colour of {0}", [g.name])}>
-							{#each [1, 2, 3, 4, 5, 6, 7, 8] as c (c)}
-								<button class="swatch" class:on={c === g.color} style:background="var(--cat-{c})" role="radio" aria-checked={c === g.color} aria-label={tr("Colour {0}", [c])} disabled={busy} onclick={() => c !== g.color && recolor(g, c)}></button>
-							{/each}
-						</div>
-						{#if g.people.length}
-							<ul class="m-0 p-0 list-none vstack gap-1 members">
-								{#each byRole(g.people) as p (p.user_id)}
-									<li class="flex items-center gap-2">
-										<span class="grow min-w-0 truncate small">{p.name}{#if p.self_joined}<span class="text-xs muted">{' · '}{tr("chose it")}</span>{/if}</span>
-										<select class="select select-xs w-auto role" value={p.role} aria-label={tr("Role of {0}", [p.name])} disabled={busy} onchange={(e) => setRole(g, p, e.currentTarget.value as Role)}>
-											{#each ROLES as r (r.v)}<option value={r.v}>{roleLabel(r.v)}</option>{/each}
-										</select>
-										<button class="btn btn-ghost btn-xs" aria-label={tr("Take {0} out of {1}", [p.name, g.name])} disabled={busy} onclick={() => take(g, p)}><Icon name="x" size={13} /></button>
-									</li>
-								{/each}
-							</ul>
-						{:else}
-							<p class="m-0 small muted">{tr("No students yet.")}</p>
-						{/if}
-						{#if out.length}
-							<button class="btn btn-sm self-start" aria-expanded={picking === g.id} onclick={() => openPicker(g)}><Icon name="plus" size={14} />{tr("Add students")}</button>
-							{#if picking === g.id}
-								<div class="vstack gap-2 rounded-box border border-base-300 p-2" role="group" aria-label={tr("Add students to {0}", [g.name])}>
-									<!-- svelte-ignore a11y_autofocus -->
-									<textarea class="textarea textarea-sm w-full min-h-0" rows={pickQ.includes('\n') ? 3 : 1} bind:value={pickQ} autofocus placeholder={tr("Name or ID; paste several, one a line or comma-separated")} aria-label={tr("Find students to add to {0}", [g.name])}></textarea>
-									<div class="flex flex-wrap items-center gap-2 small">
-										<label class="flex items-center gap-1"><input type="checkbox" class="checkbox checkbox-xs" bind:checked={pickLoose} />{tr("Only those in no group")}</label>
-										<span class="grow"></span>
-										{#if list.length}<button class="btn btn-ghost btn-xs" onclick={() => pickAll(list)}>{list.every((s) => picked.has(s.enrolment_id!)) ? tr("Clear these") : tr("Tick all {0}", [list.length])}</button>{/if}
-									</div>
-									<ul class="m-0 p-0 list-none pick">
-										{#each list as s (s.user_id)}
-											<li><label class="flex items-center gap-2 small py-0.5"><input type="checkbox" class="checkbox checkbox-xs" checked={picked.has(s.enrolment_id!)} onchange={() => togglePick(s.enrolment_id!)} /><span class="truncate">{s.name}{#if s.student_number && s.student_number !== s.name}<span class="muted"> · {s.student_number}</span>{/if}</span></label></li>
-										{:else}
-											<li class="small muted">{tr("Nobody matches.")}</li>
-										{/each}
-									</ul>
-									<div class="flex gap-2">
-										<button class="btn btn-primary btn-sm" disabled={busy || !picked.size} onclick={() => addPicked(g)}>{picked.size ? tr("Add {0}", [picked.size]) : tr("Add")}</button>
-										<button class="btn btn-ghost btn-sm" onclick={() => (picking = null)}>{tr("Cancel")}</button>
-									</div>
-								</div>
-							{/if}
-						{/if}
-					</section>
-				{/each}
+			<div class="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
+				{#each shown.filter((g) => !g.set_id) as g (g.id)}{@render card(g)}{/each}
 			</div>
+			{#each view.sets as x (x.id)}
+				{@const gs = shown.filter((g) => g.set_id === x.id)}
+				{#if gs.length}
+					<section class="vstack gap-3 mt-2" aria-label={x.name}>
+						<GroupSetBar set={x} students={view.students.length} {busy} {run} />
+						<div class="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">{#each gs as g (g.id)}{@render card(g)}{/each}</div>
+					</section>
+				{/if}
+			{/each}
 			{#if !shown.length}<p class="muted small m-0">{tr("No group matches.")}</p>{/if}
 		{/if}
 	</div>

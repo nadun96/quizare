@@ -1998,7 +1998,7 @@ paths:
       operationId: postTeacherPresentationTask
       tags: [presentations]
       summary: Add a group presentation task
-      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { title: { type: string, maxLength: 200 }, instructions: { type: string, maxLength: 5000 }, topic_id: { type: string }, upload_by: { type: string, enum: [any, leader] }, out_of: { type: number }, rating: { type: boolean }, due_at: { type: string, format: date-time, nullable: true } } } } } }
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { title: { type: string, maxLength: 200 }, instructions: { type: string, maxLength: 5000 }, topic_id: { type: string }, group_set_id: { type: string, nullable: true, description: 'The groups made for it; none: the course’s own (D-187)' }, upload_by: { type: string, enum: [any, leader] }, out_of: { type: number }, rating: { type: boolean }, due_at: { type: string, format: date-time, nullable: true } } } } } }
       responses: { '201': { description: 'Created', content: { application/json: { schema: { type: object } } } }, '404': { $ref: '#/components/responses/NotFound' } }
   /api/teacher/presentation-tasks/{id}:
     parameters: [{ $ref: '#/components/parameters/id' }]
@@ -2011,7 +2011,7 @@ paths:
       operationId: putTeacherPresentationTask
       tags: [presentations]
       summary: Change a task
-      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { title: { type: string, maxLength: 200 }, instructions: { type: string, maxLength: 5000 }, topic_id: { type: string }, upload_by: { type: string, enum: [any, leader] }, out_of: { type: number }, rating: { type: boolean }, due_at: { type: string, format: date-time, nullable: true } } } } } }
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { title: { type: string, maxLength: 200 }, instructions: { type: string, maxLength: 5000 }, topic_id: { type: string }, group_set_id: { type: string, nullable: true, description: 'The groups made for it; none: the course’s own (D-187)' }, upload_by: { type: string, enum: [any, leader] }, out_of: { type: number }, rating: { type: boolean }, due_at: { type: string, format: date-time, nullable: true } } } } } }
       responses: { '200': { description: 'OK', content: { application/json: { schema: { type: object } } } }, '404': { $ref: '#/components/responses/NotFound' } }
     delete:
       operationId: deleteTeacherPresentationTask
@@ -2429,6 +2429,34 @@ paths:
       summary: "Make new groups and share the active students among them at random, evenly, each gender spread evenly if asked, at most so many a group (D-162)"
       requestBody: { required: true, content: { application/json: { schema: { type: object, required: [count], properties: { count: { type: integer, minimum: 2, maximum: 50 }, max: { type: integer, minimum: 0, maximum: 1000 }, balance: { type: boolean }, prefix: { type: string, maxLength: 50, description: 'Names are "<prefix> 1"...; empty: Group' } } } } } }
       responses: { '201': { description: 'Made', content: { application/json: { schema: { type: object, properties: { groups: { type: array, items: { type: string } }, placed: { type: integer }, left: { type: integer, description: "Students who didn't fit" } } } } } }, '422': { $ref: '#/components/responses/Invalid' } }
+  /api/teacher/classrooms/{id}/group-sets:
+    parameters: [{ $ref: '#/components/parameters/id' }]
+    get:
+      operationId: getTeacherClassroomGroupSets
+      tags: [classrooms]
+      summary: The groups made for a course's assessments, newest first (D-187)
+      responses: { '200': { description: 'OK', content: { application/json: { schema: { type: object, properties: { sets: { type: array, items: { $ref: '#/components/schemas/GroupSet' } } } } } } } }
+    post:
+      operationId: postTeacherClassroomGroupSet
+      tags: [classrooms]
+      summary: "Make groups for an assessment: students join for a time or are spread at random, then each group gets a leader (D-187)"
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [name, count, forming, leaders], properties: { name: { type: string, maxLength: 50, description: 'Groups are "<name> 1"...' }, count: { type: integer, minimum: 2, maximum: 50 }, max_size: { type: integer, nullable: true, minimum: 1, maximum: 1000 }, forming: { type: string, enum: [join, random] }, balance: { type: boolean, description: 'Spread each gender evenly' }, join_minutes: { type: integer, nullable: true, minimum: 1, maximum: 43200, description: 'None: until the teacher closes it' }, leaders: { type: string, enum: [vote, teacher, random, none] }, lead_minutes: { type: integer, nullable: true, minimum: 1, maximum: 43200, description: 'Needed for a vote; for the teacher, chance decides afterwards' } } } } } }
+      responses: { '201': { description: 'Made', content: { application/json: { schema: { $ref: '#/components/schemas/GroupSet' } } } }, '409': { $ref: '#/components/responses/Conflict' }, '422': { $ref: '#/components/responses/Invalid' } }
+  /api/teacher/group-sets/{id}:
+    parameters: [{ $ref: '#/components/parameters/id' }]
+    delete:
+      operationId: deleteTeacherGroupSet
+      tags: [classrooms]
+      summary: Delete a set with its groups (D-187)
+      responses: { '204': { description: 'Deleted' }, '409': { description: 'An assessment uses them' } }
+  /api/teacher/group-sets/{id}/step:
+    parameters: [{ $ref: '#/components/parameters/id' }]
+    post:
+      operationId: postTeacherGroupSetStep
+      tags: [classrooms]
+      summary: End a set's phase now, or set how long it still lasts (D-187)
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [phase], properties: { phase: { type: string, enum: [joining, leader], description: 'The phase seen; 409 when it has moved on' }, minutes: { type: integer, minimum: 0, maximum: 43200, description: '0 ends it now' } } } } } }
+      responses: { '200': { description: 'OK', content: { application/json: { schema: { $ref: '#/components/schemas/GroupSet' } } } }, '409': { $ref: '#/components/responses/Conflict' }, '422': { $ref: '#/components/responses/Invalid' } }
   /api/teacher/classrooms/{id}/modules:
     parameters: [{ $ref: '#/components/parameters/id' }]
     get:
@@ -2861,7 +2889,7 @@ paths:
       operationId: postTeacherSessionsTeamsGenerate
       tags: [sessions]
       summary: Form teams at random (balanced) or from the classroom's categories
-      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [from], properties: { from: { type: string, enum: [random, categories] }, count: { type: integer, minimum: 2, maximum: 50 }, reassign: { type: boolean, description: 'Also move students who already have a team' }, max: { type: integer, minimum: 0, maximum: 1000, description: 'random: most a group, 0 none; who does not fit stays out (D-162)' }, balance: { type: boolean, description: 'random: spread each gender evenly (D-162)' } } } } } }
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [from], properties: { from: { type: string, enum: [random, categories] }, set_id: { type: string, description: 'categories: the groups made for an assessment; none: the course’s own (D-187)' }, count: { type: integer, minimum: 2, maximum: 50 }, reassign: { type: boolean, description: 'Also move students who already have a team' }, max: { type: integer, minimum: 0, maximum: 1000, description: 'random: most a group, 0 none; who does not fit stays out (D-162)' }, balance: { type: boolean, description: 'random: spread each gender evenly (D-162)' } } } } } }
       responses: { '200': { description: 'OK', content: { application/json: { schema: { $ref: '#/components/schemas/TeamsView' } } } }, '422': { $ref: '#/components/responses/Invalid' } }
   /api/teacher/sessions/{id}/teams/members:
     parameters: [{ $ref: '#/components/parameters/id' }]
@@ -3155,6 +3183,14 @@ paths:
     parameters: [{ $ref: '#/components/parameters/id' }]
     post: { operationId: postMyGroup, tags: [student], summary: 'Join a group while the teacher lets students choose, within the limits (D-158)', responses: { '204': { description: 'Joined' }, '409': { $ref: '#/components/responses/Conflict' } } }
     delete: { operationId: deleteMyGroup, tags: [student], summary: 'Leave a group I chose, while choosing is open (D-158)', responses: { '204': { description: 'Left' }, '409': { $ref: '#/components/responses/Conflict' } } }
+  /api/my/groups/{id}/vote:
+    parameters: [{ $ref: '#/components/parameters/id' }]
+    post:
+      operationId: postMyGroupVote
+      tags: [student]
+      summary: Vote for my group's leader while its set's vote is open; voting again changes it (D-187)
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [user_id], properties: { user_id: { type: string, format: uuid } } } } } }
+      responses: { '204': { description: 'Voted' }, '403': { description: "Not in that group" }, '409': { description: 'No vote now' }, '422': { $ref: '#/components/responses/Invalid' } }
   /api/my/groups/{id}/name:
     parameters: [{ $ref: '#/components/parameters/id' }]
     put:
@@ -3744,7 +3780,7 @@ paths:
       tags: [polls]
       summary: Form groups at random (balanced) or from the classroom's categories
       description: Without `reassign`, only participants who have no group are placed. Groups without a captain get their earliest member as captain.
-      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [from], properties: { from: { type: string, enum: [random, categories] }, count: { type: integer, minimum: 2, maximum: 50, description: 'random only' }, reassign: { type: boolean }, max: { type: integer, minimum: 0, maximum: 1000, description: 'random: most a group, 0 none; who does not fit stays out (D-162)' }, balance: { type: boolean, description: 'random: spread each gender evenly (D-162)' } } } } } }
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [from], properties: { from: { type: string, enum: [random, categories] }, set_id: { type: string, description: 'categories: the groups made for an assessment; none: the course’s own (D-187)' }, count: { type: integer, minimum: 2, maximum: 50, description: 'random only' }, reassign: { type: boolean }, max: { type: integer, minimum: 0, maximum: 1000, description: 'random: most a group, 0 none; who does not fit stays out (D-162)' }, balance: { type: boolean, description: 'random: spread each gender evenly (D-162)' } } } } } }
       responses: { '200': { description: 'OK', content: { application/json: { schema: { $ref: '#/components/schemas/PollGroupsView' } } } }, '422': { $ref: '#/components/responses/Invalid' } }
   /api/teacher/polls/{id}/groups/members:
     parameters: [{ $ref: '#/components/parameters/id' }]
@@ -4788,6 +4824,23 @@ components:
         nested_groups: { type: boolean }
         link_by_email: { type: boolean }
         updated_at: { type: string, format: date-time }
+    GroupSet:
+      type: object
+      description: Groups made for an assessment (D-187)
+      properties:
+        id: { type: string, format: uuid }
+        classroom_id: { type: string, format: uuid }
+        name: { type: string }
+        forming: { type: string, enum: [join, random] }
+        max_size: { type: integer, nullable: true }
+        join_until: { type: string, format: date-time, nullable: true }
+        leaders: { type: string, enum: [vote, teacher, random, none] }
+        lead_until: { type: string, format: date-time, nullable: true }
+        phase: { type: string, enum: [joining, leader, done] }
+        groups: { type: integer }
+        waiting: { type: integer, description: 'Students with no group in it' }
+        votes: { type: integer }
+        created_at: { type: string, format: date-time }
     User:
       type: object
       properties:
@@ -5028,6 +5081,7 @@ components:
         title: { type: string }
         instructions: { type: string }
         max_marks: { type: number }
+        group_set_id: { type: string, nullable: true, description: 'The groups made for it (D-187)' }
         mode: { type: string, enum: [individual, group] }
         due_at: { type: string, format: date-time, nullable: true }
         released_at: { type: string, format: date-time, nullable: true }
@@ -5041,6 +5095,7 @@ components:
         title: { type: string, maxLength: 200 }
         instructions: { type: string, maxLength: 5000 }
         max_marks: { type: number, minimum: 0.01, maximum: 10000 }
+        group_set_id: { type: string, nullable: true, description: 'Group mode: the groups made for it; none: the course’s own (D-187)' }
         mode: { type: string, enum: [individual, group] }
         due_at: { type: string, format: date-time, nullable: true }
     OfflineSheet:

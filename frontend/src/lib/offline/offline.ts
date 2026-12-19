@@ -12,6 +12,7 @@ export type Offline = {
 	instructions: string;
 	max_marks: number;
 	mode: Mode;
+	group_set_id?: string | null; // the groups made for it (D-187); null: the course's own
 	due_at: string | null;
 	released_at: string | null;
 	created_at: string;

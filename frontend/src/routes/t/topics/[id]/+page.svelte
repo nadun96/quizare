@@ -13,6 +13,7 @@
 	import Pager from '$lib/ui/Pager.svelte';
 	import SortHeader from '$lib/ui/SortHeader.svelte';
 	import Icon from '$lib/ui/Icon.svelte';
+	import GroupSetPicker from '$lib/classroom/GroupSetPicker.svelte';
 	import ClassActivities from '$lib/classroom/ClassActivities.svelte';
 	import type { Presentation } from '$lib/presentation/presentation';
 	import type { Tutorial } from '$lib/tutorial/tutorial';
@@ -45,12 +46,13 @@
 	let offlineMax = $state<number | null>(null);
 	let offlineMode = $state<Mode>('individual');
 	let offlineDue = $state('');
+	let offlineSet = $state<string | null>(null);
 	let offlineError = $state('');
 	async function createOffline(e: SubmitEvent) {
 		e.preventDefault();
 		offlineError = '';
 		try {
-			const o = await api.post<Offline>('/api/teacher/topics/' + id + '/offline-assignments', { title: offlineTitle, max_marks: Number(offlineMax), mode: offlineMode, due_at: fromLocalInput(offlineDue) ?? null });
+			const o = await api.post<Offline>('/api/teacher/topics/' + id + '/offline-assignments', { title: offlineTitle, max_marks: Number(offlineMax), mode: offlineMode, group_set_id: offlineMode === 'group' ? offlineSet : null, due_at: fromLocalInput(offlineDue) ?? null });
 			goto('/t/offline/' + o.id);
 		} catch (err) {
 			offlineError = err instanceof ApiError ? (Object.values(err.fields)[0] ?? err.message) : tr("That didn’t work. Try again.");
@@ -189,6 +191,7 @@
 				<select class="select w-auto" bind:value={offlineMode}><option value="individual">{tr("Student by student")}</option><option value="group">{tr("By group")}</option></select>
 			</label>
 			<label class="vstack gap-1 small">{tr("Due (optional)")}<input class="input w-auto" type="datetime-local" bind:value={offlineDue} /></label>
+			{#if offlineMode === 'group'}<GroupSetPicker classroomId={topic.classroom_id} bind:value={offlineSet} name={offlineTitle} />{/if}
 			<button class="btn btn-primary">{tr("Create offline assignment")}</button>
 			{#if offlineError}<p class="m-0 w-full small text-error" role="alert">{offlineError}</p>{/if}
 		</form>
