@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { classReportCSV, markTone, draftFrom, draftProblem, draftWeightTotal, finalRange, groupSheets, groupsCSV, groupsProblem, individualSheet, reviewParts, setAllPicks, setupPayload, splitIntoGroups, toMinutes, ungrouped, weightText, type ClassReport, type ReportItem } from './classReport';
+import { averageRange, reportSessions, rollup, type ReportMark, classReportCSV, markTone, draftFrom, draftProblem, draftWeightTotal, finalRange, groupSheets, groupsCSV, groupsProblem, individualSheet, reviewParts, setAllPicks, setupPayload, splitIntoGroups, toMinutes, ungrouped, weightText, type ClassReport, type ReportItem } from './classReport';
 
 const item = (more: Partial<ReportItem>): ReportItem => ({ group_rule: 'average', kind: 'quiz', id: 'q1', title: 'Cells', topic: 'T', module: 'M', included: true, weight: 0.2, pick: 'high', detail: '', review_minutes: 0, taken: 1, avg: 80, high: 80, low: 80, max_marks: 10, ...more });
 const report = (): ClassReport => ({
@@ -171,10 +171,10 @@ describe('what else the class report shows (D-156)', () => {
 	const att = new Map([['u1', { user_id: 'u1', name: 'Amaya', number: 'S1', byKind: {} as never, came: 5, of: 6, rate: 83, minutes: 0 }]]);
 
 	it('shows nothing extra unless asked', () => {
-		const t = individualSheet(withExtras({}), undefined, att);
+		const t = individualSheet(withExtras({}), undefined, null);
 		expect(t.head).toEqual(['Student', 'ID', 'Cells (Weight 0.2, 20%)', 'Atoms (Not in the total)', 'Total', 'Final']);
 		expect(t.rows[0].join()).not.toContain('violation');
-		expect(classReportCSV(withExtras({}), undefined, att)).not.toContain('iolations');
+		expect(classReportCSV(withExtras({}), undefined, null)).not.toContain('iolations');
 	});
 	it('adds violations to the marks and a column', () => {
 		const t = individualSheet(withExtras({ violations: true }));
@@ -206,9 +206,9 @@ describe('what else the class report shows (D-156)', () => {
 	});
 	it('sends the options when saved, and starts from what’s saved', () => {
 		const d = draftFrom(withExtras({ dates: true }));
-		expect(d.options).toEqual({ violations: false, attendance: false, dates: true, attended_only: false });
+		expect(d.options).toEqual({ violations: false, attendance: false, dates: true, attended_only: false, averages: false });
 		expect(setupPayload(d).options).toEqual(d.options);
-		expect(draftFrom(report()).options).toEqual({ violations: false, attendance: false, dates: false, attended_only: false });
+		expect(draftFrom(report()).options).toEqual({ violations: false, attendance: false, dates: false, attended_only: false, averages: false });
 	});
 });
 
@@ -230,5 +230,60 @@ describe('the class report as filtered (D-154)', () => {
 		const lines = groupsCSV(r).trim().split(EOL);
 		expect(lines[1].startsWith('No.,Group')).toBe(true);
 		expect(lines[2].startsWith('1,Red')).toBe(true);
+	});
+});
+
+describe('one Results report (D-184)', () => {
+	// Heat and Light in Physics, Cells in Biology; Ann did all but Light, Ben only Heat.
+	const q = (id: string, topic: string, module: string, weight: number) => item({ id, title: id, topic, topic_id: topic, module, module_id: module, weight, max_marks: 10 });
+	const mark = (score: number, weight: number): ReportMark => ({ score, max: 10, pct: score * 10, submissions: 1, ...(weight ? { points: score * 10 * weight } : {}) });
+	const science = (w: [number, number, number]): ClassReport => ({
+		...report(), out_of: 100 * (w[0] + w[1] + w[2]),
+		items: [q('Heat', 'Heat', 'Physics', w[0]), q('Light', 'Light', 'Physics', w[1]), q('Cells', 'Cells', 'Biology', w[2])],
+		students: [
+			{ user_id: 'a', name: 'Ann', marks: { 'quiz:Heat': mark(8, w[0]), 'quiz:Cells': mark(5, w[2]) }, total: 0, missing: 1, final: null, average: 65, marks_total: 13, marks_max: 30, violations: { 'quiz:Heat': 2 } },
+			{ user_id: 'b', name: 'Ben', marks: { 'quiz:Heat': mark(6, w[0]) }, total: 0, missing: 2, final: null, average: 60, marks_total: 6, marks_max: 30 }
+		],
+		class_groups: [{ id: 'g', name: 'Red', members: ['a', 'b'], marks: { 'quiz:Heat': { score: 7, max: 10, pct: 70, points: 70 * w[0], marked: 2 } }, total: 0, final: null }],
+		sessions: [{ id: 's1', quiz_id: 'Heat', title: 'Heat', started_at: '2026-10-02T09:00:00Z', ended_at: null, students: 2 }, { id: 's2', quiz_id: 'gone', title: 'Old', started_at: '2026-10-03T09:00:00Z', ended_at: null, students: 1 }]
+	});
+
+	it('adds items up by module with their weights, work not done counting 0', () => {
+		const m = rollup(science([0.1, 0.1, 0.2]), 'module');
+		expect(m.items.map((i) => [i.title, i.weight])).toEqual([['Physics', 0.2], ['Biology', 0.2]]);
+		// Heat 80 % at 0.1 gives 8 of the 20 Physics can give.
+		expect(m.students[0].marks['module:Physics']).toMatchObject({ pct: 40, points: 8, done: 1, of: 2 });
+		expect(m.students[1].marks['module:Biology']).toBeUndefined();
+		expect(m.items[0]).toMatchObject({ taken: 2, avg: 35, high: 40, low: 30 });
+		expect(m.class_groups[0].marks['module:Physics']).toMatchObject({ pct: 35, marked: 2 });
+		expect(m.students[0].violations).toEqual({ 'module:Physics': 2 });
+	});
+
+	it('averages the marks there are when nothing has a weight, and leaves items alone', () => {
+		const r = science([0, 0, 0]);
+		const m = rollup(r, 'topic');
+		expect(m.items.map((i) => i.title)).toEqual(['Heat', 'Light', 'Cells']);
+		expect(m.students[0].marks['topic:Heat'].pct).toBe(80);
+		expect(m.students[0].marks['topic:Heat'].points).toBeUndefined();
+		expect(rollup(r, 'item')).toBe(r);
+	});
+
+	it('shows plain averages without weights, and only the total once there are some', () => {
+		const none = science([0, 0, 0]);
+		expect(individualSheet(none).head.slice(-2)).toEqual(['Average', 'Total marks']);
+		expect(individualSheet(none).rows[0].slice(-2)).toEqual(['65%', '13 / 30 (43%)']);
+		expect(classReportCSV(none).split(/\r?\n/)[0]).toMatch(/Average \(%\),Total marks,Marks out of$/);
+		const some = science([0.1, 0.1, 0.2]);
+		expect(individualSheet(some).head.slice(-2)).toEqual(['Total', 'Final']);
+		expect(individualSheet({ ...some, options: { violations: false, attendance: false, dates: false, averages: true } }).head.slice(-4)).toEqual(['Average', 'Total marks', 'Total', 'Final']);
+		expect(averageRange(none)).toEqual({ average: { avg: 62.5, high: 65, low: 60 }, marks: { avg: 9.5, high: 13, low: 6 } });
+	});
+
+	it('writes a module report as percentages, and lists the sessions it covers', () => {
+		const lines = classReportCSV(rollup(science([0.1, 0.1, 0.2]), 'module')).split(/\r?\n/);
+		expect(lines[0].startsWith('No.,Student,Student ID,Physics (%),"Physics (final mark, % × 0.2)",Biology (%)')).toBe(true);
+		expect(lines[1].startsWith('1,Ann,,40,8,50,10,')).toBe(true);
+		expect(reportSessions(science([0, 0, 0])).map((x) => x.id)).toEqual(['s1']);
+		expect(reportSessions({ ...science([0, 0, 0]), scope: { kind: 'session', id: 's2', label: '' } }).map((x) => x.id)).toEqual(['s2']);
 	});
 });

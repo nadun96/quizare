@@ -144,7 +144,7 @@
 	}
 	async function remove() {
 		if (!sh) return;
-		if (!(await confirmDialog({ title: tr("Delete “{0}”?", [sh.title]), body: tr("Its marks go too, from the gradebook and the class report."), confirm: tr("Delete"), danger: true }))) return;
+		if (!(await confirmDialog({ title: tr("Delete “{0}”?", [sh.title]), body: tr("Its marks go too, from the course’s results."), confirm: tr("Delete"), danger: true }))) return;
 		try {
 			await api.del(`/api/teacher/offline-assignments/${id}`);
 			goto('/t/topics/' + sh.topic_id);

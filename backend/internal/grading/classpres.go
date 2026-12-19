@@ -256,7 +256,6 @@ func (s *Service) DeletePresTask(ctx context.Context, teacherID, id string) erro
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		for _, q := range []string{
 			`DELETE FROM grading.report_items WHERE kind = 'presentation' AND item_id = $1`,
-			`DELETE FROM grading.weights WHERE kind = 'presentation' AND item_id = $1`,
 			`DELETE FROM grading.pres_tasks WHERE id = $1`,
 		} {
 			if _, err := tx.Exec(ctx, q, id); err != nil {

@@ -370,17 +370,16 @@ func TestTutorialVisibility(t *testing.T) {
 	}
 }
 
-// D-142: a weight is a fraction, and the gradebook's percent starts it off.
+// D-142: a weight is a fraction.
 func TestReportWeightIsAFraction(t *testing.T) {
 	f := newReportFx(t)
 	q := f.quiz(t, "One")
 	s := f.student(t)
 	f.take(t, s, q, 1) // 50 %
 	url := "/api/teacher/classrooms/" + f.class.ID + "/class-report"
-	f.teacher.Call("PUT", "/api/teacher/classrooms/"+f.class.ID+"/weights", map[string]any{"weights": []map[string]any{{"kind": "quiz", "id": q, "weight": 40}}}, 200, nil)
 	var r grading.ClassReport
 	f.teacher.Call("GET", url, nil, 200, &r)
-	if r.Items[0].Weight != 0.4 {
+	if r.Items[0].Weight != 0 {
 		t.Fatalf("started from %v", r.Items[0].Weight)
 	}
 	// 50 % × 0.125 keeps the precision of the weight.

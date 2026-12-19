@@ -12,34 +12,12 @@ import (
 
 func uid(r *http.Request) string { return auth.MustUser(r.Context()).ID }
 
-// TeacherRoutes mounts the gradebook and attendance under /api/teacher.
+// TeacherRoutes mounts the results and attendance under /api/teacher.
 func (s *Service) TeacherRoutes(r chi.Router) {
 	s.offlineRoutes(r)     // offline assignments (D-159)
 	s.presTeacherRoutes(r) // group presentations (D-166)
 	s.assessmentRoutes(r)  // a course's assessments (D-172)
 	s.peerRoutes(r)        // peer-reviewed presentations (D-174)
-	r.Method("GET", "/classrooms/{id}/gradebook", httpx.Handler(func(w http.ResponseWriter, r *http.Request) error {
-		g, err := s.Gradebook(r.Context(), uid(r), chi.URLParam(r, "id"))
-		if err != nil {
-			return err
-		}
-		httpx.JSON(w, http.StatusOK, g)
-		return nil
-	}))
-	r.Method("PUT", "/classrooms/{id}/weights", httpx.Handler(func(w http.ResponseWriter, r *http.Request) error {
-		var in struct {
-			Weights []WeightInput `json:"weights"`
-		}
-		if err := httpx.Decode(w, r, &in); err != nil {
-			return err
-		}
-		g, err := s.SetWeights(r.Context(), uid(r), chi.URLParam(r, "id"), in.Weights)
-		if err != nil {
-			return err
-		}
-		httpx.JSON(w, http.StatusOK, g)
-		return nil
-	}))
 	r.Method("GET", "/classrooms/{id}/class-report", httpx.Handler(func(w http.ResponseWriter, r *http.Request) error {
 		rep, err := s.ScopedReport(r.Context(), uid(r), chi.URLParam(r, "id"), r.URL.Query().Get("scope"), r.URL.Query().Get("attended"))
 		if err != nil {

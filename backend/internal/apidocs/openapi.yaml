@@ -788,7 +788,7 @@ paths:
       tags: [admin, email]
       summary: Up to 20 classrooms to send to, found by their name or their teacher's (D-102)
       parameters: [{ $ref: '#/components/parameters/q' }]
-      responses: { '200': { description: 'OK', content: { application/json: { schema: { type: object, properties: { classrooms: { type: array, items: { type: object, properties: { id: { type: string, format: uuid }, name: { type: string }, teacher: { type: string }, students: { type: integer } } } } } } } } } }
+      responses: { '200': { description: 'OK', content: { application/json: { schema: { type: object, properties: { classrooms: { type: array, items: { type: object, properties: { id: { type: string, format: uuid }, name: { type: string }, teacher: { type: string }, students: { type: integer }, status: { type: string }, results: { type: integer, description: valid results }, avg: { type: number, nullable: true } } } } } } } } } }
   /api/admin/email/preview:
     post:
       operationId: postAdminEmailPreview
@@ -2183,23 +2183,6 @@ paths:
       summary: "Read a filled-in sheet (.xlsx or .csv, at most 5 MB) and say what it would change; nothing is saved until PUT .../marks"
       requestBody: { required: true, content: { application/octet-stream: { schema: { type: string, format: binary } } } }
       responses: { '200': { description: 'What would change', content: { application/json: { schema: { type: object, properties: { students: { type: array, items: { type: object, properties: { user_id: { type: string }, name: { type: string }, score: { type: number }, comment: { type: string }, was: { type: number, nullable: true } } } }, groups: { type: array, items: { type: object, properties: { group_id: { type: string }, name: { type: string }, score: { type: number }, comment: { type: string }, was: { type: number, nullable: true } } } }, problems: { type: array, items: { type: object, properties: { sheet: { type: string }, row: { type: integer }, message: { type: string } } } }, same: { type: integer } } } } } }, '413': { $ref: '#/components/responses/Error' }, '422': { $ref: '#/components/responses/Invalid' } }
-  /api/teacher/classrooms/{id}/gradebook:
-    get:
-      operationId: getTeacherClassroomGradebook
-      tags: [classrooms]
-      summary: The classroom's quizzes and tutorials with their weights, and every active student's marks, weighted points and final result (D-122)
-      description: A quiz mark is the best valid attempt; a tutorial's, a finished run's score out of its questions' marks. Points are percent × weight / 100; a weighted item with no mark counts 0. The final result is the points as a percentage of weight_total, the sum of the weights, which needn't be 100.
-      parameters: [{ $ref: '#/components/parameters/id' }]
-      responses: { '200': { description: 'OK', content: { application/json: { schema: { $ref: '#/components/schemas/Gradebook' } } } }, '404': { $ref: '#/components/responses/NotFound' } }
-  /api/teacher/classrooms/{id}/weights:
-    put:
-      operationId: putTeacherClassroomWeights
-      tags: [classrooms]
-      summary: Set how much each quiz or tutorial counts towards the final result, as a percent of it (D-122)
-      description: Replaces every weight; an item left out or at 0 doesn't count. Each 0-100, at most 100 together. Any teacher of the classroom.
-      parameters: [{ $ref: '#/components/parameters/id' }]
-      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { weights: { type: array, items: { type: object, properties: { kind: { type: string, enum: [quiz, tutorial] }, id: { type: string, format: uuid }, weight: { type: number, minimum: 0, maximum: 100 } } } } } } } } }
-      responses: { '200': { description: 'The gradebook', content: { application/json: { schema: { $ref: '#/components/schemas/Gradebook' } } } }, '404': { $ref: '#/components/responses/NotFound' }, '422': { $ref: '#/components/responses/Invalid' } }
   /api/teacher/classrooms/{id}/class-report:
     parameters: [{ $ref: '#/components/parameters/id' }]
     get:
@@ -4470,6 +4453,8 @@ components:
         violations: { type: boolean }
         attendance: { type: boolean }
         dates: { type: boolean }
+        attended_only: { type: boolean }
+        averages: { type: boolean, description: "each student's plain average and total marks beside the weighted total (D-184)" }
     ClassReport:
       type: object
       properties:
@@ -4477,34 +4462,12 @@ components:
         weight_total: { type: number, description: 'the weights added up' }
         out_of: { type: number, description: 'what a total is out of: 100 × the weights added up' }
         items: { type: array, items: { allOf: [{ $ref: '#/components/schemas/ClassReportItemSetup' }, { type: object, properties: { title: { type: string }, topic: { type: string }, module: { type: string }, taken: { type: integer }, avg: { type: number, nullable: true }, high: { type: number, nullable: true }, low: { type: number, nullable: true }, max_marks: { type: number } } }] } }
-        students: { type: array, items: { type: object, properties: { user_id: { type: string }, name: { type: string }, student_number: { type: string }, marks: { type: object, additionalProperties: { type: object, properties: { score: { type: number }, max: { type: number }, pct: { type: number }, points: { type: number }, submissions: { type: integer }, pending: { type: boolean } } } }, total: { type: number }, missing: { type: integer }, final: { type: number, nullable: true } } } }
+        students: { type: array, items: { type: object, properties: { user_id: { type: string }, name: { type: string }, student_number: { type: string }, marks: { type: object, additionalProperties: { type: object, properties: { score: { type: number }, max: { type: number }, pct: { type: number }, points: { type: number }, submissions: { type: integer }, pending: { type: boolean } } } }, total: { type: number }, missing: { type: integer }, final: { type: number, nullable: true }, average: { type: number, nullable: true, description: 'the plain average of their percentages' }, marks_total: { type: number }, marks_max: { type: number, description: 'what they are out of; a missed item counts its marks' } } } }
         exceptions: { type: array, items: { $ref: '#/components/schemas/ResultException' } }
         class_groups: { type: array, items: { $ref: '#/components/schemas/GroupRow' } }
         item_groups: { type: array, items: { type: object, properties: { kind: { type: string }, id: { type: string }, groups: { type: array, items: { $ref: '#/components/schemas/GroupRow' } } } } }
         scope: { type: object, description: 'What the report covers (D-160)', properties: { kind: { type: string, enum: [all, module, topic, item, session] }, id: { type: string }, label: { type: string } } }
         sessions: { type: array, description: "The classroom's quiz sessions, newest first", items: { type: object, properties: { id: { type: string }, quiz_id: { type: string }, title: { type: string }, started_at: { type: string, format: date-time }, ended_at: { type: string, format: date-time, nullable: true }, students: { type: integer } } } }
-    Gradebook:
-      type: object
-      properties:
-        classroom: { type: string }
-        weight_total: { type: number }
-        items: { type: array, items: { type: object, properties: { kind: { type: string, enum: [quiz, tutorial] }, id: { type: string }, title: { type: string }, topic: { type: string }, topic_id: { type: string }, module_id: { type: string }, module: { type: string, description: 'where it sits, for reports of one module or topic (D-130)' }, weight: { type: number, nullable: true }, taken: { type: integer }, avg: { type: number, nullable: true }, high: { type: number, nullable: true }, low: { type: number, nullable: true }, max_marks: { type: number, description: 'what it is out of, the marks seen most often (D-133)' } } } }
-        sessions: { type: array, description: 'the quiz sessions run here, newest first, each with its own report (D-130)', items: { type: object, properties: { id: { type: string }, quiz_id: { type: string }, title: { type: string }, status: { type: string }, at: { type: string, format: date-time }, attempts: { type: integer }, results: { type: integer }, avg: { type: number, nullable: true } } } }
-        students:
-          type: array
-          items:
-            type: object
-            properties:
-              user_id: { type: string, format: uuid }
-              name: { type: string }
-              student_number: { type: string }
-              marks: { type: object, description: 'by "kind:id"', additionalProperties: { type: object, properties: { pct: { type: number }, points: { type: number }, score: { type: number }, max: { type: number } } } }
-              average: { type: number, nullable: true }
-              total: { type: number }
-              missing: { type: integer }
-              final: { type: number, nullable: true }
-              marks_total: { type: number, description: 'marks gained on every item (D-133)' }
-              marks_max: { type: number, description: 'what they are out of; a missed item counts its marks' }
     ClassroomAttendance:
       type: object
       properties:
