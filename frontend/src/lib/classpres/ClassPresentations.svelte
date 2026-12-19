@@ -182,7 +182,7 @@
 				<label class="vstack gap-1 small">{tr("Marked out of")}<input class="input input-sm w-24 tabular" type="number" min="0" max="10000" step="any" bind:value={form.out_of} /></label>
 				<label class="flex items-center gap-2 small pb-1"><input type="checkbox" class="checkbox checkbox-sm" bind:checked={form.rating} />{tr("Classmates rate each (1–5)")}</label>
 			</div>
-			<p class="m-0 text-xs muted">{tr("0 marks: not marked. Marks count in the class report under Presentations, the same mark for every member of the group.")}</p>
+			<p class="m-0 text-xs muted">{tr("0 marks: not marked. Marks count in Results under Presentations, the same mark for every member of the group.")}</p>
 			<div class="flex gap-2"><button class="btn btn-primary btn-sm" disabled={busy}>{editing === 'new' ? tr("Add task") : tr("Save")}</button><button type="button" class="btn btn-ghost btn-sm" onclick={() => (editing = null)}>{tr("Cancel")}</button></div>
 		</form>
 	{/if}

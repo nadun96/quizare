@@ -124,7 +124,7 @@
 		<div class="row">
 			<h1 style="margin:0">{tr("Results: {0}", [session.title])}</h1>
 			<span class="spacer"></span>
-			{#if session.classroom_id}<a class="btn" href={`/t/classrooms/${session.classroom_id}?tab=report&scope=session:${id}`}><Icon name="table" size={16} />{tr("Class report")}</a>{/if}
+			{#if session.classroom_id}<a class="btn" href={`/t/classrooms/${session.classroom_id}?tab=results&scope=session:${id}`}><Icon name="table" size={16} />{tr("Course results")}</a>{/if}
 			<a class="btn" href={'/api/teacher/sessions/' + id + '/export.csv'} download>{tr("Export CSV")}</a>
 			<a class="btn" href={'/t/paper/session/' + id} target="_blank" rel="noopener"><Icon name="table" size={16} />{tr("Print papers")}</a>
 			<SaveToDrive kind="session" {id} />

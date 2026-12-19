@@ -29,7 +29,6 @@
 
 	import StudentsPanel, { type Enrolment } from '$lib/StudentsPanel.svelte';
 	import ClassReport from '$lib/grading/ClassReport.svelte';
-	import Gradebook from '$lib/grading/Gradebook.svelte';
 	import { deleteWithContents } from '$lib/deleting';
 	import AttendanceReport from '$lib/grading/AttendanceReport.svelte';
 	import Icon from '$lib/ui/Icon.svelte';
@@ -45,8 +44,8 @@
 	let studentCount = $state(0);
 	// ?tab=files: back from connecting Google Drive (D-71).
 	// ?tab=groups: from the class report (D-158).
-	let tab = $state<'content' | 'assessments' | 'pool' | 'students' | 'groups' | 'presentations' | 'meetings' | 'results' | 'report' | 'trends' | 'teachers' | 'attendance' | 'files' | 'settings' | 'join'>(
-		(['files', 'groups', 'presentations', 'meetings', 'report', 'assessments'] as const).find((t) => t === page.url.searchParams.get('tab')) ?? 'content'
+	let tab = $state<'content' | 'assessments' | 'pool' | 'students' | 'groups' | 'presentations' | 'meetings' | 'results' | 'trends' | 'teachers' | 'attendance' | 'files' | 'settings' | 'join'>(
+		(['files', 'groups', 'presentations', 'meetings', 'results', 'assessments'] as const).find((t) => t === (page.url.searchParams.get('tab') === 'report' ? 'results' : page.url.searchParams.get('tab'))) ?? 'content'
 	);
 	let newModule = $state('');
 	let errors = $state<Record<string, string>>({});
@@ -133,7 +132,7 @@ if (!(await confirmDialog({ title: tr("Generate a new join code?"), body: tr("Th
 		{/if}
 		{#if notice}<p class="alert alert-soft alert-warning">{notice}</p>{/if}
 		<div class="tabs tabs-border tabs-scroll" role="tablist">
-			{#each [['content', 'Modules & topics'], ['assessments', 'Assessments'], ['pool', 'Question pool'], ['students', `Students (${studentCount})`], ['groups', 'Groups'], ['presentations', 'Presentations'], ['meetings', 'Meetings'], ['results', 'Results'], ['report', 'Class report'], ['trends', 'Trends'], ['teachers', 'Teachers'], ['attendance', 'Attendance'], ['files', 'Files'], ...(owner ? [['settings', 'Settings']] : []), ['join', 'Join code']] as [k, l] (k)}
+			{#each [['content', 'Modules & topics'], ['assessments', 'Assessments'], ['pool', 'Question pool'], ['students', `Students (${studentCount})`], ['groups', 'Groups'], ['presentations', 'Presentations'], ['meetings', 'Meetings'], ['results', 'Results'], ['trends', 'Trends'], ['teachers', 'Teachers'], ['attendance', 'Attendance'], ['files', 'Files'], ...(owner ? [['settings', 'Settings']] : []), ['join', 'Join code']] as [k, l] (k)}
 				<button class="tab" role="tab" aria-selected={tab === k} class:tab-active={tab === k} onclick={() => (tab = k as typeof tab)}>{l}</button>
 			{/each}
 		</div>
@@ -169,8 +168,6 @@ if (!(await confirmDialog({ title: tr("Generate a new join code?"), body: tr("Th
 		{:else if tab === 'meetings'}
 			<ClassMeetings classroomId={id} />
 		{:else if tab === 'results'}
-			<Gradebook classroomId={id} classroomName={c.name} />
-		{:else if tab === 'report'}
 			<ClassReport classroomId={id} classroomName={c.name} initialScope={page.url.searchParams.get('scope') ?? 'all'} />
 		{:else if tab === 'teachers'}
 			<TeachersPanel classroomId={id} classroomName={c.name} {owner} />

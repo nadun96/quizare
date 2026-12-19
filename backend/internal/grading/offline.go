@@ -210,7 +210,7 @@ func (s *Service) DeleteOffline(ctx context.Context, teacherID, id string) error
 		if _, err := tx.Exec(ctx, `DELETE FROM grading.offline_assignments WHERE id = $1`, id); err != nil {
 			return err
 		}
-		for _, table := range []string{"grading.report_items", "grading.weights", "grading.result_exceptions"} {
+		for _, table := range []string{"grading.report_items", "grading.result_exceptions"} {
 			if _, err := tx.Exec(ctx, `DELETE FROM `+table+` WHERE classroom_id = $1 AND kind = 'offline' AND item_id = $2`, classroom, id); err != nil {
 				return err
 			}
