@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { byRole, joinBlock, matchesSearch, policyState, shareOut, ungrouped, type ClassGroup, type GroupPolicy, type MyGroup, type MyGroupsView } from './groups';
+import { byRole, findStudents, joinBlock, pastedStudents, policyState, shareOut, ungrouped, type ClassGroup, type GroupPolicy, type MyGroup, type MyGroupsView } from './groups';
 
 const person = (user_id: string, name: string, role: 'member' | 'leader' | 'assistant' = 'member') => ({ user_id, name, role });
 const group = (id: string, ...people: ReturnType<typeof person>[]): ClassGroup => ({ id, classroom_id: 'c', name: id, color: 1, position: 0, members: people.length, public_name: null, people });
@@ -11,14 +11,25 @@ describe('classroom groups (D-158)', () => {
 		expect(got.map((p) => p.name)).toEqual(['Bo', 'Amal', 'Ann', 'Zoe']);
 	});
 
-	it('finds students by name or ID, several pasted at once (D-164)', () => {
-		const a = { name: 'Aadhil Ansar', student_number: 'MGT/2024/004' };
-		const b = { name: 'dilmi konara', student_number: 'MGT/2024/006' };
-		expect(matchesSearch(a, '')).toBe(true);
-		expect(matchesSearch(a, 'ansar')).toBe(true);
-		expect(matchesSearch(b, 'mgt/2024/006')).toBe(true);
-		expect(matchesSearch(a, 'MGT/2024/006, MGT/2024/004')).toBe(true);
-		expect(matchesSearch(b, 'MGT/2024/009;\nnobody')).toBe(false);
+	const class5 = [
+		{ name: 'Hasini Nadun', student_number: 'MGT/2024/001' },
+		{ name: 'Aadhil Ansar', student_number: 'MGT/2024/004' },
+		{ name: 'Nadun Udaraka', student_number: 'MGT/2024/006' },
+		{ name: 'Amal Perera', student_number: null },
+		{ name: 'Amal Perera', student_number: 'MGT/2024/009' }
+	];
+	it('searches by words in any order, best matches first (D-191)', () => {
+		const names = (q: string) => findStudents(class5, q).map((s) => s.name);
+		expect(findStudents(class5, '  ')).toEqual(class5);
+		expect(names('nadun')).toEqual(['Nadun Udaraka', 'Hasini Nadun']);
+		expect(names('udar  NAD')).toEqual(['Nadun Udaraka']);
+		expect(names('2024/004')).toEqual(['Aadhil Ansar']);
+		expect(names('nobody')).toEqual([]);
+	});
+	it('reads a pasted list or spreadsheet rows, and says what it could not place (D-164)', () => {
+		const r = pastedStudents(class5, 'mgt/2024/006\r\nAadhil Ansar; Nobody\nAmal Perera\nMGT/2024/009\tAmal Perera\n\nNadun Udaraka');
+		expect(r.found.map((s) => s.student_number)).toEqual(['MGT/2024/006', 'MGT/2024/004', 'MGT/2024/009']);
+		expect(r.missing).toEqual(['Nobody', 'Amal Perera']);
 	});
 
 	it('finds students in no group', () => {
