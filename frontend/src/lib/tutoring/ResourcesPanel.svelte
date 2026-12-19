@@ -16,6 +16,9 @@
 	const mine = $derived(resources ? meter(resources.load.mbps, resources.limit_mbps) : null);
 	const all = $derived(resources ? meter(resources.total_mbps, resources.budget_mbps) : null);
 	const live = $derived(view.session.status === 'live');
+	// Open until the session starts; then as it's left, while updates keep coming.
+	const planned = $derived(view.session.status === 'open');
+	let planOpen = $derived(planned);
 
 	async function restore(step: AutoOffStep) {
 		try {
@@ -59,7 +62,7 @@
 		</div>
 	{/if}
 
-	<details open={view.session.status === 'open'}>
+	<details bind:open={planOpen}>
 		<summary class="font-semibold">{tr("Plan")}</summary>
 		<div class="mt-2">
 			<PlanEditor {client} sessionId={view.session.id} plan={view.session.plan} readonly={view.me.role !== 'teacher'} />

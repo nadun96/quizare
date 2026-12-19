@@ -4,6 +4,7 @@
 	// tutorials and other marked work are in them, each one's weight (0: shown,
 	// not in the total) and the mark it uses; the same setup says what students
 	// see of their results, for how long. Columns can be items, topics or modules.
+	import { untrack } from 'svelte';
 	import { api, ApiError } from '../api';
 	import Icon from '../ui/Icon.svelte';
 	import Skeleton from '../ui/Skeleton.svelte';
@@ -50,6 +51,8 @@
 	const avgRange = $derived(rep ? averageRange(rep) : null);
 	const sessions = $derived(rep ? reportSessions(rep) : []);
 	const fmt = (v: number | null | undefined, unit = '') => (v == null ? '—' : `${v}${unit}`);
+	// Open for a report of one item; after that, as the teacher leaves it while the report reloads.
+	let sessionsOpen = $derived(scope.startsWith('item:'));
 	const problem = $derived(draft ? draftProblem(draft) : '');
 	const units: { v: Unit; label: string }[] = [{ v: 'minutes', label: 'minutes' }, { v: 'hours', label: 'hours' }, { v: 'days', label: 'days' }];
 
@@ -79,7 +82,8 @@
 		void url;
 		void scope;
 		void attended;
-		load();
+		// Not what load() itself reads: it sets those, and would start again without end (D-190).
+		untrack(load);
 	});
 	function chooseScope(v: string) {
 		scope = v;
@@ -414,7 +418,7 @@
 		{/if}
 
 		{#if sessions.length}
-			<details class="card card-border bg-base-100" open={rep.scope?.kind === 'item'}>
+			<details class="card card-border bg-base-100" bind:open={sessionsOpen}>
 				<summary class="p-3 sm:px-4 cursor-pointer font-semibold">{tr("Each session’s report")} <span class="badge badge-soft badge-sm">{sessions.length}</span></summary>
 				<div class="overflow-x-auto px-2 pb-2 sm:px-4">
 					<table class="table table-sm">
