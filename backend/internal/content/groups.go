@@ -301,6 +301,51 @@ func (s *Service) groupOfStudent(ctx context.Context, userID, categoryID string)
 	return c, enrolment, err
 }
 
+// GroupOfMine is one of a student's groups, wherever it is (D-185).
+type GroupOfMine struct {
+	ID          string        `json:"id"`
+	Name        string        `json:"name"`
+	Color       int           `json:"color"`
+	Role        string        `json:"role"`
+	ClassroomID string        `json:"classroom_id"`
+	Classroom   string        `json:"classroom"`
+	Members     []GroupMember `json:"members"`
+}
+
+// AllMyGroups lists the groups a student is in, in every course they're
+// active in, each with who else is.
+func (s *Service) AllMyGroups(ctx context.Context, userID string) ([]GroupOfMine, error) {
+	rows, err := s.pool.Query(ctx, `SELECT c.id::text, coalesce(c.public_name, c.name), c.color, ec.role, cl.id::text, cl.name,
+			o.user_id::text, coalesce(u.name, ''), oc.role
+		FROM content.enrolments e
+		JOIN content.classrooms cl ON cl.id = e.classroom_id AND cl.archived_at IS NULL
+		JOIN content.enrolment_categories ec ON ec.enrolment_id = e.id
+		JOIN content.categories c ON c.id = ec.category_id
+		JOIN content.enrolment_categories oc ON oc.category_id = c.id
+		JOIN content.enrolments o ON o.id = oc.enrolment_id AND o.status = 'active'
+		LEFT JOIN auth.users u ON u.id = o.user_id
+		WHERE e.user_id = $1 AND e.status = 'active'
+		ORDER BY lower(cl.name), cl.id, c.position, c.id, CASE oc.role WHEN 'leader' THEN 0 WHEN 'assistant' THEN 1 ELSE 2 END, lower(u.name)`, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []GroupOfMine{}
+	for rows.Next() {
+		var g GroupOfMine
+		var m GroupMember
+		if err := rows.Scan(&g.ID, &g.Name, &g.Color, &g.Role, &g.ClassroomID, &g.Classroom, &m.UserID, &m.Name, &m.Role); err != nil {
+			return nil, err
+		}
+		if n := len(out); n == 0 || out[n-1].ID != g.ID {
+			out = append(out, g)
+		}
+		last := &out[len(out)-1]
+		last.Members = append(last.Members, m)
+	}
+	return out, rows.Err()
+}
+
 var errGroupsClosed = httpx.NewError(http.StatusConflict, "groups_closed", "your teacher isn't letting students choose groups now")
 
 // JoinGroup puts the student in a group they choose, while the teacher allows it.
@@ -463,6 +508,14 @@ func (s *Service) groupRoutes(r chi.Router) {
 }
 
 func (s *Service) myGroupRoutes(r chi.Router) {
+	r.Method("GET", "/my/groups", httpx.Handler(func(w http.ResponseWriter, r *http.Request) error {
+		gs, err := s.AllMyGroups(r.Context(), uid(r))
+		if err != nil {
+			return err
+		}
+		httpx.JSON(w, http.StatusOK, map[string]any{"groups": gs})
+		return nil
+	}))
 	r.Method("GET", "/my/classrooms/{id}/groups", httpx.Handler(func(w http.ResponseWriter, r *http.Request) error {
 		v, err := s.MyGroups(r.Context(), uid(r), chi.URLParam(r, "id"))
 		if err != nil {

@@ -1,4 +1,6 @@
 <script lang="ts">
+	import AllMyGroups from '$lib/classroom/AllMyGroups.svelte';
+	import MyResults from '$lib/my/MyResults.svelte';
 	import { tr } from '$lib/i18n/i18n.svelte';
 	// Each person's dashboard (D-99): their profile at a glance, their classes,
 	// and what's live, coming up, overdue or missed, and waiting, each list a
@@ -101,6 +103,8 @@
 		<InsightsPanel {teacher} />
 
 		<UpcomingTutoring />
+
+		{#if !teacher}<AllMyGroups /><MyResults />{/if}
 
 		<div class="grid-2">
 			{#each LISTS as l (l.id)}

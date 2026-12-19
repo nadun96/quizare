@@ -76,6 +76,17 @@ func TestClassGroups(t *testing.T) {
 	}
 	other.Call("GET", base+"/groups", nil, 404, nil)
 
+	// D-185: a student's groups in every course, with who else is in them.
+	var all struct{ Groups []content.GroupOfMine }
+	students[0].Call("GET", "/api/my/groups", nil, 200, &all)
+	if len(all.Groups) != 1 || all.Groups[0].Name != "Red" || all.Groups[0].Classroom != "C" || all.Groups[0].Role != "member" || len(all.Groups[0].Members) != 2 || all.Groups[0].Members[0].Role != "leader" {
+		t.Fatalf("my groups = %+v", all)
+	}
+	outsider.Call("GET", "/api/my/groups", nil, 200, &all)
+	if len(all.Groups) != 0 {
+		t.Fatalf("an outsider's groups = %+v", all)
+	}
+
 	// Choosing is off until the teacher allows it.
 	students[2].Call("POST", "/api/my/groups/"+blue.ID, nil, 409, nil)
 	outsider.Call("GET", "/api/my/classrooms/"+c.ID+"/groups", nil, 404, nil)
