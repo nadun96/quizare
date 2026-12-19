@@ -112,6 +112,10 @@ func TestStudentClassroomView(t *testing.T) {
 	if d := byTitle(w, "Finished, marks shown"); d == nil || d.Score == nil || *d.Score != 1 || *d.Max != 2 || *d.Pct != 50 {
 		t.Fatalf("finished tutorial = %+v", d)
 	}
+	// D-185: where it sits, for results by topic and module.
+	if d := byTitle(w, "Finished, marks shown"); d.TopicID != topic.ID || d.Topic != topic.Name || d.ModuleID == "" || d.Module == "" {
+		t.Fatalf("placed = %+v", d)
+	}
 	if d := byTitle(w, "Finished, marks held"); d == nil || d.Released || d.Score != nil {
 		t.Fatalf("held marks leaked = %+v", d)
 	}
