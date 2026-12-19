@@ -56,7 +56,7 @@
 			busy = false;
 		}
 	}
-	// Answered by the classroom's students, by name, so marks can reach the class report.
+	// Answered by the classroom's students, by name, so marks can reach the results.
 	const makePoll = (e: SubmitEvent) =>
 		make(e, async () => '/t/polls/' + (await api.post<Poll>('/api/teacher/polls', { ...body, title: pollTitle, settings: { ...DEFAULT_SETTINGS, audience: 'classroom', identity: 'identified' } })).id);
 	const makeMeeting = (e: SubmitEvent) => make(e, async () => '/m/' + (await api.post<Meeting>('/api/teacher/meetings', { ...body, title: meetingTitle })).code);

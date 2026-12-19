@@ -21,7 +21,7 @@
 </script>
 
 <div class="vstack">
-	<p class="m-0 small muted">{tr("Everything students do in this course. Each opens its sessions and reports; who came is in the Attendance tab, and marks in Results and the Class report.")}</p>
+	<p class="m-0 small muted">{tr("Everything students do in this course. Each opens its sessions and reports; who came is in the Attendance tab, and marks in Results.")}</p>
 	<div class="flex flex-wrap items-center gap-2">
 		<input class="input input-sm w-full sm:w-64" type="search" bind:value={q} placeholder={tr("Search assessments")} aria-label={tr("Search assessments")} />
 		<div class="join flex-wrap" role="group" aria-label={tr("Kind")}>

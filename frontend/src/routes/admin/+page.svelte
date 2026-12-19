@@ -6,6 +6,7 @@
 	import SsoPanel from '$lib/admin/SsoPanel.svelte';
 	import DrivePanel from '$lib/admin/DrivePanel.svelte';
 	import MeetingLimits from '$lib/admin/MeetingLimits.svelte';
+	import { openAsTeacher } from '$lib/acting';
 	import RowMenu from '$lib/ui/RowMenu.svelte';
 	import { confirmDialog } from '$lib/ui/dialog.svelte';
 	import { toast } from '$lib/ui/toast.svelte';
@@ -249,6 +250,7 @@
 										{#if canActOn(auth.user, u) && u.status === 'pending_approval'}<button class="btn btn-sm btn-primary" onclick={() => setStatus(u, 'active')}>{tr("Approve")}</button>{/if}
 										{#if canActOn(auth.user, u) || (isAdmin(auth.user) && u.role !== 'admin')}
 											<RowMenu hint={tr("More actions for {0}", [u.name])} actions={[
+												...(isAdmin(auth.user) && u.role === 'teacher' && u.status === 'active' ? [{ label: 'Open as teacher', icon: 'monitor' as const, onclick: () => openAsTeacher(u) }] : []),
 												...(isAdmin(auth.user) && u.role !== 'admin' ? [{ label: 'Department and batch', icon: 'book' as const, onclick: () => (placing = u) }] : []),
 												...(isAdmin(auth.user) && u.role === 'teacher' && u.status === 'active' && !u.manager ? [{ label: 'Make manager', icon: 'users' as const, onclick: () => makeManager(u) }] : []),
 												...roleActions(u),

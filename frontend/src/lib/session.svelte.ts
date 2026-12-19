@@ -4,7 +4,7 @@ import type { Feature } from './staff';
 
 export type Role = 'student' | 'teacher' | 'manager' | 'admin';
 /** manager is set for managers, teacher-managers included (D-56). */
-export type User = { id: string; email: string; name: string; role: Role; status: string; email_verified: boolean; avatar?: string; manager?: { features: Feature[] }; directory?: boolean };
+export type User = { id: string; email: string; name: string; role: Role; status: string; email_verified: boolean; avatar?: string; manager?: { features: Feature[] }; directory?: boolean; /** The admin seeing the platform as this teacher (D-186). */ acting?: { id: string; name: string; until: string } };
 
 class Auth {
 	user = $state<User | null>(null);

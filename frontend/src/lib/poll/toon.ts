@@ -22,8 +22,10 @@ export const markFor = (i: number): ToonMark => MARKS[((i % MARKS.length) + MARK
 
 const maskUrl = (path: string) => `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path d='${path}'/></svg>`)}")`;
 
-/** Sets the marks as CSS variables on a toon page, for controls that can't draw them. */
-export const toonVars = MARKS.map((m, i) => `--toon-${i + 1}:${m.color};--shape-${i + 1}:${maskUrl(m.path)}`).join(';');
+/** The marks as CSS variables, for controls that can't draw them. */
+export const toonPairs: [string, string][] = MARKS.flatMap((m, i): [string, string][] => [[`--toon-${i + 1}`, m.color], [`--shape-${i + 1}`, maskUrl(m.path)]]);
+/** The same, as the style of a toon page. */
+export const toonVars = toonPairs.map(([k, v]) => `${k}:${v}`).join(';');
 
 /** How many tiles to a row on a presenter's screen, by how many options there are. */
 export function tileColumns(options: number): number {

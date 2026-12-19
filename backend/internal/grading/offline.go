@@ -50,7 +50,8 @@ type Offline struct {
 	Title        string     `json:"title"`
 	Instructions string     `json:"instructions"`
 	MaxMarks     float64    `json:"max_marks"`
-	Mode         string     `json:"mode"` // individual or group
+	Mode         string     `json:"mode"`         // individual or group
+	GroupSetID   *string    `json:"group_set_id"` // the groups made for it (D-187); none: the course's own
 	DueAt        *time.Time `json:"due_at"`
 	ReleasedAt   *time.Time `json:"released_at"`
 	CreatedAt    time.Time  `json:"created_at"`
@@ -64,6 +65,7 @@ type OfflineInput struct {
 	Instructions string     `json:"instructions"`
 	MaxMarks     float64    `json:"max_marks"`
 	Mode         string     `json:"mode"`
+	GroupSetID   *string    `json:"group_set_id"`
 	DueAt        *time.Time `json:"due_at"`
 }
 
@@ -83,6 +85,9 @@ func (in *OfflineInput) check() error {
 	if in.MaxMarks <= 0 || in.MaxMarks > 10000 || in.MaxMarks != round(in.MaxMarks, 2) {
 		bad["max_marks"] = "more than 0 and at most 10000, to 2 decimal places"
 	}
+	if in.Mode != ModeGroup {
+		in.GroupSetID = nil
+	}
 	if in.Mode != ModeIndividual && in.Mode != ModeGroup {
 		bad["mode"] = "individual or group"
 	}
@@ -92,13 +97,13 @@ func (in *OfflineInput) check() error {
 	return nil
 }
 
-const offlineCols = `a.id::text, a.classroom_id::text, a.topic_id::text, a.title, a.instructions, a.max_marks::float8, a.mode, a.due_at, a.released_at, a.created_at,
+const offlineCols = `a.id::text, a.classroom_id::text, a.topic_id::text, a.title, a.instructions, a.max_marks::float8, a.mode, a.group_set_id::text, a.due_at, a.released_at, a.created_at,
 	(SELECT count(*)::int FROM (` + offlineMarksSQL + `) x WHERE x.assignment_id = a.id::text),
 	(SELECT count(*)::int FROM content.enrolments e WHERE e.classroom_id = a.classroom_id AND e.status = 'active')`
 
 func scanOffline(r pgx.Row) (Offline, error) {
 	var o Offline
-	err := r.Scan(&o.ID, &o.ClassroomID, &o.TopicID, &o.Title, &o.Instructions, &o.MaxMarks, &o.Mode, &o.DueAt, &o.ReleasedAt, &o.CreatedAt, &o.Marked, &o.Students)
+	err := r.Scan(&o.ID, &o.ClassroomID, &o.TopicID, &o.Title, &o.Instructions, &o.MaxMarks, &o.Mode, &o.GroupSetID, &o.DueAt, &o.ReleasedAt, &o.CreatedAt, &o.Marked, &o.Students)
 	return o, err
 }
 
@@ -155,10 +160,13 @@ func (s *Service) CreateOffline(ctx context.Context, teacherID, topicID string, 
 	if err := in.check(); err != nil {
 		return Offline{}, err
 	}
+	if err := s.checkGroupSet(ctx, classroom, in.GroupSetID, nil, false); err != nil {
+		return Offline{}, err
+	}
 	var id string
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		if err := tx.QueryRow(ctx, `INSERT INTO grading.offline_assignments (classroom_id, topic_id, title, instructions, max_marks, mode, due_at, created_by)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id::text`, classroom, topicID, in.Title, in.Instructions, in.MaxMarks, in.Mode, in.DueAt, teacherID).Scan(&id); err != nil {
+		if err := tx.QueryRow(ctx, `INSERT INTO grading.offline_assignments (classroom_id, topic_id, title, instructions, max_marks, mode, due_at, created_by, group_set_id)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id::text`, classroom, topicID, in.Title, in.Instructions, in.MaxMarks, in.Mode, in.DueAt, teacherID, in.GroupSetID).Scan(&id); err != nil {
 			return err
 		}
 		return audit.Log(ctx, tx, teacherID, "offline_created", "offline_assignment", id, map[string]any{"title": in.Title, "mode": in.Mode})
@@ -178,6 +186,18 @@ func (s *Service) UpdateOffline(ctx context.Context, teacherID, id string, in Of
 	if err := in.check(); err != nil {
 		return Offline{}, err
 	}
+	var had *string
+	var marked bool
+	if err := s.pool.QueryRow(ctx, `SELECT group_set_id::text, EXISTS (SELECT 1 FROM grading.offline_group_marks WHERE assignment_id = $1) FROM grading.offline_assignments WHERE id = $1`, id).Scan(&had, &marked); err != nil {
+		return Offline{}, err
+	}
+	if in.Mode == ModeGroup {
+		if err := s.checkGroupSet(ctx, classroom, in.GroupSetID, had, marked); err != nil {
+			return Offline{}, err
+		}
+	} else {
+		in.GroupSetID = had // kept, should it go back to groups
+	}
 	var top float64
 	if err := s.pool.QueryRow(ctx, `SELECT greatest(
 			coalesce((SELECT max(score) FROM grading.offline_marks WHERE assignment_id = $1), 0),
@@ -188,8 +208,8 @@ func (s *Service) UpdateOffline(ctx context.Context, teacherID, id string, in Of
 		return Offline{}, httpx.Invalid(map[string]string{"max_marks": "a mark already given is higher than this"})
 	}
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `UPDATE grading.offline_assignments SET title = $2, instructions = $3, max_marks = $4, mode = $5, due_at = $6, updated_at = now() WHERE id = $1`,
-			id, in.Title, in.Instructions, in.MaxMarks, in.Mode, in.DueAt); err != nil {
+		if _, err := tx.Exec(ctx, `UPDATE grading.offline_assignments SET title = $2, instructions = $3, max_marks = $4, mode = $5, due_at = $6, group_set_id = $7, updated_at = now() WHERE id = $1`,
+			id, in.Title, in.Instructions, in.MaxMarks, in.Mode, in.DueAt, in.GroupSetID); err != nil {
 			return err
 		}
 		return audit.Log(ctx, tx, teacherID, "offline_updated", "offline_assignment", id, nil)
@@ -198,6 +218,28 @@ func (s *Service) UpdateOffline(ctx context.Context, teacherID, id string, in Of
 		return Offline{}, err
 	}
 	return s.getOffline(ctx, classroom, id)
+}
+
+// checkGroupSet checks the groups an assessment is given are its course's,
+// and that they don't change once the old ones have marks or work in.
+func (s *Service) checkGroupSet(ctx context.Context, classroomID string, set, had *string, used bool) error {
+	if (set == nil && had == nil) || (set != nil && had != nil && *set == *had) {
+		return nil
+	}
+	if used {
+		return httpx.Invalid(map[string]string{"group_set_id": "its groups already have marks or work in, so they can't be swapped for others"})
+	}
+	if set == nil {
+		return nil
+	}
+	var ok bool
+	if err := s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM content.group_sets WHERE id::text = $1 AND classroom_id = $2)`, *set, classroomID).Scan(&ok); err != nil {
+		return err
+	}
+	if !ok {
+		return httpx.Invalid(map[string]string{"group_set_id": "groups of this course"})
+	}
+	return nil
 }
 
 // DeleteOffline removes it with its marks.
@@ -210,7 +252,7 @@ func (s *Service) DeleteOffline(ctx context.Context, teacherID, id string) error
 		if _, err := tx.Exec(ctx, `DELETE FROM grading.offline_assignments WHERE id = $1`, id); err != nil {
 			return err
 		}
-		for _, table := range []string{"grading.report_items", "grading.weights", "grading.result_exceptions"} {
+		for _, table := range []string{"grading.report_items", "grading.result_exceptions"} {
 			if _, err := tx.Exec(ctx, `DELETE FROM `+table+` WHERE classroom_id = $1 AND kind = 'offline' AND item_id = $2`, classroom, id); err != nil {
 				return err
 			}
@@ -292,7 +334,7 @@ func (s *Service) Sheet(ctx context.Context, teacherID, id string) (OfflineSheet
 	}
 	rows, err := s.pool.Query(ctx, `SELECT e.user_id::text, coalesce(u.name, ''), e.student_number,
 			coalesce((SELECT array_agg(coalesce(c.public_name, c.name) ORDER BY c.position, lower(c.name)) FROM content.enrolment_categories ec
-				JOIN content.categories c ON c.id = ec.category_id WHERE ec.enrolment_id = e.id), '{}'),
+				JOIN content.categories c ON c.id = ec.category_id WHERE ec.enrolment_id = e.id AND c.set_id IS NOT DISTINCT FROM $4::uuid), '{}'),
 			m.score::float8, coalesce(m.comment, ''), gm.id, coalesce(gm.name, ''), gm.score, coalesce(gm.comment, '')
 		FROM content.enrolments e LEFT JOIN auth.users u ON u.id = e.user_id
 		LEFT JOIN grading.offline_marks m ON m.assignment_id = $2 AND m.user_id = e.user_id
@@ -300,7 +342,7 @@ func (s *Service) Sheet(ctx context.Context, teacherID, id string) (OfflineSheet
 			FROM content.enrolment_categories ec JOIN content.categories c ON c.id = ec.category_id
 			JOIN grading.offline_group_marks g ON g.category_id = c.id AND g.assignment_id = $2
 			WHERE ec.enrolment_id = e.id AND $3 ORDER BY c.position, lower(c.name) LIMIT 1) gm ON true
-		WHERE e.classroom_id = $1 AND e.status = 'active' ORDER BY lower(u.name), e.created_at`, classroom, id, o.Mode == ModeGroup)
+		WHERE e.classroom_id = $1 AND e.status = 'active' ORDER BY lower(u.name), e.created_at`, classroom, id, o.Mode == ModeGroup, o.GroupSetID)
 	if err != nil {
 		return sh, err
 	}
@@ -324,7 +366,7 @@ func (s *Service) Sheet(ctx context.Context, teacherID, id string) (OfflineSheet
 				WHERE ec.category_id = c.id), '{}'),
 			g.score::float8, coalesce(g.comment, '')
 		FROM content.categories c LEFT JOIN grading.offline_group_marks g ON g.category_id = c.id AND g.assignment_id = $2
-		WHERE c.classroom_id = $1 ORDER BY c.position, lower(c.name)`, classroom, id)
+		WHERE c.classroom_id = $1 AND c.set_id IS NOT DISTINCT FROM $3::uuid ORDER BY c.position, lower(c.name)`, classroom, id, o.GroupSetID)
 	if err != nil {
 		return sh, err
 	}
@@ -384,7 +426,7 @@ func (s *Service) SetMarks(ctx context.Context, teacherID, id string, in MarksIn
 	var students, groups []string
 	if err := s.pool.QueryRow(ctx, `SELECT
 			coalesce((SELECT array_agg(user_id::text) FROM content.enrolments WHERE classroom_id = $1 AND status = 'active'), '{}'),
-			coalesce((SELECT array_agg(id::text) FROM content.categories WHERE classroom_id = $1), '{}')`, classroom).Scan(&students, &groups); err != nil {
+			coalesce((SELECT array_agg(id::text) FROM content.categories WHERE classroom_id = $1 AND set_id IS NOT DISTINCT FROM $2::uuid), '{}')`, classroom, o.GroupSetID).Scan(&students, &groups); err != nil {
 		return OfflineSheet{}, err
 	}
 	isStudent, isGroup := set(students), set(groups)

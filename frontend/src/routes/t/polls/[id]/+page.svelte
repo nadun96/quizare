@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { lookAttrs } from '$lib/look.svelte';
 	import RunsPanel from '$lib/poll/RunsPanel.svelte';
 	import ExamDialog from '$lib/poll/ExamDialog.svelte';
 	import ExamList from '$lib/poll/ExamList.svelte';
@@ -260,7 +261,7 @@
 				<section class="card card-border bg-base-100 p-4 shadow-sm sm:p-6">
 					<p class="small muted m-0">{tr("Question {0} · {1}", [i + 1, tr(TYPE_META[q.type].label)])}</p>
 					<RichText text={q.text} format={q.body.format} blanks="chip" class="mb-3 font-semibold" />
-					<PollResults question={q} result={results?.results[q.id]} teacher toon={poll?.look !== 'classic'} pollId={id} onmoderate={moderate} />
+					<PollResults question={q} result={results?.results[q.id]} teacher toon={lookAttrs(poll?.look).cartoon} pollId={id} onmoderate={moderate} />
 					{#if fb?.questions[q.id]}<FeedbackQueue pollId={id} questionId={q.id} count={fb.questions[q.id]} hasKey={fb.has_key} onchange={loadFb} />{/if}
 					<AnswerList pollId={id} questionId={q.id} onmoderate={moderate} />
 				</section>
@@ -270,7 +271,7 @@
 		{:else if tab === 'people'}
 			<ParticipantList pollId={id} scoring={poll.scoring} groups={poll.groups !== 'off'} />
 		{:else if tab === 'groups'}
-			<GroupsPanel pollId={id} settings={settingsOf(poll)} hasClassroom={!!poll.classroom_id} participants={poll.participants} />
+			<GroupsPanel pollId={id} settings={settingsOf(poll)} classroomId={poll.classroom_id} participants={poll.participants} />
 		{:else if tab === 'presentations'}
 			<PresentationsPanel pollId={id} hasClassroom={!!poll.classroom_id} version={liveVersion} />
 		{:else if tab === 'runs'}

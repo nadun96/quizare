@@ -38,6 +38,9 @@ type ReportSession struct {
 	StartedAt time.Time  `json:"started_at"`
 	EndedAt   *time.Time `json:"ended_at"`
 	Students  int        `json:"students"` // who took part
+	Status    string     `json:"status"`
+	Results   int        `json:"results"` // valid results
+	Avg       *float64   `json:"avg"`     // their average percentage
 }
 
 // keepAttended drops, from a report of part of the classroom, the students who
@@ -97,14 +100,16 @@ var errScope = httpx.Invalid(map[string]string{"scope": "this isn't part of this
 // the report leaves it out.
 func (s *Service) scopeReport(ctx context.Context, classroomID, scope string, rep *ClassReport) error {
 	rows, err := s.pool.Query(ctx, `SELECT se.id::text, se.quiz_id::text, se.title, coalesce(se.started_at, se.created_at), se.ended_at,
-			(SELECT count(DISTINCT a.user_id)::int FROM live.attempts a WHERE a.session_id = se.id)
+			(SELECT count(DISTINCT a.user_id)::int FROM live.attempts a WHERE a.session_id = se.id), se.status,
+			(SELECT count(*)::int FROM eval.results r WHERE r.session_id = se.id AND NOT r.invalidated AND r.counts),
+			(SELECT round(avg(r.pct), 1)::float8 FROM eval.results r WHERE r.session_id = se.id AND NOT r.invalidated AND r.counts)
 		FROM live.sessions se WHERE se.classroom_id = $1 ORDER BY coalesce(se.started_at, se.created_at) DESC, se.id LIMIT 500`, classroomID)
 	if err != nil {
 		return err
 	}
 	if rep.Sessions, err = pgx.CollectRows(rows, func(r pgx.CollectableRow) (ReportSession, error) {
 		var x ReportSession
-		return x, r.Scan(&x.ID, &x.QuizID, &x.Title, &x.StartedAt, &x.EndedAt, &x.Students)
+		return x, r.Scan(&x.ID, &x.QuizID, &x.Title, &x.StartedAt, &x.EndedAt, &x.Students, &x.Status, &x.Results, &x.Avg)
 	}); err != nil {
 		return err
 	}

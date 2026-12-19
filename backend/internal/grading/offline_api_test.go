@@ -164,16 +164,6 @@ func TestOfflineIndividual(t *testing.T) {
 		}
 	}
 	f.teacher.Call("PUT", "/api/teacher/classrooms/"+f.class.ID+"/class-report", setupFor(rep, func(x *grading.ReportItemInput) { x.Weight = 0.5 }), 200, nil)
-	var g grading.Gradebook
-	f.teacher.Call("GET", "/api/teacher/classrooms/"+f.class.ID+"/gradebook", nil, 200, &g)
-	gotItem := false
-	for _, it := range g.Items {
-		gotItem = gotItem || (it.Kind == "offline" && it.ID == o.ID)
-	}
-	if !gotItem {
-		t.Fatalf("gradebook items: %+v", g.Items)
-	}
-	f.teacher.Call("PUT", "/api/teacher/classrooms/"+f.class.ID+"/weights", map[string]any{"weights": []grading.WeightInput{{Kind: "offline", ID: o.ID, Weight: 20}}}, 200, nil)
 
 	// Students see their mark only once released.
 	var mine grading.MyOffline

@@ -89,19 +89,19 @@ func (s *Service) ResultAccess(ctx context.Context, kind, itemID, userID string)
 
 // ReportItem is a quiz or tutorial with its setup, and how the class did on it.
 type ReportItem struct {
-	Kind          string    `json:"kind"`
-	ID            string    `json:"id"`
-	Title         string    `json:"title"`
-	Topic         string    `json:"topic"`
-	Module        string    `json:"module"`
-	Included      bool      `json:"included"`
-	Weight        float64   `json:"weight"`
-	Pick          string    `json:"pick"`
-	Detail        string    `json:"detail"`
-	ReviewMinutes int       `json:"review_minutes"`
-	GroupRule     string    `json:"group_rule"` // how a group's mark comes from its members' (D-141)
+	Kind          string  `json:"kind"`
+	ID            string  `json:"id"`
+	Title         string  `json:"title"`
+	Topic         string  `json:"topic"`
+	Module        string  `json:"module"`
+	Included      bool    `json:"included"`
+	Weight        float64 `json:"weight"`
+	Pick          string  `json:"pick"`
+	Detail        string  `json:"detail"`
+	ReviewMinutes int     `json:"review_minutes"`
+	GroupRule     string  `json:"group_rule"` // how a group's mark comes from its members' (D-141)
 	// Participation: the percent of the mark every student who took part gets (D-175).
-	Participation float64 `json:"participation"`
+	Participation float64   `json:"participation"`
 	Taken         int       `json:"taken"`
 	Avg           *float64  `json:"avg"`
 	High          *float64  `json:"high"`
@@ -119,6 +119,8 @@ type ReportOptions struct {
 	Dates      bool `json:"dates"`
 	// A report of part of the classroom lists only those who took part (D-163).
 	AttendedOnly bool `json:"attended_only"`
+	// Each student's plain average and total marks, beside the weighted total (D-184).
+	Averages bool `json:"averages"`
 }
 
 // ReportMark is the mark the report uses for one student on one item.
@@ -140,6 +142,11 @@ type ReportStudent struct {
 	Total         float64               `json:"total"`   // weighted points
 	Missing       int                   `json:"missing"` // weighted items with no mark, which count 0
 	Final         *float64              `json:"final"`   // the total as a percentage of the weights
+	// The plain average of their percentages, and their marks on every item in
+	// the report, a missed one counting what it's out of (D-133).
+	Average    *float64 `json:"average"`
+	MarksTotal float64  `json:"marks_total"`
+	MarksMax   float64  `json:"marks_max"`
 	// Violations in each quiz in the report, and in all, counting every attempt
 	// of every session: an attempt thrown out for them matters most (D-156).
 	Violations      map[string]int `json:"violations,omitempty"`
@@ -206,8 +213,8 @@ func pickMark(list []submission, pick string) submission {
 
 // loadReportExtras fills in the options and each student's violations.
 func (s *Service) loadReportExtras(ctx context.Context, classroomID, session string, rep *ClassReport) error {
-	err := s.pool.QueryRow(ctx, `SELECT show_violations, show_attendance, show_dates, attended_only FROM grading.report_options WHERE classroom_id = $1`, classroomID).
-		Scan(&rep.Options.Violations, &rep.Options.Attendance, &rep.Options.Dates, &rep.Options.AttendedOnly)
+	err := s.pool.QueryRow(ctx, `SELECT show_violations, show_attendance, show_dates, attended_only, show_averages FROM grading.report_options WHERE classroom_id = $1`, classroomID).
+		Scan(&rep.Options.Violations, &rep.Options.Attendance, &rep.Options.Dates, &rep.Options.AttendedOnly, &rep.Options.Averages)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return err
 	}
@@ -263,7 +270,6 @@ func (s *Service) ScopedReport(ctx context.Context, teacherID, classroomID, scop
 	}
 	rep := ClassReport{Classroom: name}
 
-	// Weights start from the gradebook's, until the report sets its own.
 	rows, err := s.pool.Query(ctx, `
 		WITH items AS (
 			SELECT 'quiz' AS kind, q.id, q.title, coalesce(tp.name, '') AS topic, coalesce(m.name, '') AS module, se.first AS at,
@@ -310,11 +316,10 @@ func (s *Service) ScopedReport(ctx context.Context, teacherID, classroomID, scop
 			WHERE t.classroom_id = $1 AND EXISTS (SELECT 1 FROM grading.peer_scores ps JOIN grading.pres_submissions x ON x.id = ps.submission_id WHERE x.task_id = t.id)
 		)
 		SELECT i.kind, i.id::text, i.title, i.topic, i.module, coalesce(ri.included, true),
-			coalesce(ri.weight, w.weight / 100, 0)::float8, coalesce(ri.pick, 'high'), coalesce(ri.detail, ''), coalesce(ri.review_minutes, 0), coalesce(ri.group_rule, 'average'), i.at, coalesce(ri.participation, 0)::float8,
+			coalesce(ri.weight, 0)::float8, coalesce(ri.pick, 'high'), coalesce(ri.detail, ''), coalesce(ri.review_minutes, 0), coalesce(ri.group_rule, 'average'), i.at, coalesce(ri.participation, 0)::float8,
 			i.topic_id, i.module_id
 		FROM items i
 		LEFT JOIN grading.report_items ri ON ri.classroom_id = $1 AND ri.kind = i.kind AND ri.item_id = i.id
-		LEFT JOIN grading.weights w ON w.classroom_id = $1 AND w.kind = i.kind AND w.item_id = i.id
 		ORDER BY i.at, i.id`, classroomID)
 	if err != nil {
 		return rep, err
@@ -469,6 +474,17 @@ func (s *Service) ScopedReport(ctx context.Context, teacherID, classroomID, scop
 				it.MaxMarks, n = v, c
 			}
 		}
+		if it.Included {
+			for j := range rep.Students {
+				st := &rep.Students[j]
+				if m, ok := st.Marks[k]; ok {
+					st.MarksTotal += m.Score
+					st.MarksMax += m.Max
+				} else {
+					st.MarksMax += it.MaxMarks
+				}
+			}
+		}
 		if it.Taken > 0 {
 			a, h, l := round(sum/float64(it.Taken), 1), high, low
 			it.Avg, it.High, it.Low = &a, &h, &l
@@ -485,6 +501,15 @@ func (s *Service) ScopedReport(ctx context.Context, teacherID, classroomID, scop
 	for j := range rep.Students {
 		st := &rep.Students[j]
 		st.Total = round(st.Total, 2)
+		st.MarksTotal, st.MarksMax = round(st.MarksTotal, 2), round(st.MarksMax, 2)
+		if len(st.Marks) > 0 {
+			var sum float64
+			for _, m := range st.Marks {
+				sum += m.Pct
+			}
+			a := round(sum/float64(len(st.Marks)), 1)
+			st.Average = &a
+		}
 		if rep.OutOf > 0 {
 			f := round(st.Total/rep.OutOf*100, 1)
 			st.Final = &f
@@ -626,9 +651,9 @@ func (s *Service) SetClassReport(ctx context.Context, teacherID, classroomID str
 			}
 		}
 		if in.Options != nil {
-			if _, err := tx.Exec(ctx, `INSERT INTO grading.report_options (classroom_id, show_violations, show_attendance, show_dates, attended_only) VALUES ($1, $2, $3, $4, $5)
-				ON CONFLICT (classroom_id) DO UPDATE SET show_violations = $2, show_attendance = $3, show_dates = $4, attended_only = $5, updated_at = now()`,
-				classroomID, in.Options.Violations, in.Options.Attendance, in.Options.Dates, in.Options.AttendedOnly); err != nil {
+			if _, err := tx.Exec(ctx, `INSERT INTO grading.report_options (classroom_id, show_violations, show_attendance, show_dates, attended_only, show_averages) VALUES ($1, $2, $3, $4, $5, $6)
+				ON CONFLICT (classroom_id) DO UPDATE SET show_violations = $2, show_attendance = $3, show_dates = $4, attended_only = $5, show_averages = $6, updated_at = now()`,
+				classroomID, in.Options.Violations, in.Options.Attendance, in.Options.Dates, in.Options.AttendedOnly, in.Options.Averages); err != nil {
 				return err
 			}
 		}

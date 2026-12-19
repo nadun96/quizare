@@ -9,6 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/nadun96/quizplatform/internal/content"
 	"github.com/nadun96/quizplatform/internal/platform/balance"
 	"github.com/nadun96/quizplatform/internal/platform/httpx"
 	"github.com/nadun96/quizplatform/internal/settings"
@@ -362,8 +363,9 @@ func (s *Service) fillCaptains(ctx context.Context, sessionID string) error {
 }
 
 type TeamGenerate struct {
-	From     string `json:"from"`  // random | categories
-	Count    int    `json:"count"` // random
+	From     string `json:"from"`   // random | categories
+	SetID    string `json:"set_id"` // categories: the groups made for an assessment (D-187); none: the course's own
+	Count    int    `json:"count"`  // random
 	Reassign bool   `json:"reassign"`
 	Max      int    `json:"max"`     // random: most a team, 0 none; who doesn't fit stays out (D-162)
 	Balance  bool   `json:"balance"` // random: spread each gender evenly (D-162)
@@ -384,7 +386,7 @@ func (s *Service) GenerateTeams(ctx context.Context, teacherID, sessionID string
 		}
 		err = s.randomTeams(ctx, sess.ID, in.Count, in.Reassign, in.Max, in.Balance)
 	case "categories":
-		err = s.categoryTeams(ctx, sess, in.Reassign)
+		err = s.categoryTeams(ctx, sess, in.SetID, in.Reassign)
 	default:
 		return TeamsView{}, httpx.Invalid(map[string]string{"from": "from must be random or categories"})
 	}
@@ -474,11 +476,12 @@ func (s *Service) placeRandomly(ctx context.Context, list, place, sessionID stri
 	return nil
 }
 
-func (s *Service) categoryTeams(ctx context.Context, sess *Session, reassign bool) (err error) {
+func (s *Service) categoryTeams(ctx context.Context, sess *Session, setID string, reassign bool) (err error) {
 	cats, err := s.classrooms.ListCategories(ctx, sess.TeacherID, sess.ClassroomID)
 	if err != nil {
 		return err
 	}
+	cats = content.OfSet(cats, setID)
 	if len(cats) == 0 {
 		return httpx.Invalid(map[string]string{"from": "this classroom has no groups yet"})
 	}

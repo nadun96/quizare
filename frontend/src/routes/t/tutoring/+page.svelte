@@ -12,6 +12,8 @@
 	import { urlState } from '$lib/urlstate';
 	import ListSearch from '$lib/ui/ListSearch.svelte';
 	import Pager from '$lib/ui/Pager.svelte';
+	import ViewToggle from '$lib/ui/ViewToggle.svelte';
+	import { views } from '$lib/ui/views.svelte';
 	import SortHeader from '$lib/ui/SortHeader.svelte';
 	import { TutorClient, tutoringConfig } from '$lib/tutoring/client';
 	import type { TutoringSession } from '$lib/tutoring/types';
@@ -135,18 +137,19 @@
 			<ListSearch {list} placeholder={tr("Search titles")} label={tr("Search sessions")} />
 			<select class="select select-sm w-auto" bind:value={classroom} onchange={() => list.refilter()} aria-label={tr("Classroom")}><option value="">{tr("All classrooms")}</option>{#each classrooms as c (c.id)}<option value={c.id}>{c.name}</option>{/each}</select>
 			<select class="select select-sm w-auto" bind:value={status} onchange={() => list.refilter()} aria-label={tr("Status")}><option value="">{tr("Any status")}</option><option value="open">{tr("Not started")}</option><option value="live">{tr("Live")}</option><option value="ended">{tr("Ended")}</option><option value="cancelled">{tr("Cancelled")}</option></select>
+			<span class="spacer"></span><ViewToggle name="tutoring" />
 		</div>
 		<div class="card card-border bg-base-100 shadow-sm p-4 sm:p-6 table-wrap">
-			<table class="table">
+			<table class="table" class:as-cards={views.of('tutoring') === 'cards'}>
 				<thead><tr><th><SortHeader {list} key="title" label={tr("Session")} /></th><th>{tr("Classroom")}</th><th>{tr("Status")}</th><th><SortHeader {list} key="scheduled" label={tr("When")} /></th><th><span class="sr-only">{tr("Open")}</span></th></tr></thead>
 				<tbody>
 					{#each list.rows as s (s.id)}
 						<tr>
 							<td>{s.title}<br /><span class="small muted tabular">{s.join_code}</span></td>
-							<td class="small">{s.classroom_name}</td>
-							<td><span class="badge badge-soft {s.status === 'live' ? 'danger' : s.status === 'ended' || s.status === 'cancelled' ? '' : 'warn'}">{label[s.status]}</span></td>
-							<td class="small tabular">{#if s.scheduled_at}{when(s.scheduled_at)}{#if s.series_id}{' '}<span class="badge badge-soft badge-xs">{tr("series")}</span>{/if}{:else}<span class="muted">{tr("created {0}", [when(s.created_at)])}</span>{/if}</td>
-							<td>{#if s.status === 'open' || s.status === 'live'}<a class="btn btn-sm" href={'/tutor/' + s.join_code}>{tr("Open")}</a>{/if}</td>
+							<td class="small" data-label={tr("Classroom")}>{s.classroom_name}</td>
+							<td data-label={tr("Status")}><span class="badge badge-soft {s.status === 'live' ? 'danger' : s.status === 'ended' || s.status === 'cancelled' ? '' : 'warn'}">{label[s.status]}</span></td>
+							<td class="small tabular" data-label={tr("When")}>{#if s.scheduled_at}{when(s.scheduled_at)}{#if s.series_id}{' '}<span class="badge badge-soft badge-xs">{tr("series")}</span>{/if}{:else}<span class="muted">{tr("created {0}", [when(s.created_at)])}</span>{/if}</td>
+							<td class="actions">{#if s.status === 'open' || s.status === 'live'}<a class="btn btn-sm" href={'/tutor/' + s.join_code}>{tr("Open")}</a>{/if}</td>
 						</tr>
 					{:else}
 						<tr><td colspan="5" class="muted">{list.loaded ? (list.error ? list.error : tr("No tutoring sessions yet.")) : tr("Loading…")}</td></tr>

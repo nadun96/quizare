@@ -2,6 +2,7 @@
 // size and motion. Per device, kept in localStorage; applied as attributes
 // and CSS variables on <html> that app.css reads.
 import { semantic } from './colors.js';
+import { toonPairs } from '../poll/toon';
 import { DAISY_THEMES } from './themes.gen';
 
 /** 'system' | 'light' | 'dark' are our own themes; any other value is a daisyUI theme name. */
@@ -10,10 +11,12 @@ export type TextSize = 'md' | 'lg' | 'xl';
 export type Motion = 'system' | 'reduce';
 /** Icon buttons show their label on hover and focus, or always. */
 export type Labels = 'hover' | 'always';
+/** Which look pages have (D-188): each activity's own, or one look everywhere. */
+export type AppLook = 'auto' | 'cartoon' | 'classic';
 
-type Stored = { theme: Theme; text: TextSize; motion: Motion; timer: 'shown' | 'compact'; color: string; labels: Labels };
+type Stored = { theme: Theme; text: TextSize; motion: Motion; timer: 'shown' | 'compact'; color: string; labels: Labels; look: AppLook };
 const KEY = 'qp:prefs';
-const DEFAULTS: Stored = { theme: 'system', text: 'md', motion: 'system', timer: 'shown', color: '', labels: 'hover' };
+const DEFAULTS: Stored = { theme: 'system', text: 'md', motion: 'system', timer: 'shown', color: '', labels: 'hover', look: 'auto' };
 const OWN = new Set(['system', 'light', 'dark']);
 /** The preference value for a daisyUI theme: its name, except daisyUI's own
  * "light" and "dark", which would clash with ours ("daisy-light", "daisy-dark"). */
@@ -29,6 +32,7 @@ function read(): Stored {
 		if (!isTheme(s.theme)) s.theme = 'system';
 		if (s.color && !isColor(s.color)) s.color = '';
 		if (s.labels !== 'always') s.labels = 'hover';
+		if (s.look !== 'cartoon' && s.look !== 'classic') s.look = 'auto';
 		return s;
 	} catch {
 		return { ...DEFAULTS };
@@ -44,6 +48,7 @@ class Prefs {
 	/** Main (primary) colour chosen by the user; '' = the theme's own. */
 	color = $state('');
 	labels = $state<Labels>('hover');
+	look = $state<AppLook>('auto');
 	/** The custom colour had to be darkened or lightened to stay readable. */
 	colorAdjusted = $state(false);
 
@@ -56,12 +61,15 @@ class Prefs {
 			this.watching = true;
 			// "System" follows the OS; a custom colour is re-checked against the new page colours.
 			matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => this.apply());
+			// Paper gets the plain look: no sky, no solid shadows.
+			window.addEventListener('beforeprint', () => document.documentElement.classList.remove('toon'));
+			window.addEventListener('afterprint', () => this.apply());
 		}
 	}
 	set<K extends keyof Stored>(k: K, v: Stored[K]) {
 		(this as unknown as Stored)[k] = v;
 		try {
-			const s: Stored = { theme: this.theme, text: this.text, motion: this.motion, timer: this.timer, color: this.color, labels: this.labels };
+			const s: Stored = { theme: this.theme, text: this.text, motion: this.motion, timer: this.timer, color: this.color, labels: this.labels, look: this.look };
 			localStorage.setItem(KEY, JSON.stringify(s));
 		} catch {
 			/* private mode: the choice lasts until reload */
@@ -74,7 +82,14 @@ class Prefs {
 	apply() {
 		if (typeof document === 'undefined') return;
 		const el = document.documentElement;
-		const daisy = daisyTheme(this.theme);
+		// The cartoon look everywhere brings its own theme and colours; the chosen ones wait.
+		const cartoon = this.look === 'cartoon';
+		el.classList.toggle('toon', cartoon);
+		for (const [k, v] of toonPairs) {
+			if (cartoon) el.style.setProperty(k, v);
+			else el.style.removeProperty(k);
+		}
+		const daisy = cartoon ? undefined : daisyTheme(this.theme);
 		// daisyUI themes are separate files, loaded only when chosen.
 		let link = document.getElementById('qp-theme') as HTMLLinkElement | null;
 		if (daisy) {
@@ -92,7 +107,8 @@ class Prefs {
 			el.setAttribute('data-theme', daisy.name);
 		} else {
 			link?.remove();
-			if (this.theme === 'system') el.removeAttribute('data-theme');
+			if (cartoon) el.setAttribute('data-theme', 'quiz');
+			else if (this.theme === 'system') el.removeAttribute('data-theme');
 			else el.setAttribute('data-theme', this.theme === 'dark' ? 'quiz-dark' : 'quiz');
 		}
 		if (this.text === 'md') el.removeAttribute('data-text');
@@ -102,14 +118,14 @@ class Prefs {
 		el.setAttribute('data-labels', this.labels);
 		const meta = document.querySelector('meta[name="theme-color"]');
 		const dark = daisy ? daisy.scheme === 'dark' : this.theme === 'dark' || (this.theme === 'system' && typeof matchMedia === 'function' && matchMedia('(prefers-color-scheme: dark)').matches);
-		meta?.setAttribute('content', daisy ? daisy.base : dark ? '#0f151d' : '#f3f5f8');
+		meta?.setAttribute('content', cartoon ? '#bfe6ff' : daisy ? daisy.base : dark ? '#0f151d' : '#f3f5f8');
 		this.applyColor();
 	}
 	/** Sets the user's main colour, tuned to stay readable on the current theme. */
 	applyColor() {
 		if (typeof document === 'undefined') return;
 		const st = document.documentElement.style;
-		if (!this.color) {
+		if (!this.color || this.look === 'cartoon') {
 			st.removeProperty('--color-primary');
 			st.removeProperty('--color-primary-content');
 			this.colorAdjusted = false;

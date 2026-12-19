@@ -11,8 +11,11 @@
 	import { urlState } from '$lib/urlstate';
 	import ListSearch from '$lib/ui/ListSearch.svelte';
 	import Pager from '$lib/ui/Pager.svelte';
+	import ViewToggle from '$lib/ui/ViewToggle.svelte';
+	import { views } from '$lib/ui/views.svelte';
 	import SortHeader from '$lib/ui/SortHeader.svelte';
 	import Icon from '$lib/ui/Icon.svelte';
+	import GroupSetPicker from '$lib/classroom/GroupSetPicker.svelte';
 	import ClassActivities from '$lib/classroom/ClassActivities.svelte';
 	import type { Presentation } from '$lib/presentation/presentation';
 	import type { Tutorial } from '$lib/tutorial/tutorial';
@@ -45,12 +48,13 @@
 	let offlineMax = $state<number | null>(null);
 	let offlineMode = $state<Mode>('individual');
 	let offlineDue = $state('');
+	let offlineSet = $state<string | null>(null);
 	let offlineError = $state('');
 	async function createOffline(e: SubmitEvent) {
 		e.preventDefault();
 		offlineError = '';
 		try {
-			const o = await api.post<Offline>('/api/teacher/topics/' + id + '/offline-assignments', { title: offlineTitle, max_marks: Number(offlineMax), mode: offlineMode, due_at: fromLocalInput(offlineDue) ?? null });
+			const o = await api.post<Offline>('/api/teacher/topics/' + id + '/offline-assignments', { title: offlineTitle, max_marks: Number(offlineMax), mode: offlineMode, group_set_id: offlineMode === 'group' ? offlineSet : null, due_at: fromLocalInput(offlineDue) ?? null });
 			goto('/t/offline/' + o.id);
 		} catch (err) {
 			offlineError = err instanceof ApiError ? (Object.values(err.fields)[0] ?? err.message) : tr("That didn’t work. Try again.");
@@ -96,17 +100,18 @@
 		<div class="row">
 			<ListSearch list={quizzes} placeholder={tr("Search quizzes")} label={tr("Search quizzes")} />
 			<select class="select select-sm w-auto" bind:value={status} onchange={() => quizzes.refilter()} aria-label={tr("Status")}><option value="">{tr("All statuses")}</option><option value="draft">{tr("draft")}</option><option value="ready">{tr("ready")}</option><option value="archived">{tr("archived")}</option></select>
+			<span class="spacer"></span><ViewToggle name="topic" />
 		</div>
 		<div class="card card-border bg-base-100 shadow-sm p-4 sm:p-6 table-wrap">
-			<table class="table">
+			<table class="table" class:as-cards={views.of('topic') === 'cards'}>
 				<thead><tr><th><SortHeader list={quizzes} key="title" label={tr("Quiz")} /></th><th>{tr("Questions")}</th><th><SortHeader list={quizzes} key="status" label={tr("Status")} /></th><th><SortHeader list={quizzes} key="created" label={tr("Created")} /></th></tr></thead>
 				<tbody>
 					{#each quizzes.rows as q (q.id)}
 						<tr>
 							<td><a href={'/t/quizzes/' + q.id}>{q.title}</a></td>
-							<td>{q.question_count} ({count(q.total_marks, 'mark')})</td>
-							<td><span class="badge badge-soft {q.status === 'ready' ? 'ok' : ''}">{q.status}</span></td>
-							<td class="small tabular">{q.created_at ? new Date(q.created_at).toLocaleDateString(localeTag()) : ''}</td>
+							<td data-label={tr("Questions")}>{q.question_count} ({count(q.total_marks, 'mark')})</td>
+							<td data-label={tr("Status")}><span class="badge badge-soft {q.status === 'ready' ? 'ok' : ''}">{q.status}</span></td>
+							<td class="small tabular" data-label={tr("Created")}>{q.created_at ? new Date(q.created_at).toLocaleDateString(localeTag()) : ''}</td>
 						</tr>
 					{:else}<tr><td colspan="4" class="muted">{quizzes.q || status ? tr("No quizzes match.") : tr("No quizzes yet.")}</td></tr>{/each}
 				</tbody>
@@ -121,15 +126,15 @@
 		<p class="small muted m-0">{tr("Lessons in pages: reading, pictures and videos, with questions about them. Students work through them at their own pace.")}</p>
 		{#if tutorials.length}
 			<div class="card card-border bg-base-100 shadow-sm p-4 sm:p-6 table-wrap">
-				<table class="table">
+				<table class="table" class:as-cards={views.of('topic') === 'cards'}>
 					<thead><tr><th>{tr("Tutorial")}</th><th>{tr("Pages")}</th><th>{tr("Status")}</th><th>{tr("Due")}</th></tr></thead>
 					<tbody>
 						{#each tutorials as t (t.id)}
 							<tr>
 								<td><a href={'/t/tutorials/' + t.id}>{t.title}</a></td>
-								<td class="tabular">{t.page_count}</td>
-								<td><span class="badge badge-soft" class:ok={t.status === 'published'}>{t.status === 'published' ? tr("Published") : tr("Draft")}</span></td>
-								<td class="small tabular">{t.due_at ? new Date(t.due_at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : ''}</td>
+								<td class="tabular" data-label={tr("Pages")}>{t.page_count}</td>
+								<td data-label={tr("Status")}><span class="badge badge-soft" class:ok={t.status === 'published'}>{t.status === 'published' ? tr("Published") : tr("Draft")}</span></td>
+								<td class="small tabular" data-label={t.due_at ? tr("Due") : undefined}>{t.due_at ? new Date(t.due_at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : ''}</td>
 							</tr>
 						{/each}
 					</tbody>
@@ -144,14 +149,14 @@
 		<p class="small muted m-0">{tr("Slides from a PDF that students go through at their own pace. You see who saw which slides, and for how long.")}</p>
 		{#if presentations.length}
 			<div class="card card-border bg-base-100 shadow-sm p-4 sm:p-6 table-wrap">
-				<table class="table">
+				<table class="table" class:as-cards={views.of('topic') === 'cards'}>
 					<thead><tr><th>{tr("Presentation")}</th><th>{tr("Slides")}</th><th>{tr("Status")}</th></tr></thead>
 					<tbody>
 						{#each presentations as p (p.id)}
 							<tr>
 								<td><a href={'/t/presentations/' + p.id}>{p.title}</a></td>
-								<td class="tabular">{p.slide_count || '—'}</td>
-								<td><span class="badge badge-soft" class:ok={p.status === 'published'}>{p.status === 'published' ? tr("Published") : tr("Draft")}</span></td>
+								<td class="tabular" data-label={tr("Slides")}>{p.slide_count || '—'}</td>
+								<td data-label={tr("Status")}><span class="badge badge-soft" class:ok={p.status === 'published'}>{p.status === 'published' ? tr("Published") : tr("Draft")}</span></td>
 							</tr>
 						{/each}
 					</tbody>
@@ -166,16 +171,16 @@
 		<p class="small muted m-0">{tr("Work done away from the platform: a project, a practical, a paper test. Enter the marks here, or download the class list, fill it in and upload it. A group assignment gives each group one mark.")}</p>
 		{#if offline.length}
 			<div class="card card-border bg-base-100 shadow-sm p-4 sm:p-6 table-wrap">
-				<table class="table">
+				<table class="table" class:as-cards={views.of('topic') === 'cards'}>
 					<thead><tr><th>{tr("Assignment")}</th><th>{tr("Marked")}</th><th>{tr("Out of")}</th><th>{tr("Due")}</th><th>{tr("Students see marks")}</th></tr></thead>
 					<tbody>
 						{#each offline as o (o.id)}
 							<tr>
 								<td><a href={'/t/offline/' + o.id}>{o.title}</a>{#if o.mode === 'group'} <span class="badge badge-ghost badge-sm">{tr("Groups")}</span>{/if}</td>
-								<td class="small tabular">{tr(progress(o))}</td>
-								<td class="tabular">{o.max_marks}</td>
-								<td class="small tabular">{o.due_at ? new Date(o.due_at).toLocaleString(localeTag(), { dateStyle: 'medium', timeStyle: 'short' }) : ''}</td>
-								<td><span class="badge badge-soft" class:ok={!!o.released_at}>{o.released_at ? tr("Yes") : tr("Not yet")}</span></td>
+								<td class="small tabular" data-label={tr("Marked")}>{tr(progress(o))}</td>
+								<td class="tabular" data-label={tr("Out of")}>{o.max_marks}</td>
+								<td class="small tabular" data-label={o.due_at ? tr("Due") : undefined}>{o.due_at ? new Date(o.due_at).toLocaleString(localeTag(), { dateStyle: 'medium', timeStyle: 'short' }) : ''}</td>
+								<td data-label={tr("Students see marks")}><span class="badge badge-soft" class:ok={!!o.released_at}>{o.released_at ? tr("Yes") : tr("Not yet")}</span></td>
 							</tr>
 						{/each}
 					</tbody>
@@ -189,6 +194,7 @@
 				<select class="select w-auto" bind:value={offlineMode}><option value="individual">{tr("Student by student")}</option><option value="group">{tr("By group")}</option></select>
 			</label>
 			<label class="vstack gap-1 small">{tr("Due (optional)")}<input class="input w-auto" type="datetime-local" bind:value={offlineDue} /></label>
+			{#if offlineMode === 'group'}<GroupSetPicker classroomId={topic.classroom_id} bind:value={offlineSet} name={offlineTitle} />{/if}
 			<button class="btn btn-primary">{tr("Create offline assignment")}</button>
 			{#if offlineError}<p class="m-0 w-full small text-error" role="alert">{offlineError}</p>{/if}
 		</form>

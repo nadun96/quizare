@@ -20,6 +20,8 @@
 	import { urlState } from '$lib/urlstate';
 	import ListSearch from '$lib/ui/ListSearch.svelte';
 	import Pager from '$lib/ui/Pager.svelte';
+	import ViewToggle from '$lib/ui/ViewToggle.svelte';
+	import { views } from '$lib/ui/views.svelte';
 	import { count as words } from '$lib/words';
 
 	const ready = requireRole('teacher');
@@ -136,13 +138,15 @@
 
 	<div class="flex flex-wrap items-center gap-3">
 		<ListSearch list={meetings} placeholder={tr("Search title or code")} label={tr("Search meetings")} />
+		<span class="spacer"></span>
+		<ViewToggle name="meetings" usual="list" />
 	</div>
 	{#if !meetings.loaded}
 		<div class="auto-grid"><Skeleton lines={2} /><Skeleton lines={2} /></div>
 	{:else if meetings.total === 0 && !creating && !meetings.q}
 		<div class="card card-border bg-base-100"><EmptyState icon="video" title={tr("No meetings yet")}>{tr("Open one and share its link or code. Students join from the Join page.")}</EmptyState></div>
 	{:else}
-		<div class="vstack">
+		<div class={views.of('meetings', 'list') === 'list' ? 'one-per-line' : 'auto-grid wide'}>
 			{#each meetings.rows as m, i (m.id)}
 				<div class="card card-border bg-base-100 p-4 shadow-sm sm:p-5" in:flyIn={{ delay: Math.min(i, 8) * 40 }}>
 					<div class="flex flex-wrap items-start gap-3">

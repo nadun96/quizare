@@ -65,10 +65,11 @@ func (s *Service) TeacherRoutes(r chi.Router) {
 	r.Method("PATCH", "/topics/{id}", httpx.Handler(s.hUpdateTopic))
 	r.Method("DELETE", "/topics/{id}", httpx.Handler(s.hDeleteTopic))
 	r.Method("GET", "/topics/{id}/delete-preview", httpx.Handler(s.hDeletePreview("topic")))
-	s.teacherRoutesCo(r)   // co-teachers (D-121)
-	s.groupRoutes(r)       // the classroom's groups (D-158)
-	s.studentIDRoutes(r)   // a classroom's student ID pattern (D-162)
-	s.randomGroupRoutes(r) // random groups, genders spread evenly (D-162)
+	s.teacherRoutesCo(r) // co-teachers (D-121)
+	s.groupRoutes(r)     // the classroom's groups (D-158)
+	s.studentIDRoutes(r) // a classroom's student ID pattern (D-162)
+	s.randomGroupRoutes(r)
+	s.groupSetRoutes(r)    // groups made for an assessment (D-187) // random groups, genders spread evenly (D-162)
 	s.iconTeacherRoutes(r) // the classroom's icon (D-167)
 }
 

@@ -3,6 +3,7 @@
 // each can be changed afterwards.
 import { api } from './api';
 import { toonVars } from './poll/toon';
+import { prefs } from './ui/prefs.svelte';
 
 export type Look = 'cartoon' | 'classic';
 
@@ -13,9 +14,10 @@ export const LOOKS: { v: Look; label: string; hint: string }[] = [
 
 export const isLook = (v: unknown): v is Look => v === 'cartoon' || v === 'classic';
 
-/** The attributes of an element in that look: the toon class, and the cartoon's own theme and colours. */
+/** The attributes of an element in that look: the toon class, and the cartoon's
+ * own theme and colours. Someone who chose one look everywhere (D-188) gets that one. */
 export function lookAttrs(look: Look | undefined | null) {
-	const cartoon = look !== 'classic';
+	const cartoon = (prefs.look === 'auto' ? look : prefs.look) !== 'classic';
 	return { cartoon, theme: cartoon ? 'quiz' : undefined, style: cartoon ? toonVars : undefined };
 }
 

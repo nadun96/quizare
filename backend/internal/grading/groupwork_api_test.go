@@ -71,8 +71,8 @@ func TestGroupWorkToDoAndResults(t *testing.T) {
 
 	// The Results tab has the presentation and its peer review.
 	f.teacher.Call("PUT", "/api/teacher/group-presentations/"+x.ID+"/mark", map[string]any{"mark": 8}, 204, nil)
-	var g grading.Gradebook
-	f.teacher.Call("GET", "/api/teacher/classrooms/"+f.class.ID+"/gradebook", nil, 200, &g)
+	var g grading.ClassReport
+	f.teacher.Call("GET", "/api/teacher/classrooms/"+f.class.ID+"/class-report", nil, 200, &g)
 	kinds := map[string]bool{}
 	for _, it := range g.Items {
 		kinds[it.Kind] = true
@@ -85,5 +85,4 @@ func TestGroupWorkToDoAndResults(t *testing.T) {
 			t.Fatalf("Amaya: %+v", st.Marks)
 		}
 	}
-	f.teacher.Call("PUT", "/api/teacher/classrooms/"+f.class.ID+"/weights", map[string]any{"weights": []map[string]any{{"kind": "peer", "id": task.ID, "weight": 20}}}, 200, nil)
 }

@@ -8,6 +8,7 @@
 	import MyGroups from '$lib/classroom/MyGroups.svelte';
 	import ClassIcon from '$lib/classroom/ClassIcon.svelte';
 	import MyClassPresentations from '$lib/classpres/MyClassPresentations.svelte';
+	import ResultsByPart from '$lib/my/ResultsByPart.svelte';
 	import { requireLogin } from '$lib/guard.svelte';
 	import { action, dateLine, kindOf, markLine, statusOf, withTutoring, type ClassroomWork, type WorkItem } from '$lib/my/classroomWork';
 	import { TutorClient, tutoringConfig } from '$lib/tutoring/client';
@@ -20,7 +21,7 @@
 	const id = $derived(page.params.id ?? '');
 	let work = $state<ClassroomWork | null>(null);
 	let error = $state('');
-	let view = $state<'all' | 'todo' | 'done'>('all');
+	let view = $state<'all' | 'todo' | 'done' | 'results'>('all');
 
 	async function load() {
 		error = '';
@@ -56,8 +57,8 @@
 	const missed = $derived((work?.due ?? []).filter((x) => x.status === 'missed'));
 	const todo = $derived((work?.due ?? []).filter((x) => x.status !== 'missed'));
 	const todoCount = $derived((work?.live.length ?? 0) + todo.length);
-	const showTodo = $derived(view !== 'done');
-	const showDone = $derived(view !== 'todo');
+	const showTodo = $derived(view === 'all' || view === 'todo');
+	const showDone = $derived(view === 'all' || view === 'done');
 </script>
 
 {#snippet row(it: WorkItem)}
@@ -99,7 +100,15 @@
 				<button class="btn btn-sm join-item" class:btn-primary={view === 'all'} aria-pressed={view === 'all'} onclick={() => (view = 'all')}>{tr("All")}</button>
 				<button class="btn btn-sm join-item" class:btn-primary={view === 'todo'} aria-pressed={view === 'todo'} onclick={() => (view = 'todo')}>{tr("To do ({0})", [todoCount])}</button>
 				<button class="btn btn-sm join-item" class:btn-primary={view === 'done'} aria-pressed={view === 'done'} onclick={() => (view = 'done')}>{tr("Completed ({0})", [work.completed.length])}</button>
+				<button class="btn btn-sm join-item" class:btn-primary={view === 'results'} aria-pressed={view === 'results'} onclick={() => (view = 'results')}>{tr("Results")}</button>
 			</div>
+
+			{#if view === 'results'}
+				<section aria-labelledby="results-h" class="card card-border bg-base-100 p-4 vstack gap-3">
+					<h2 id="results-h" class="m-0 text-base">{tr("Your results")}</h2>
+					<ResultsByPart completed={work.completed} course={work.name} />
+				</section>
+			{/if}
 
 			{#if showTodo}
 				{#if work.live.length}
@@ -124,7 +133,7 @@
 				{/if}
 			{/if}
 
-			{#if view !== 'todo' && missed.length}
+			{#if showDone && missed.length}
 				<section aria-labelledby="missed-h" class="vstack gap-2">
 					<h2 id="missed-h" class="m-0 text-base">{tr("Missed")}</h2>
 					<p class="m-0 small muted">{tr("Quizzes that ended without you, in the last 60 days. Ask your teacher if you were away.")}</p>

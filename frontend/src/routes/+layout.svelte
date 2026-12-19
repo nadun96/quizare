@@ -1,7 +1,11 @@
 <script lang="ts">
 	import { VERSION } from '$lib/version';
+	import { stopActing } from '$lib/acting';
 	import { tr } from '$lib/i18n/i18n.svelte';
 	import '../app.css';
+	import '@fontsource-variable/fredoka';
+	import '$lib/poll/toon.css';
+	import '$lib/ui/toon-app.css';
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
 	import { goto, afterNavigate } from '$app/navigation';
@@ -37,13 +41,15 @@
 		if (auth.user?.role === 'student') progress.load();
 		else progress.clear();
 	});
-	// Unread announcements and messages on the Inbox link (D-103).
+	// Unread announcements and messages on the Inbox link (D-103); an admin
+	// acting as a teacher doesn't see the teacher's (D-186).
+	const hasInbox = $derived((auth.user?.role === 'student' || auth.user?.role === 'teacher') && !auth.user.acting);
 	$effect(() => {
-		if (auth.user?.role === 'student' || auth.user?.role === 'teacher') inbox.start();
+		if (hasInbox) inbox.start();
 		else inbox.clear();
 	});
 	afterNavigate(() => {
-		if (auth.user?.role === 'student' || auth.user?.role === 'teacher') inbox.load();
+		if (hasInbox) inbox.load();
 	});
 
 	// The live quiz and the projector are full-screen experiences without the nav.
@@ -60,7 +66,7 @@
 		auth.user?.role === 'teacher'
 			? [
 					{ href: '/dashboard', label: t('nav.dashboard'), icon: 'list' },
-					inboxLink,
+					...(auth.user.acting ? [] : [inboxLink]),
 					{ href: '#teaching', label: t('nav.groupTeaching'), icon: 'users', children: [
 						{ href: '/t', label: t('nav.classrooms'), icon: 'users' },
 						{ href: '/t/bank', label: t('nav.bank'), icon: 'book' },
@@ -139,6 +145,12 @@
 
 {#if !bare}
 	<header class="topbar sticky top-0 z-30">
+		{#if auth.user?.acting}
+			<div class="acting" role="status">
+				<span class="min-w-0">{tr("You're seeing the platform as {0}. Changes are logged in your name.", [auth.user.name])}</span>
+				<button class="btn btn-xs shrink-0" onclick={stopActing}>{tr("Stop and go back")}</button>
+			</div>
+		{/if}
 		<div class="page-container flex items-center gap-2 py-2">
 			<a class="brand flex shrink-0 items-center gap-2 whitespace-nowrap text-base font-bold no-underline sm:text-lg" href={auth.user ? auth.home() : '/'}>
 				<img class="brand-mark size-8" src="/favicon-64.png" width="32" height="32" alt="" aria-hidden="true" />
@@ -189,7 +201,7 @@
 						{#if auth.user.role === 'student' && progress.current}
 							<li><a href="/my"><Icon name="sparkles" size={16} />{t('nav.level', { level: progress.current.level, xp: progress.current.xp })}</a></li>
 						{/if}
-						<li><a href="/account"><Icon name="user" size={16} />{t('nav.profile')}</a></li>
+						{#if !auth.user.acting}<li><a href="/account"><Icon name="user" size={16} />{t('nav.profile')}</a></li>{/if}
 						{#if auth.user.role === 'teacher'}
 							<li><a href="/t/settings"><Icon name="pencil" size={16} />{t('nav.teaching')}</a></li>
 							{#if auth.user.manager}<li><a href="/admin"><Icon name="flag" size={16} />{t('nav.managePlatform')}</a></li>{/if}
@@ -259,6 +271,8 @@
 	@media (max-width: 359px) { .brand-name { display: none; } }
 	/* The bar: frosted, with a soft hairline. */
 	.topbar { background: color-mix(in oklab, var(--color-base-100) 82%, transparent); backdrop-filter: saturate(1.4) blur(12px); border-bottom: 1px solid color-mix(in oklab, var(--color-base-300) 70%, transparent); }
+	/* An admin acting as a teacher (D-186) always sees that they are. */
+	.acting { display: flex; align-items: center; justify-content: center; gap: 0.75rem; padding: 0.35rem 0.75rem; font-size: 0.85rem; font-weight: 600; background: var(--color-warning); color: var(--color-warning-content); }
 	/* The pill: one rounded track, the current page lifted out of it. */
 	.pill { position: relative; align-items: center; gap: 0.375rem; padding: 0.25rem; border-radius: 9999px; background: var(--color-base-200); border: 1px solid color-mix(in oklab, var(--color-base-300) 60%, transparent); }
 	.pill-mark { position: absolute; top: 0.25rem; bottom: 0.25rem; left: 0; border-radius: 9999px; background: var(--color-base-100);

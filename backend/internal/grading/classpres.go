@@ -63,22 +63,28 @@ type PresTask struct {
 	CreatedAt    time.Time  `json:"created_at"`
 	Submitted    int        `json:"submitted"` // groups with slides in
 	Marked       int        `json:"marked"`
-	Groups       int        `json:"groups"` // the classroom's groups
+	Groups       int        `json:"groups"`       // the groups that present
+	GroupSetID   *string    `json:"group_set_id"` // the groups made for it (D-187); none: the course's own
 }
 
 const presTaskCols = `t.id::text, t.classroom_id::text, t.topic_id::text, coalesce(tp.name, ''), t.title, t.instructions, t.upload_by, t.out_of::float8,
 	t.rating, t.due_at, t.created_at,
 	(SELECT count(*)::int FROM grading.pres_submissions x WHERE x.task_id = t.id AND x.ready),
 	(SELECT count(*)::int FROM grading.pres_submissions x WHERE x.task_id = t.id AND x.mark IS NOT NULL),
-	(SELECT count(*)::int FROM content.categories c WHERE c.classroom_id = t.classroom_id)`
+	(SELECT count(*)::int FROM content.categories c WHERE c.classroom_id = t.classroom_id AND c.set_id IS NOT DISTINCT FROM t.group_set_id), t.group_set_id::text`
 
 const presTaskFrom = ` FROM grading.pres_tasks t LEFT JOIN content.topics tp ON tp.id = t.topic_id`
 
 func scanPresTask(r pgx.Row) (PresTask, error) {
 	var t PresTask
 	err := r.Scan(&t.ID, &t.ClassroomID, &t.TopicID, &t.Topic, &t.Title, &t.Instructions, &t.UploadBy, &t.OutOf, &t.Rating, &t.DueAt, &t.CreatedAt,
-		&t.Submitted, &t.Marked, &t.Groups)
+		&t.Submitted, &t.Marked, &t.Groups, &t.GroupSetID)
 	return t, err
+}
+
+// uses says whether a group of a set ("": the course's own) presents for the task.
+func (t PresTask) uses(set string) bool {
+	return (t.GroupSetID == nil && set == "") || (t.GroupSetID != nil && *t.GroupSetID == set)
 }
 
 // PresTaskInput creates or changes a task.
@@ -90,6 +96,7 @@ type PresTaskInput struct {
 	OutOf        float64    `json:"out_of"`
 	Rating       bool       `json:"rating"`
 	DueAt        *time.Time `json:"due_at"`
+	GroupSetID   *string    `json:"group_set_id"`
 }
 
 func (in *PresTaskInput) check() error {
@@ -200,11 +207,14 @@ func (s *Service) CreatePresTask(ctx context.Context, teacherID, classroomID str
 	if err != nil {
 		return PresTask{}, err
 	}
+	if err := s.checkGroupSet(ctx, classroomID, in.GroupSetID, nil, false); err != nil {
+		return PresTask{}, err
+	}
 	var id string
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		if err := tx.QueryRow(ctx, `INSERT INTO grading.pres_tasks (classroom_id, topic_id, title, instructions, upload_by, out_of, rating, due_at, created_by)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id::text`,
-			classroomID, topic, in.Title, in.Instructions, in.UploadBy, in.OutOf, in.Rating, in.DueAt, teacherID).Scan(&id); err != nil {
+		if err := tx.QueryRow(ctx, `INSERT INTO grading.pres_tasks (classroom_id, topic_id, title, instructions, upload_by, out_of, rating, due_at, created_by, group_set_id)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id::text`,
+			classroomID, topic, in.Title, in.Instructions, in.UploadBy, in.OutOf, in.Rating, in.DueAt, teacherID, in.GroupSetID).Scan(&id); err != nil {
 			return err
 		}
 		return audit.Log(ctx, tx, teacherID, "pres_task_created", "pres_task", id, map[string]any{"classroom_id": classroomID, "title": in.Title})
@@ -228,16 +238,20 @@ func (s *Service) UpdatePresTask(ctx context.Context, teacherID, id string, in P
 	if err != nil {
 		return t, err
 	}
-	var over bool
-	if err := s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM grading.pres_submissions WHERE task_id = $1 AND mark > $2)`, id, in.OutOf).Scan(&over); err != nil {
+	var over, used bool
+	if err := s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM grading.pres_submissions WHERE task_id = $1 AND mark > $2),
+		EXISTS (SELECT 1 FROM grading.pres_submissions WHERE task_id = $1)`, id, in.OutOf).Scan(&over, &used); err != nil {
+		return t, err
+	}
+	if err := s.checkGroupSet(ctx, t.ClassroomID, in.GroupSetID, t.GroupSetID, used); err != nil {
 		return t, err
 	}
 	if over && in.OutOf > 0 {
 		return t, httpx.Invalid(map[string]string{"out_of": "some marks are higher than that"})
 	}
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `UPDATE grading.pres_tasks SET topic_id = $2, title = $3, instructions = $4, upload_by = $5, out_of = $6, rating = $7, due_at = $8, updated_at = now()
-			WHERE id = $1`, id, topic, in.Title, in.Instructions, in.UploadBy, in.OutOf, in.Rating, in.DueAt); err != nil {
+		if _, err := tx.Exec(ctx, `UPDATE grading.pres_tasks SET topic_id = $2, title = $3, instructions = $4, upload_by = $5, out_of = $6, rating = $7, due_at = $8, group_set_id = $9, updated_at = now()
+			WHERE id = $1`, id, topic, in.Title, in.Instructions, in.UploadBy, in.OutOf, in.Rating, in.DueAt, in.GroupSetID); err != nil {
 			return err
 		}
 		return audit.Log(ctx, tx, teacherID, "pres_task_updated", "pres_task", id, in)
@@ -256,7 +270,6 @@ func (s *Service) DeletePresTask(ctx context.Context, teacherID, id string) erro
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		for _, q := range []string{
 			`DELETE FROM grading.report_items WHERE kind = 'presentation' AND item_id = $1`,
-			`DELETE FROM grading.weights WHERE kind = 'presentation' AND item_id = $1`,
 			`DELETE FROM grading.pres_tasks WHERE id = $1`,
 		} {
 			if _, err := tx.Exec(ctx, q, id); err != nil {
@@ -335,7 +348,7 @@ func (s *Service) PresTaskView(ctx context.Context, teacherID, id string) (TaskV
 	rows, err := s.pool.Query(ctx, `SELECT c.id::text, coalesce(c.public_name, c.name),
 			(SELECT count(*)::int FROM content.enrolment_categories ec JOIN content.enrolments e ON e.id = ec.enrolment_id
 				WHERE ec.category_id = c.id AND e.status = 'active')
-		FROM content.categories c WHERE c.classroom_id = $1 ORDER BY c.position, lower(c.name)`, t.ClassroomID)
+		FROM content.categories c WHERE c.classroom_id = $1 AND c.set_id IS NOT DISTINCT FROM $2::uuid ORDER BY c.position, lower(c.name)`, t.ClassroomID, t.GroupSetID)
 	if err != nil {
 		return v, err
 	}
@@ -553,14 +566,14 @@ func (s *Service) MyPresentations(ctx context.Context, userID, classroomID strin
 	for g := range m.groups {
 		ids = append(ids, g)
 	}
-	rows, err = s.pool.Query(ctx, `SELECT c.id::text, coalesce(c.public_name, c.name) FROM content.categories c WHERE c.id::text = ANY($1) ORDER BY c.position, lower(c.name)`, ids)
+	rows, err = s.pool.Query(ctx, `SELECT c.id::text, coalesce(c.public_name, c.name), coalesce(c.set_id::text, '') FROM content.categories c WHERE c.id::text = ANY($1) ORDER BY c.position, lower(c.name)`, ids)
 	if err != nil {
 		return v, err
 	}
-	type group struct{ id, name string }
+	type group struct{ id, name, set string }
 	groups, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (group, error) {
 		var g group
-		return g, r.Scan(&g.id, &g.name)
+		return g, r.Scan(&g.id, &g.name, &g.set)
 	})
 	if err != nil {
 		return v, err
@@ -577,6 +590,9 @@ func (s *Service) MyPresentations(ctx context.Context, userID, classroomID strin
 	for _, t := range tasks {
 		mt := MyGroupTask{PresTask: t, MyGroups: []MyTaskGroup{}}
 		for _, g := range groups {
+			if !t.uses(g.set) {
+				continue
+			}
 			tg := MyTaskGroup{ID: g.id, Name: g.name, CanUpload: m.mayUpload(t, g.id)}
 			for i := range subs {
 				if subs[i].TaskID == t.ID && subs[i].GroupID == g.id {
@@ -614,6 +630,13 @@ func (s *Service) StartGroupPres(ctx context.Context, userID, taskID string, in 
 	}
 	if !m.mayUpload(t, in.GroupID) {
 		return GroupPres{}, errNotUploader
+	}
+	var set string
+	if err := s.pool.QueryRow(ctx, `SELECT coalesce(set_id::text, '') FROM content.categories WHERE id = $1`, in.GroupID).Scan(&set); err != nil {
+		return GroupPres{}, err
+	}
+	if !t.uses(set) {
+		return GroupPres{}, httpx.NewError(http.StatusForbidden, "no_group", "this presentation is for other groups")
 	}
 	in.Title = strings.TrimSpace(in.Title)
 	if in.Title == "" {
