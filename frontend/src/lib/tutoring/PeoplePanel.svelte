@@ -173,7 +173,7 @@
 </section>
 
 <style>
-	.list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.25rem; }
+	.list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.25rem; }
 	.list li { display: flex; align-items: center; gap: 0.4rem; min-height: 2rem; }
 	.name { min-width: 0; flex: 1 1 auto; }
 	.perm { display: grid; place-items: center; width: 1.75rem; height: 1.75rem; flex: none; border: 1px solid var(--color-base-300); color: var(--color-muted); opacity: 0.7; }

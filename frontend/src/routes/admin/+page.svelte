@@ -366,7 +366,7 @@
 	.g-settings { --g: var(--color-accent); }
 	.g-system { --g: var(--color-warning); }
 
-	.console { display: grid; gap: 1.25rem; }
+	.console { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.25rem; }
 	.console.with-rail { grid-template-columns: auto minmax(0, 1fr); align-items: start; }
 	.rail { position: sticky; top: 4.5rem; display: flex; flex-direction: column; gap: 0.25rem; padding: 0.35rem; background: var(--color-base-100); border: 1px solid var(--color-base-300); }
 	.rail-btn { display: grid; place-items: center; width: 2.5rem; height: 2.5rem; color: var(--color-muted); }

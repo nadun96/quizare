@@ -35,7 +35,7 @@
 <fieldset class="key m-0 vstack">
 	<legend class="font-semibold">{tr("Correct answer")}</legend>
 	{#if type === 'SINGLE' || type === 'MULTI'}
-		<div class="grid gap-1">
+		<div class="grid grid-cols-1 gap-1">
 			{#each opts as o, i (o.id || i)}
 				<label class="m-0 flex items-center gap-2 font-normal">
 					<input type={type === 'SINGLE' ? 'radio' : 'checkbox'} class={type === 'SINGLE' ? 'radio radio-sm radio-success' : 'checkbox checkbox-sm checkbox-success'} name="key-correct"

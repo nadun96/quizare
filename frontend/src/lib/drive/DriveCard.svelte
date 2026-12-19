@@ -91,7 +91,7 @@
 {/if}
 
 <style>
-	.exports { list-style: none; margin: 0.5rem 0 0; padding: 0; display: grid; gap: 0.35rem; }
+	.exports { list-style: none; margin: 0.5rem 0 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.35rem; }
 	.exports li { display: flex; gap: 0.5rem; align-items: flex-start; }
 	.exports li :global(svg) { flex: none; margin-top: 0.2rem; color: var(--color-success); }
 </style>

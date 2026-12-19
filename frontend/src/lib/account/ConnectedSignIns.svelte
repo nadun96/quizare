@@ -68,7 +68,7 @@
 {/if}
 
 <style>
-	.ids { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.25rem; }
+	.ids { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.25rem; }
 	.ids li { display: flex; align-items: center; gap: 0.75rem; padding: 0.6rem 0; border-top: 1px solid var(--color-base-300); }
 	.ids li :global(svg) { color: var(--color-success); flex: none; }
 	.ids li.off :global(svg) { color: var(--color-muted); }

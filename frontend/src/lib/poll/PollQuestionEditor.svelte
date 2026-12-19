@@ -187,7 +187,7 @@
 	.type-card { display: flex; gap: 0.75rem; align-items: flex-start; padding: 0.75rem; border-radius: var(--radius-box); border: 1px solid var(--color-base-300); background: var(--color-base-100); cursor: pointer; transition: border-color var(--motion-fast), transform var(--motion-fast) var(--ease-out), box-shadow var(--motion-fast); }
 	.type-card:hover { border-color: color-mix(in oklab, var(--color-primary) 50%, var(--color-base-300)); transform: translateY(-1px); box-shadow: 0 6px 16px -10px color-mix(in oklab, var(--color-base-content) 40%, transparent); }
 	.type-icon { width: 2.25rem; height: 2.25rem; flex: none; display: grid; place-items: center; border-radius: 0.6rem; background: color-mix(in oklab, var(--color-primary) 12%, transparent); color: var(--color-primary); }
-	.editor { display: grid; gap: 1.25rem; }
+	.editor { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.25rem; }
 	@media (min-width: 1024px) { .editor { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); align-items: start; } .preview { position: sticky; top: 5rem; } }
 	.scoring { padding: 0.9rem 1rem; border-radius: var(--radius-box); border: 1px solid color-mix(in oklab, var(--color-success) 35%, var(--color-base-300)); background: color-mix(in oklab, var(--color-success) 5%, var(--color-base-100)); }
 	.ai { padding: 0.9rem 1rem; border-radius: var(--radius-box); border: 1px solid color-mix(in oklab, var(--color-info) 35%, var(--color-base-300)); background: color-mix(in oklab, var(--color-info) 5%, var(--color-base-100)); }

@@ -359,7 +359,7 @@
 </form>
 
 <style>
-	.shared { display: grid; gap: 1rem; }
+	.shared { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
 	@media (min-width: 60rem) { .shared { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); align-items: start; } }
 	.seen { padding: 1rem; border-radius: var(--radius-box); background: var(--color-base-200); border: 1px dashed var(--color-field); }
 </style>

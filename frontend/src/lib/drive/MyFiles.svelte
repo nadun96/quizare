@@ -24,7 +24,7 @@
 {/if}
 
 <style>
-	.files { list-style: none; margin: 0.4rem 0 0; padding: 0; display: grid; gap: 0.3rem; }
+	.files { list-style: none; margin: 0.4rem 0 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.3rem; }
 	.files li { display: flex; align-items: center; gap: 0.45rem; min-width: 0; font-size: 0.9rem; }
 	.files img { flex: none; }
 </style>

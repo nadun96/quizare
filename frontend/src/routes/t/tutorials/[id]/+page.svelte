@@ -552,7 +552,7 @@
 <style>
 	.layout { display: grid; grid-template-columns: 16rem minmax(0, 1fr); gap: 1rem; align-items: start; }
 	@media (max-width: 860px) { .layout { grid-template-columns: minmax(0, 1fr); } }
-	.pages ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.25rem; }
+	.pages ol { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.25rem; }
 	.pages li { display: flex; align-items: center; border-radius: 0.5rem; }
 	.pages li.on { background: color-mix(in oklab, var(--color-primary) 12%, transparent); }
 	.pick { flex: 1; min-width: 0; display: flex; align-items: center; gap: 0.5rem; padding: 0.45rem 0.5rem; text-align: left; background: none; border: 0; cursor: pointer; color: inherit; }
@@ -562,5 +562,5 @@
 	.qrow { display: flex; align-items: center; gap: 0.5rem; padding: 0.4rem 0; border-top: 1px solid var(--color-base-300); }
 	.qrow :global(p) { margin: 0; }
 	.editor-box, .question { padding: 0.75rem; border: 1px solid var(--color-base-300); border-radius: 0.75rem; }
-	.answer { display: grid; gap: 0.35rem; padding: 0.75rem 0; border-top: 1px solid var(--color-base-300); }
+	.answer { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.35rem; padding: 0.75rem 0; border-top: 1px solid var(--color-base-300); }
 </style>

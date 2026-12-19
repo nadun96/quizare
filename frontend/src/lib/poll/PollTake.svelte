@@ -434,7 +434,7 @@
 	.poll-bar-inner > strong { flex: 1 1 8rem; min-width: 0; }
 	@media (max-width: 480px) { .bar-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } }
 	.bar-progress { display: block; height: 0.25rem; border-radius: 0; width: 100%; }
-	.content { max-width: 48rem; margin: 0 auto; padding: 1rem; display: grid; gap: 1rem; }
+	.content { max-width: 48rem; margin: 0 auto; padding: 1rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
 	.q-num { width: 1.6rem; height: 1.6rem; border-radius: 999px; display: grid; place-items: center; font-weight: 700; background: var(--color-base-200); }
 	.group-pick { display: grid; gap: 0.5rem; grid-template-columns: repeat(auto-fill, minmax(min(9rem, 100%), 1fr)); }
 	.gopt { display: flex; gap: 0.6rem; align-items: center; margin: 0; padding: 0.7rem 0.8rem; border-radius: var(--radius-box); border: 1.5px solid var(--color-base-300); cursor: pointer; font-weight: 400; min-height: 3.5rem; }

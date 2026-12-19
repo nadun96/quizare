@@ -29,11 +29,11 @@
 </div>
 
 <style>
-	.likert { display: grid; gap: 0.5rem; }
+	.likert { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.5rem; }
 	.head { display: none; }
 	.row-set { border: 1px solid var(--color-base-300); border-radius: var(--radius-box); padding: 0.6rem 0.75rem 0.75rem; margin: 0; }
 	.stmt { font-weight: 600; padding: 0 0.25rem; }
-	.points { display: grid; gap: 0.35rem; }
+	.points { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.35rem; }
 	.pt { display: flex; align-items: center; gap: 0.6rem; font-weight: 400; margin: 0; padding: 0.45rem 0.6rem; border-radius: var(--radius-field); cursor: pointer; min-height: 2.75rem; }
 	.pt:hover { background: var(--color-base-200); }
 	.pt.on { background: color-mix(in oklab, var(--color-primary) 10%, transparent); }

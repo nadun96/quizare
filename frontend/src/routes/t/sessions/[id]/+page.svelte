@@ -223,7 +223,7 @@
 						<strong>{tr("Session settings")}</strong>
 						<div><label for="cd">{tr("Countdown before the first question")}</label><label class="input input-sm w-36"><input id="cd" type="number" min="0" bind:value={countdown} placeholder={tr("Default")} /><span class="muted">s</span></label></div>
 						{#snippet pick(key: string, label: string, val: string, setv: (v: string) => void, fallback?: string)}
-							<div class="grid gap-1">
+							<div class="grid grid-cols-1 gap-1">
 								<span class="small font-semibold">{label}</span>
 								<OptionGroup {label} options={SETTINGS.find((m) => m.key === key)?.options ?? []} value={val || undefined} {fallback} onchange={setv} />
 								{#if val}<button type="button" class="link link-hover small justify-self-start" onclick={() => setv('')}>{tr("Use the default")}</button>{/if}

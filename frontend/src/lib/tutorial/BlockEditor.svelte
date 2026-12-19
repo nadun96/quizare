@@ -69,7 +69,7 @@
 </div>
 
 <style>
-	.block-card { display: grid; gap: 0.5rem; padding: 0.75rem; border: 1px solid var(--color-base-300); border-radius: 0.75rem; background: var(--color-base-100); }
+	.block-card { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.5rem; padding: 0.75rem; border: 1px solid var(--color-base-300); border-radius: 0.75rem; background: var(--color-base-100); }
 	.block-card.bad { border-color: var(--color-error); }
 	.block-card :global(.icon) { color: var(--color-primary); }
 </style>

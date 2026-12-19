@@ -159,7 +159,7 @@
 	.dot { width: 0.8rem; height: 0.8rem; border-radius: 999px; flex: none; display: inline-block; }
 	.members { list-style: none; margin: 0.4rem 0 0; padding: 0; }
 	.member { display: flex; align-items: center; gap: 0.4rem; padding: 0.2rem 0; border-top: 1px solid var(--color-base-200); }
-	.standings { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.35rem; }
+	.standings { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.35rem; }
 	.stand { display: grid; grid-template-columns: 2rem minmax(0, 1fr) auto; gap: 0.75rem; align-items: center; padding: 0.45rem 0.7rem; border-radius: var(--radius-box); background: var(--color-base-200); }
 	.pos { width: 2rem; height: 2rem; border-radius: 999px; display: grid; place-items: center; font-weight: 750; background: var(--color-base-100); }
 	.pos.m1 { background: #f5c542; color: #3d2f00; }

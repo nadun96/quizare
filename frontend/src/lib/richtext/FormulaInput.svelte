@@ -34,7 +34,7 @@
 </span>
 
 <style>
-	.ff { display: grid; gap: 0.25rem; flex: 1; min-width: 0; }
+	.ff { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.25rem; flex: 1; min-width: 0; }
 	.ff-row { display: flex; gap: 0.25rem; align-items: center; }
 	.ff-preview { padding: 0.25rem 0.6rem; background: var(--color-base-200); border-left: 3px solid var(--color-primary); overflow-x: auto; }
 </style>
