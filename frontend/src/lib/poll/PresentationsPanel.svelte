@@ -2,6 +2,7 @@
 	import { tr } from '$lib/i18n/i18n.svelte';
 	// A poll's presentations, for its teacher (D-165): asking for them, the
 	// submissions, letting one present (and taking over), marks and ratings.
+	import { untrack } from 'svelte';
 	import { api, ApiError } from '$lib/api';
 	import { confirmDialog } from '$lib/ui/dialog.svelte';
 	import Icon from '$lib/ui/Icon.svelte';
@@ -29,7 +30,8 @@
 	// Live: reload when the poll changes (ratings, new submissions).
 	$effect(() => {
 		void version;
-		if (v) load();
+		// load() sets v: reading it here would reload without end (D-190).
+		if (untrack(() => v)) load();
 	});
 
 	async function run(f: () => Promise<unknown>, done?: string) {
