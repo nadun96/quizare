@@ -70,26 +70,27 @@ func (f *fx) take(t *testing.T, quizID string, students map[string]bool) live.Se
 	return sess
 }
 
-func student(g grading.Gradebook, name string) grading.Student {
-	for _, s := range g.Students {
+func student(r grading.ClassReport, name string) grading.ReportStudent {
+	for _, s := range r.Students {
 		if s.Name == name {
 			return s
 		}
 	}
-	return grading.Student{}
+	return grading.ReportStudent{}
 }
 
-func pts(m grading.Mark) float64 {
+func pts(m grading.ReportMark) float64 {
 	if m.Points == nil {
 		return -1
 	}
 	return *m.Points
 }
 
-// The gradebook (D-122): each item's weight as a percent of the final
-// result, marks turned into points (55 % on a 10 % quiz is 5.5), weights
-// that needn't add up to 100, and attendance at quiz sessions.
-func TestGradebook(t *testing.T) {
+// Results (D-122, merged into the report by D-184): marks turned into points
+// (55 % at weight 0.1 is 5.5), weights that needn't add up to 1, each
+// student's average and total marks, the sessions with their figures, and
+// attendance at quiz sessions.
+func TestResults(t *testing.T) {
 	e := apptest.New(t)
 	ctx := context.Background()
 	teacher := e.NewUser(auth.RoleTeacher)
@@ -127,10 +128,14 @@ func TestGradebook(t *testing.T) {
 	}
 
 	path := "/api/teacher/classrooms/" + c.ID
-	var g grading.Gradebook
-	teacher.Call("GET", path+"/gradebook", nil, 200, &g)
+	var g grading.ClassReport
+	get := func() {
+		g = grading.ClassReport{}
+		teacher.Call("GET", path+"/class-report", nil, 200, &g)
+	}
+	get()
 	if len(g.Items) != 3 || g.Items[0].Title != "Heat check" || g.Items[2].Kind != "tutorial" || g.WeightTotal != 0 || len(g.Students) != 3 {
-		t.Fatalf("gradebook = %+v", g)
+		t.Fatalf("report = %+v", g)
 	}
 	// D-130: where each item sits, and the sessions run here, each with its numbers.
 	for _, it := range g.Items {
@@ -138,7 +143,7 @@ func TestGradebook(t *testing.T) {
 			t.Fatalf("item without its module or topic: %+v", it)
 		}
 	}
-	if len(g.Sessions) != 2 || g.Sessions[0].QuizID == "" || g.Sessions[0].Attempts < 1 || g.Sessions[0].Results < 1 || g.Sessions[0].Avg == nil {
+	if len(g.Sessions) != 2 || g.Sessions[0].QuizID == "" || g.Sessions[0].Students < 1 || g.Sessions[0].Status == "" || g.Sessions[0].Results < 1 || g.Sessions[0].Avg == nil {
 		t.Fatalf("sessions = %+v", g.Sessions)
 	}
 	// D-133: marks gained and out of, a missed item counting its marks; each item's highest and lowest.
@@ -158,11 +163,16 @@ func TestGradebook(t *testing.T) {
 		t.Fatalf("before weights, s2 = %+v", s2)
 	}
 
-	// 10 % for the first quiz, 25 % for the second, 5 % for the tutorial: 40 % in all.
-	w := []grading.WeightInput{{Kind: "quiz", ID: q1, Weight: 10}, {Kind: "quiz", ID: q2, Weight: 25}, {Kind: "tutorial", ID: tu.ID, Weight: 5}}
-	teacher.Call("PUT", path+"/weights", map[string]any{"weights": w}, 200, &g)
-	if g.WeightTotal != 40 || *g.Items[0].Weight != 10 {
-		t.Fatalf("weights = %+v", g.Items)
+	// 0.1 for the first quiz, 0.25 for the second, 0.05 for the tutorial: out of 40 in all.
+	weigh := func(w map[string]float64, status int) {
+		in := setupFor(g, func(x *grading.ReportItemInput) { x.Weight = w[x.ID] })
+		in.Options = &grading.ReportOptions{Averages: true}
+		teacher.Call("PUT", path+"/class-report", in, status, nil)
+		get()
+	}
+	weigh(map[string]float64{q1: 0.1, q2: 0.25, tu.ID: 0.05}, 200)
+	if g.OutOf != 40 || g.Items[0].Weight != 0.1 || !g.Options.Averages {
+		t.Fatalf("weights = %+v %+v", g.Items, g.Options)
 	}
 	one := student(g, "Student s1") // 100 % × 10 + 50 % × 25 = 10 + 12.5; no tutorial: 0
 	if pts(one.Marks[grading.Key("quiz", q1)]) != 10 || pts(one.Marks[grading.Key("quiz", q2)]) != 12.5 || one.Total != 22.5 || one.Missing != 1 || *one.Final != 56.3 {
@@ -178,22 +188,21 @@ func TestGradebook(t *testing.T) {
 	}
 
 	// The example: 55 % on a quiz worth 10 % gives 5.5.
-	if _, err := e.Pool.Exec(ctx, `UPDATE eval.results SET pct = 55 WHERE user_id = (SELECT id FROM auth.users WHERE email = 's1@example.com') AND session_id = $1`, s1.ID); err != nil {
+	if _, err := e.Pool.Exec(ctx, `UPDATE eval.results SET pct = 55, score = 1.1, max_score = 2 WHERE user_id = (SELECT id FROM auth.users WHERE email = 's1@example.com') AND session_id = $1`, s1.ID); err != nil {
 		t.Fatal(err)
 	}
-	teacher.Call("GET", path+"/gradebook", nil, 200, &g)
+	get()
 	if pts(student(g, "Student s1").Marks[grading.Key("quiz", q1)]) != 5.5 {
 		t.Fatalf("55 %% of 10 = %+v", student(g, "Student s1").Marks)
 	}
 
-	// A weight of 0 takes an item out; what can't be set.
-	teacher.Call("PUT", path+"/weights", map[string]any{"weights": []grading.WeightInput{{Kind: "quiz", ID: q1, Weight: 10}, {Kind: "quiz", ID: q2, Weight: 0}}}, 200, &g)
-	if g.WeightTotal != 10 || g.Items[1].Weight != nil || student(g, "Student s1").Marks[grading.Key("quiz", q2)].Points != nil {
+	// A weight of 0 takes an item out of the total; what can't be set.
+	weigh(map[string]float64{q1: 0.1}, 200)
+	if g.OutOf != 10 || student(g, "Student s1").Marks[grading.Key("quiz", q2)].Points != nil {
 		t.Fatalf("q2 at 0 = %+v", g.Items)
 	}
-	teacher.Call("PUT", path+"/weights", map[string]any{"weights": []grading.WeightInput{{Kind: "quiz", ID: q1, Weight: 60}, {Kind: "quiz", ID: q2, Weight: 50}}}, 422, nil)
-	teacher.Call("PUT", path+"/weights", map[string]any{"weights": []grading.WeightInput{{Kind: "quiz", ID: q1, Weight: -1}}}, 422, nil)
-	teacher.Call("PUT", path+"/weights", map[string]any{"weights": []grading.WeightInput{{Kind: "quiz", ID: c.ID, Weight: 5}}}, 422, nil)
+	weigh(map[string]float64{q1: 1.5}, 422)
+	weigh(map[string]float64{q1: -1}, 422)
 
 	// Attendance: two quiz sessions; s3 came to neither.
 	var a grading.Attendance
@@ -219,9 +228,10 @@ func TestGradebook(t *testing.T) {
 
 	// Others can't; a co-teacher can.
 	other := e.NewUser(auth.RoleTeacher)
-	other.Call("GET", path+"/gradebook", nil, 404, nil)
-	other.Call("PUT", path+"/weights", map[string]any{"weights": w}, 404, nil)
+	other.Call("GET", path+"/class-report", nil, 404, nil)
+	other.Call("PUT", path+"/class-report", map[string]any{"items": []any{}, "exceptions": []any{}}, 404, nil)
+	teacher.Call("GET", path+"/gradebook", nil, 404, nil) // one report now
 	teacher.Call("POST", path+"/teachers", map[string]string{"email": other.User.Email}, 201, nil)
 	other.Call("POST", "/api/teacher/invitations/"+c.ID+"/accept", nil, 204, nil)
-	other.Call("GET", path+"/gradebook", nil, 200, nil)
+	other.Call("GET", path+"/class-report", nil, 200, nil)
 }

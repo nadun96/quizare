@@ -1,6 +1,6 @@
 import { localeTag } from '$lib/i18n/i18n.svelte';
-// The class report (D-140): the setup a teacher edits, and the report built
-// from it, from /api/teacher/classrooms/{id}/class-report.
+// A course's results (D-140, D-184): the setup a teacher edits, and the report
+// built from it, from /api/teacher/classrooms/{id}/class-report.
 import { toCSV } from '../tutoring/types';
 import { numberCSV, numberSheet } from './reportView';
 import type { AttendanceSummary } from './grading';
@@ -11,10 +11,10 @@ export type Detail = '' | 'marks' | 'correctness' | 'answers';
 export type Unit = 'minutes' | 'hours' | 'days';
 export type GroupRule = 'average' | 'total' | 'highest' | 'lowest';
 
-export type ReportItem = { topic_id?: string; module_id?: string; kind: 'quiz' | 'tutorial' | 'poll' | 'offline' | 'presentation' | 'peer'; group_rule: GroupRule; participation?: number; id: string; title: string; topic: string; module: string; included: boolean; weight: number; pick: Pick; detail: Detail; review_minutes: number; taken: number; avg: number | null; high: number | null; low: number | null; max_marks: number; date?: string };
-export type ReportMark = { score: number; max: number; pct: number; points?: number; submissions: number; pending?: boolean };
-export type ReportStudent = { user_id: string; name: string; student_number?: string; marks: Record<string, ReportMark>; total: number; missing: number; final: number | null; violations?: Record<string, number>; violations_total?: number };
-export type ReportOptions = { violations: boolean; attendance: boolean; dates: boolean; attended_only?: boolean };
+export type ReportItem = { topic_id?: string; module_id?: string; kind: 'quiz' | 'tutorial' | 'poll' | 'offline' | 'presentation' | 'peer' | 'topic' | 'module'; group_rule: GroupRule; participation?: number; id: string; title: string; topic: string; module: string; included: boolean; weight: number; pick: Pick; detail: Detail; review_minutes: number; taken: number; avg: number | null; high: number | null; low: number | null; max_marks: number; date?: string };
+export type ReportMark = { score: number; max: number; pct: number; points?: number; submissions: number; pending?: boolean; done?: number; of?: number };
+export type ReportStudent = { user_id: string; name: string; student_number?: string; marks: Record<string, ReportMark>; total: number; missing: number; final: number | null; average?: number | null; marks_total?: number; marks_max?: number; violations?: Record<string, number>; violations_total?: number };
+export type ReportOptions = { violations: boolean; attendance: boolean; dates: boolean; attended_only?: boolean; averages?: boolean };
 export type ResultException = { kind: string; id: string; user_id: string; detail: Detail; review_minutes: number | null };
 export type GroupMark = { score: number; max: number; pct: number; points?: number; marked: number };
 export type GroupRow = { id: string; name: string; members: string[]; marks: Record<string, GroupMark>; total: number; final: number | null };
@@ -25,7 +25,7 @@ export type ClassReport = { classroom: string; items: ReportItem[]; students: Re
 
 /** What a report covers: all, or a module, topic, item (kind:id) or quiz session. */
 export type ReportScope = { kind: 'all' | 'module' | 'topic' | 'item' | 'session'; id?: string; label: string };
-export type ReportSession = { id: string; quiz_id: string; title: string; started_at: string; ended_at: string | null; students: number };
+export type ReportSession = { id: string; quiz_id: string; title: string; started_at: string; ended_at: string | null; students: number; status?: string; results?: number; avg?: number | null };
 
 const SCOPE_GROUPS: Record<string, string> = { quiz: 'Quizzes', tutorial: 'Tutorials', poll: 'Polls', offline: 'Offline assignments', presentation: 'Presentations', peer: 'Peer review' };
 
@@ -70,7 +70,7 @@ export const GROUP_RULES: { v: GroupRule; label: string }[] = [
 	{ v: 'lowest', label: 'Lowest' }
 ];
 
-export const KIND_LABEL: Record<string, string> = { quiz: 'Quiz', tutorial: 'Tutorial', poll: 'Poll', offline: 'Offline assignment', presentation: 'Presentations', peer: 'Peer reviews' };
+export const KIND_LABEL: Record<string, string> = { quiz: 'Quiz', tutorial: 'Tutorial', poll: 'Poll', offline: 'Offline assignment', presentation: 'Presentations', peer: 'Peer reviews', topic: 'Topic', module: 'Module' };
 
 /** The largest unit that says a number of minutes exactly: 2880 is 2 days. */
 export function reviewParts(minutes: number | null | undefined): { n: number | null; unit: Unit } {
@@ -83,7 +83,7 @@ export function reviewParts(minutes: number | null | undefined): { n: number | n
 
 export const toMinutes = (n: number, unit: Unit) => Math.round(n * (unit === 'days' ? 1440 : unit === 'hours' ? 60 : 1));
 
-const NO_OPTIONS: ReportOptions = { violations: false, attendance: false, dates: false, attended_only: false };
+const NO_OPTIONS: ReportOptions = { violations: false, attendance: false, dates: false, attended_only: false, averages: false };
 export const optionsOf = (r: ClassReport): ReportOptions => ({ ...NO_OPTIONS, ...r.options });
 
 export function draftFrom(r: ClassReport): Draft {
@@ -142,15 +142,90 @@ export function setupPayload(d: Draft) {
 
 export const columns = (r: ClassReport) => r.items.filter((i) => i.included);
 
-/** "8 / 10 (80%)", or nothing for no mark. */
-export function markText(m: ReportMark | undefined): string {
-	return m ? `${m.score} / ${m.max} (${m.pct}%)` : '';
+/** "8 / 10 (80%)", or nothing for no mark. A topic's or module's mark is a percentage only. */
+export function markText(m: ReportMark | GroupMark | undefined): string {
+	return !m ? '' : m.max ? `${m.score} / ${m.max} (${m.pct}%)` : `${m.pct}%`;
+}
+
+/** The plain average and total marks show when asked for, and when there are no weights to total by. */
+export const showsAverages = (r: ClassReport) => !!r.options?.averages || !(r.out_of > 0);
+/** The weighted total and final result show once something has a weight. */
+export const showsTotals = (r: ClassReport) => r.out_of > 0;
+
+const r1 = (n: number) => Math.round(n * 10) / 10;
+const r2 = (n: number) => Math.round(n * 100) / 100;
+
+/** "38 / 50 (76%)": a student's marks gained of what they're out of. */
+export function marksLine(s: { marks_total?: number; marks_max?: number }): string {
+	if (!s.marks_max) return '—';
+	return `${r2(s.marks_total ?? 0)} / ${r2(s.marks_max)} (${Math.round(((s.marks_total ?? 0) / s.marks_max) * 100)}%)`;
+}
+
+/** The class's average, highest and lowest of the students' plain averages and total marks. */
+export function averageRange(r: ClassReport) {
+	const of = (xs: number[], round: (n: number) => number) => (xs.length ? { avg: round(xs.reduce((a, b) => a + b, 0) / xs.length), high: Math.max(...xs), low: Math.min(...xs) } : { avg: null, high: null, low: null });
+	return { average: of(r.students.flatMap((s) => (s.average == null ? [] : [s.average])), r1), marks: of(r.students.map((s) => s.marks_total ?? 0), r2) };
+}
+
+// ---------- columns by topic or module (D-184) ----------
+
+export type ColumnsBy = 'item' | 'topic' | 'module';
+
+/**
+ * The report with a column per topic or module in place of one per item. With
+ * weights, a column's percentage is what its items added to the total out of
+ * what they could, so work not done counts 0 as it does in the total; without,
+ * it's the average of the marks there are. Totals and finals don't change.
+ */
+export function rollup(r: ClassReport, by: ColumnsBy): ClassReport {
+	if (by === 'item') return r;
+	const parts = new Map<string, ReportItem[]>();
+	for (const it of columns(r)) {
+		const id = (by === 'topic' ? it.topic_id : it.module_id) || 'none';
+		parts.set(id, [...(parts.get(id) ?? []), it]);
+	}
+	const items: ReportItem[] = [...parts].map(([id, its]) => ({
+		...its[0], kind: by, id, title: id === 'none' ? `No ${by}` : by === 'topic' ? its[0].topic : its[0].module, topic: '', topic_id: undefined, module: by === 'topic' ? its[0].module : '', date: undefined,
+		included: true, participation: 0, max_marks: 0, weight: Math.round(its.reduce((a, it) => a + Math.max(0, it.weight), 0) * 10000) / 10000, taken: 0, avg: null, high: null, low: null
+	}));
+	const sum = <M extends ReportMark | GroupMark>(marks: Record<string, M>) =>
+		items.flatMap((col) => {
+			const its = parts.get(col.id)!;
+			const got = its.flatMap((it) => marks[itemKey(it)] ?? []);
+			if (!got.length) return [];
+			const points = r2(got.reduce((a, m) => a + (m.points ?? 0), 0));
+			const pct = r1(col.weight > 0 ? Math.min(100, points / col.weight) : got.reduce((a, m) => a + m.pct, 0) / got.length);
+			return [{ key: itemKey(col), got, of: its.length, mark: { score: 0, max: 0, pct, ...(col.weight > 0 ? { points } : {}) } }];
+		});
+	const students = r.students.map((s) => {
+		const cells = sum(s.marks);
+		const violations = Object.fromEntries(items.map((col) => [itemKey(col), parts.get(col.id)!.reduce((a, it) => a + (s.violations?.[itemKey(it)] ?? 0), 0)]).filter(([, n]) => n));
+		return { ...s, violations, marks: Object.fromEntries(cells.map((c) => [c.key, { ...c.mark, submissions: 1, done: c.got.length, of: c.of, pending: c.got.some((m) => m.pending) }])) };
+	});
+	for (const col of items) {
+		const xs = students.flatMap((s) => s.marks[itemKey(col)]?.pct ?? []);
+		if (!xs.length) continue;
+		col.taken = xs.length;
+		col.avg = r1(xs.reduce((a, b) => a + b, 0) / xs.length);
+		col.high = Math.max(...xs);
+		col.low = Math.min(...xs);
+	}
+	const class_groups = r.class_groups.map((g) => ({ ...g, marks: Object.fromEntries(sum(g.marks).map((c) => [c.key, { ...c.mark, marked: Math.max(...c.got.map((m) => m.marked)) }])) }));
+	return { ...r, items, students, class_groups, item_groups: [] };
+}
+
+/** The sessions a report covers: those of the quizzes in it, or the one it's of. */
+export function reportSessions(r: ClassReport): ReportSession[] {
+	const all = r.sessions ?? [];
+	if (r.scope?.kind === 'session') return all.filter((s) => s.id === r.scope?.id);
+	const quizzes = new Set(r.items.filter((it) => it.kind === 'quiz').map((it) => it.id));
+	return all.filter((s) => quizzes.has(s.quiz_id));
 }
 
 /** A mark and, when it counts, what it adds to the total: for paper. */
 export function markCell(m: ReportMark | GroupMark | undefined): string {
 	if (!m) return '';
-	const text = `${m.score} / ${m.max} (${m.pct}%)`;
+	const text = markText(m);
 	return m.points == null ? text : `${text}, final mark ${m.points}`;
 }
 
@@ -178,42 +253,53 @@ export const ATTENDANCE_SPAN = 'last 12 months';
 export function classReportCSV(r: ClassReport, students: ReportStudent[] = r.students, attendance?: Map<string, AttendanceSummary> | null): string {
 	const cols = columns(r);
 	const o = optionsOf(r);
-	const showViolations = (it: ReportItem) => o.violations && it.kind === 'quiz';
+	const rolled = (it: ReportItem) => it.kind === 'topic' || it.kind === 'module';
+	const showViolations = (it: ReportItem) => o.violations && (it.kind === 'quiz' || rolled(it));
+	const averages = showsAverages(r);
+	const totals = showsTotals(r);
 	const head = ['Student', 'Student ID'];
 	for (const it of cols) {
-		head.push(`${it.title} (marks)`, `${it.title} (out of)`, `${it.title} (%)`);
+		if (!rolled(it)) head.push(`${it.title} (marks)`, `${it.title} (out of)`);
+		head.push(`${it.title} (%)`);
 		if (it.weight > 0) head.push(`${it.title} (final mark, % × ${it.weight})`);
 		if (showViolations(it)) head.push(`${it.title} (violations)`);
 	}
-	head.push('Total', 'Out of', 'Final (%)', 'Counted items missed');
+	if (averages) head.push('Average (%)', 'Total marks', 'Marks out of');
+	if (totals) head.push('Total', 'Out of', 'Final (%)', 'Counted items missed');
 	if (o.violations) head.push('Violations');
-	if (o.attendance && attendance) head.push(`Sessions attended (${ATTENDANCE_SPAN})`, 'Sessions', 'Attendance (%)');
+	if (attendance) head.push(`Sessions attended (${ATTENDANCE_SPAN})`, 'Sessions', 'Attendance (%)');
 	const rows: (string | number)[][] = [head];
 	for (const s of students) {
 		const row: (string | number)[] = [s.name, s.student_number ?? ''];
 		for (const it of cols) {
 			const m = s.marks[itemKey(it)];
-			row.push(m?.score ?? '', m?.max ?? '', m?.pct ?? '');
+			if (!rolled(it)) row.push(m?.score ?? '', m?.max ?? '');
+			row.push(m?.pct ?? '');
 			if (it.weight > 0) row.push(m?.points ?? 0);
 			if (showViolations(it)) row.push(s.violations?.[itemKey(it)] ?? 0);
 		}
-		row.push(s.total, r.out_of, s.final ?? '', s.missing);
+		if (averages) row.push(s.average ?? '', s.marks_total ?? '', s.marks_max ?? '');
+		if (totals) row.push(s.total, r.out_of, s.final ?? '', s.missing);
 		if (o.violations) row.push(s.violations_total ?? 0);
-		if (o.attendance && attendance) {
+		if (attendance) {
 			const a = attendance.get(s.user_id);
 			row.push(a?.came ?? 0, a?.of ?? 0, a?.rate ?? '');
 		}
 		rows.push(row);
 	}
-	const per = (f: (it: ReportItem) => string | number) => cols.flatMap((it) => ['', '', f(it), ...(it.weight > 0 ? [''] : []), ...(showViolations(it) ? [''] : [])]);
+	const per = (f: (it: ReportItem) => string | number) => cols.flatMap((it) => [...(rolled(it) ? [] : ['', '']), f(it), ...(it.weight > 0 ? [''] : []), ...(showViolations(it) ? [''] : [])]);
 	const range = finalRange(r);
 	rows.push([]);
-	rows.push(['Class average (%)', '', ...per((it) => it.avg ?? ''), '', '', range.avg ?? '']);
-	rows.push(['Highest (%)', '', ...per((it) => it.high ?? ''), '', '', range.high ?? '']);
-	rows.push(['Lowest (%)', '', ...per((it) => it.low ?? ''), '', '', range.low ?? '']);
+	const av = averageRange(r);
+	const tail = (k: 'avg' | 'high' | 'low') => [...(averages ? [av.average[k] ?? '', av.marks[k] ?? '', ''] : []), ...(totals ? ['', '', range[k] ?? ''] : [])];
+	rows.push(['Class average (%)', '', ...per((it) => it.avg ?? ''), ...tail('avg')]);
+	rows.push(['Highest (%)', '', ...per((it) => it.high ?? ''), ...tail('high')]);
+	rows.push(['Lowest (%)', '', ...per((it) => it.low ?? ''), ...tail('low')]);
+	rows.push(['Students with a mark', '', ...per((it) => it.taken)]);
+	if (!cols.some(rolled)) rows.push(['Out of (marks)', '', ...per((it) => it.max_marks || '')]);
 	rows.push(['Weight', '', ...per((it) => it.weight)]);
 	if (o.dates) rows.push(['Date', '', ...per((it) => (it.date ? it.date.slice(0, 10) : ''))]);
-	rows.push(['Mark used', '', ...per((it) => (it.kind === 'tutorial' ? 'only one' : it.pick === 'low' ? 'lowest' : 'highest'))]);
+	rows.push(['Mark used', '', ...per((it) => (rolled(it) ? '' : it.kind === 'tutorial' ? 'only one' : it.pick === 'low' ? 'lowest' : 'highest'))]);
 	return toCSV(numberCSV(rows, students.length));
 }
 
@@ -226,14 +312,16 @@ export function markTone(m: { pct: number } | undefined, weight: number, bands: 
 export function individualSheet(r: ClassReport, bands: Bands = DEFAULT_BANDS, attendance?: Map<string, AttendanceSummary> | null): Sheet {
 	const cols = columns(r);
 	const o = optionsOf(r);
-	const att = o.attendance && !!attendance;
-	const head = ['Student', 'ID', ...cols.map((it) => `${it.title} (${weightText(it)}${o.dates && it.date ? `, ${dateText(it)}` : ''})`), 'Total', 'Final', ...(o.violations ? ['Violations'] : []), ...(att ? [`Attendance (${ATTENDANCE_SPAN})`] : [])];
+	const att = !!attendance;
+	const averages = showsAverages(r);
+	const totals = showsTotals(r);
+	const head = ['Student', 'ID', ...cols.map((it) => `${it.title} (${weightText(it)}${o.dates && it.date ? `, ${dateText(it)}` : ''})`), ...(averages ? ['Average', 'Total marks'] : []), ...(totals ? ['Total', 'Final'] : []), ...(o.violations ? ['Violations'] : []), ...(att ? [`Attendance (${ATTENDANCE_SPAN})`] : [])];
 	const cell = (s: ReportStudent, it: ReportItem) => {
 		const v = o.violations ? (s.violations?.[itemKey(it)] ?? 0) : 0;
 		return [markCell(s.marks[itemKey(it)]) || '—', ...(v ? [violationsText(v)] : [])].join(', ');
 	};
-	const rows = r.students.map((s) => [s.name, s.student_number ?? '', ...cols.map((it) => cell(s, it)), `${s.total} / ${r.out_of}`, s.final == null ? '' : `${s.final}%`, ...(o.violations ? [s.violations_total ?? 0] : []), ...(att ? [attendanceText(attendance!.get(s.user_id))] : [])]);
-	const tones = r.students.map((s) => [null, null, ...cols.map((it) => markTone(s.marks[itemKey(it)], it.weight, bands)), null, toneFor(s.final, bands), ...(o.violations ? [null] : []), ...(att ? [toneFor(attendance!.get(s.user_id)?.rate, bands)] : [])]);
+	const rows = r.students.map((s) => [s.name, s.student_number ?? '', ...cols.map((it) => cell(s, it)), ...(averages ? [s.average == null ? '—' : `${s.average}%`, marksLine(s)] : []), ...(totals ? [`${s.total} / ${r.out_of}`, s.final == null ? '' : `${s.final}%`] : []), ...(o.violations ? [s.violations_total ?? 0] : []), ...(att ? [attendanceText(attendance!.get(s.user_id))] : [])]);
+	const tones = r.students.map((s) => [null, null, ...cols.map((it) => markTone(s.marks[itemKey(it)], it.weight, bands)), ...(averages ? [toneFor(s.average, bands), null] : []), ...(totals ? [null, toneFor(s.final, bands)] : []), ...(o.violations ? [null] : []), ...(att ? [toneFor(attendance!.get(s.user_id)?.rate, bands)] : [])]);
 	return { heading: 'Individual marks', head, rows, tones, frozen: 2 };
 }
 
@@ -244,7 +332,7 @@ export const memberNames = (r: ClassReport, g: GroupRow) => {
 };
 
 /** "8 / 10 (80%)", for a group. */
-export const groupMarkText = (m: GroupMark | undefined) => (m ? `${m.score} / ${m.max} (${m.pct}%)` : '');
+export const groupMarkText = (m: GroupMark | undefined) => markText(m);
 
 const ruleText = (it: ReportItem) => GROUP_RULES.find((x) => x.v === it.group_rule)?.label ?? 'Average';
 
@@ -259,9 +347,9 @@ export function groupSheets(r: ClassReport, bands: Bands = DEFAULT_BANDS): Sheet
 	const cols = columns(r);
 	const sheets: Sheet[] = [];
 	if (r.class_groups.length) {
-		const head = ['Group', 'Members', ...cols.map((it) => `${it.title} (${weightText(it)}, ${ruleText(it).toLowerCase()}${optionsOf(r).dates && it.date ? `, ${dateText(it)}` : ''})`), 'Total', 'Final'];
-		const rows = r.class_groups.map((g) => [g.name, memberNames(r, g), ...cols.map((it) => markCell(g.marks[itemKey(it)]) || '—'), `${g.total} / ${r.out_of}`, g.final == null ? '' : `${g.final}%`]);
-		const tones = r.class_groups.map((g) => [null, null, ...cols.map((it) => markTone(g.marks[itemKey(it)], 0, bands)), null, toneFor(g.final, bands)]);
+		const head = ['Group', 'Members', ...cols.map((it) => `${it.title} (${weightText(it)}, ${ruleText(it).toLowerCase()}${optionsOf(r).dates && it.date ? `, ${dateText(it)}` : ''})`), ...(showsTotals(r) ? ['Total', 'Final'] : [])];
+		const rows = r.class_groups.map((g) => [g.name, memberNames(r, g), ...cols.map((it) => markCell(g.marks[itemKey(it)]) || '—'), ...(showsTotals(r) ? [`${g.total} / ${r.out_of}`, g.final == null ? '' : `${g.final}%`] : [])]);
+		const tones = r.class_groups.map((g) => [null, null, ...cols.map((it) => markTone(g.marks[itemKey(it)], 0, bands)), ...(showsTotals(r) ? [null, toneFor(g.final, bands)] : [])]);
 		sheets.push({ heading: 'Marks by class group', head, rows, tones, frozen: 1 });
 	}
 	for (const own of r.item_groups) {

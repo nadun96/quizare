@@ -12,6 +12,8 @@
 	import EmptyState from '$lib/ui/EmptyState.svelte';
 	import ListSearch from '$lib/ui/ListSearch.svelte';
 	import Pager from '$lib/ui/Pager.svelte';
+	import ViewToggle from '$lib/ui/ViewToggle.svelte';
+	import { views } from '$lib/ui/views.svelte';
 	import Icon from '$lib/ui/Icon.svelte';
 	import Skeleton from '$lib/ui/Skeleton.svelte';
 	import { flyIn } from '$lib/ui/motion';
@@ -105,7 +107,7 @@
 	<div class="row">
 		<div>
 			<h1 class="m-0">{tr("Classrooms")}</h1>
-			{#if list.loaded && list.total}<p class="m-0 small muted">{list.total} {list.total === 1 ? 'classroom' : 'classrooms'}{filtered ? tr(" match") : ''}</p>{/if}
+			{#if list.loaded && list.total}<p class="m-0 small muted">{list.total} {list.total === 1 ? tr("classroom") : tr("classrooms")}{filtered ? tr(" match") : ''}</p>{/if}
 		</div>
 		<span class="spacer"></span>
 		{#if !formOpen}<button class="btn btn-primary" onclick={openForm}><Icon name="plus" size={16} />{tr("New classroom")}</button>{/if}
@@ -151,6 +153,7 @@
 				<select class="select select-sm w-auto" value={list.sort} onchange={(e) => list.sortBy(e.currentTarget.value, ['created', 'starts', 'year'].includes(e.currentTarget.value))}>
 					<option value="created">{tr("Newest first")}</option><option value="name">{tr("Name A–Z")}</option><option value="starts">{tr("Start date")}</option><option value="year">{tr("Year")}</option>
 				</select></label>
+			<ViewToggle name="courses" usual="cards" />
 		</div>
 		<PropsFilters bind:value={filter} {facets} when onchange={() => list.refilter()} />
 	</div>
@@ -160,6 +163,26 @@
 	{:else}
 		{#each groups as g (g.label)}
 			{#if g.label}<h2 class="group-h">{tr(g.label)} <span class="badge badge-soft badge-sm">{g.rows.length}</span></h2>{/if}
+			{#if views.of('courses', 'cards') === 'list'}
+				<ul class="rows card card-border bg-base-100 shadow-sm">
+					{#each g.rows as c (c.id)}
+						{@const t = term(c.props)}
+						{@const line = propsLine(c.props, false)}
+						<li style="--hue:{c.props.department ? hueOf(c.props.department) : 150}">
+							<a class="line" href={'/t/classrooms/' + c.id}>
+								{#if c.icon}<ClassIcon id={c.id} icon={c.icon} size={32} />{:else}<span class="icon" aria-hidden="true"><Icon name="book" size={16} /></span>{/if}
+								<span class="name"><strong>{c.name}</strong>{#if line || c.props.course_code}<span class="small muted">{[c.props.course_code, line].filter(Boolean).join(' · ')}</span>{/if}</span>
+								<span class="facts small">
+									{#if t}<span class="badge badge-soft badge-sm {TONE[t.state]}">{tr(t.label)}</span>{/if}
+									{#if c.archived}<span class="badge badge-soft badge-sm">{tr("Archived")}</span>{/if}
+									<span>{c.students} {c.students === 1 ? 'student' : 'students'}</span>
+									{#if c.role === 'coteacher'}<span class="muted">{tr("Co-teacher with {0}", [c.owner_name])}</span>{:else}<span class="muted">{tr("Code")} <strong class="tabular">{c.join_code}</strong></span>{/if}
+								</span>
+							</a>
+						</li>
+					{/each}
+				</ul>
+			{:else}
 			<div class="auto-grid">
 				{#each g.rows as c, i (c.id)}
 					{@const t = term(c.props)}
@@ -191,6 +214,7 @@
 					</a>
 				{/each}
 			</div>
+			{/if}
 		{:else}
 			<div class="card card-border bg-base-100">
 				{#if filtered}<EmptyState icon="search" title={tr("No classrooms match")}>{tr("Try fewer filters or another search.")}</EmptyState>
@@ -208,5 +232,12 @@
 	.code { font-weight: 700; font-size: 0.8rem; letter-spacing: 0.04em; padding: 0.1rem 0.45rem; }
 	.icon { display: grid; place-items: center; width: 1.75rem; height: 1.75rem; }
 	.foot { display: flex; justify-content: space-between; gap: 0.75rem; margin-top: auto; padding: 0.55rem 1rem; border-top: 1px solid var(--color-base-200); background: color-mix(in oklab, var(--color-base-200) 40%, transparent); }
+	.rows { list-style: none; margin: 0; padding: 0; }
+	.rows li + li { border-top: 1px solid var(--color-base-200); }
+	.line { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem 0.85rem; padding: 0.7rem 1rem; color: inherit; text-decoration: none; }
+	.line:hover { background: color-mix(in oklab, var(--color-base-200) 60%, transparent); }
+	.line .icon { width: 2rem; height: 2rem; flex: none; }
+	.name { display: flex; flex-direction: column; flex: 1 1 12rem; min-width: 0; overflow-wrap: anywhere; }
+	.facts { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.85rem; }
 	.group-h { display: flex; align-items: center; gap: 0.5rem; margin: 0.5rem 0 0; font-size: 1rem; }
 </style>

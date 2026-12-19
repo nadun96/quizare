@@ -214,6 +214,9 @@
 	.muted { color: var(--color-muted); }
 	.small { font-size: 0.875rem; }
 	.auto-grid { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fill, minmax(min(15rem, 100%), 1fr)); }
+	.auto-grid.wide { grid-template-columns: repeat(auto-fill, minmax(min(22rem, 100%), 1fr)); }
+	.one-per-line { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.5rem; }
+	.one-per-line > .card { margin-top: 0; padding-block: 0.75rem; }
 	.table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
 	.field-error { color: var(--color-error); font-size: 0.85rem; margin-top: 0.25rem; }
 	.center { text-align: center; }
@@ -247,6 +250,21 @@
 	/* On phones there is nothing to hover with, and a hidden tooltip near the edge would widen the page. */
 	@media (max-width: 639px) { .tooltip::before, .tooltip::after { display: none; } }
 
+	/* Cards out of a table (D-189): a row is a card, a cell a line with its column's name (data-label).
+	   Columns that sort stay as buttons above. */
+	.table.as-cards, .table.as-cards > :is(thead, tbody) { display: block; }
+	.table.as-cards > thead > tr { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; border: 0; padding-bottom: 0.5rem; }
+	.table.as-cards > thead th { display: none; padding: 0; }
+	.table.as-cards > thead th:has(button) { display: block; }
+	.table.as-cards > tbody { display: grid; gap: 0.75rem; grid-template-columns: repeat(auto-fill, minmax(min(16rem, 100%), 1fr)); }
+	.table.as-cards > tbody > tr { display: flex; flex-direction: column; gap: 0.35rem; min-width: 0; padding: 0.85rem 1rem; border: 1px solid var(--color-base-300); border-radius: var(--radius-box); background: var(--color-base-100); }
+	.table.as-cards > tbody > tr > td { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.5rem; min-width: 0; padding: 0; border: 0; text-align: start; white-space: normal; overflow-wrap: anywhere; }
+	.table.as-cards > tbody > tr > td[data-label]::before { content: attr(data-label); flex: none; min-width: 5.5rem; font-size: 0.8rem; color: var(--color-muted); }
+	.table.as-cards > tbody > tr > td:first-child { font-size: 1.05rem; font-weight: 600; }
+	.table.as-cards > tbody > tr > td:empty { display: none; }
+	.table.as-cards > tbody > tr > td.actions { margin-top: auto; padding-top: 0.35rem; }
+	.table.as-cards > tbody > tr:has(> td[colspan]) { grid-column: 1 / -1; }
+
 	/* Form fields: daisyUI's look with a 3:1 border and 44 px touch height. */
 	.input, .select, .textarea { --input-color: var(--color-field); font-size: 1rem; }
 	.input, .select { min-height: 2.75rem; height: auto; }
@@ -257,6 +275,8 @@
 	.btn { min-height: 2.75rem; height: auto; font-weight: 600; transition: transform var(--motion-fast) var(--ease-out), background-color var(--motion-fast), box-shadow var(--motion-fast); }
 	.btn:active:not(:disabled) { transform: translateY(1px) scale(0.98); }
 	.btn-sm { min-height: 2rem; }
+	/* The chosen one of a few must show on dark themes too. */
+	.btn-active:not(.btn-primary) { --btn-bg: color-mix(in oklab, var(--color-primary) 24%, var(--color-base-100)); }
 
 	.input-sm, .select-sm { min-height: 2rem; }
 	.input-lg { min-height: 3.5rem; }

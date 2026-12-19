@@ -233,12 +233,15 @@ func Build(cfg config.Config, log *slog.Logger, pool *pgxpool.Pool, opt Options)
 	driveBackup, driveSync := &drive.BackupWorker{}, &drive.SyncWorker{}
 	river.AddWorker(workers, driveBackup)
 	river.AddWorker(workers, driveSync)
+	groupSetsWorker := &content.SettleWorker{}
+	river.AddWorker(workers, groupSetsWorker)
 	var periodic []*river.PeriodicJob
 	if opt.RunJobs {
 		periodic = append(periodic, storage.Periodic())         // hourly storage figures (PL-FR-04)
 		periodic = append(periodic, directory.Periodic())       // sign out accounts the directory disabled (D-64)
 		periodic = append(periodic, drive.SyncPeriodic())       // classroom Drive files follow enrolments (D-71)
 		periodic = append(periodic, analytics.RollupPeriodic()) // month-by-month trends (D-119)
+		periodic = append(periodic, content.SettlePeriodic())   // groups' joining and voting deadlines (D-187)
 		periodic = append(periodic, insight.Periodic())         // the analysis warehouse (D-120)
 	}
 	rc, err := jobs.NewClient(pool, w, log, periodic...)
@@ -251,6 +254,7 @@ func Build(cfg config.Config, log *slog.Logger, pool *pgxpool.Pool, opt Options)
 	a.Settings = settings.NewStore(pool)
 	a.Content = content.NewService(pool, a.Settings, a.Auth)
 	a.Auth.SetRelations(a.Content)
+	groupSetsWorker.Service = a.Content
 	// Co-teacher invitations go out as email jobs (D-121).
 	a.Content.SetMailer(func(ctx context.Context, tx pgx.Tx, m mail.Message) error {
 		_, err := rc.InsertTx(ctx, tx, mail.Args{Message: m}, nil)

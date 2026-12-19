@@ -48,6 +48,11 @@ type Done struct {
 	Pending  bool     `json:"pending,omitempty"` // still being marked
 	Tries    int      `json:"tries,omitempty"`   // of a quiz, when more than one
 	Href     string   `json:"href,omitempty"`
+	// Where it sits, for results by topic and module (D-185); empty outside them.
+	TopicID  string `json:"topic_id,omitempty"`
+	Topic    string `json:"topic,omitempty"`
+	ModuleID string `json:"module_id,omitempty"`
+	Module   string `json:"module,omitempty"`
 }
 
 // ClassroomWork is the whole view.
@@ -137,12 +142,53 @@ func (s *Service) Classroom(ctx context.Context, userID, classroomID string) (Cl
 	if err := s.completedLessons(ctx, userID, classroomID, &w); err != nil {
 		return w, err
 	}
+	if err := s.placeCompleted(ctx, userID, classroomID, &w); err != nil {
+		return w, err
+	}
 
 	sort.SliceStable(w.Completed, func(i, j int) bool {
 		a, b := w.Completed[i].At, w.Completed[j].At
 		return a != nil && (b == nil || a.After(*b))
 	})
 	return w, nil
+}
+
+// placeCompleted says which topic and module each finished item is in (D-185).
+func (s *Service) placeCompleted(ctx context.Context, userID, classroomID string, w *ClassroomWork) error {
+	if len(w.Completed) == 0 {
+		return nil
+	}
+	rows, err := s.pool.Query(ctx, `WITH items AS (
+			SELECT 'quiz:' || a.id::text AS key, q.topic_id FROM live.attempts a JOIN live.sessions se ON se.id = a.session_id JOIN quiz.quizzes q ON q.id = se.quiz_id
+				WHERE a.user_id = $1 AND se.classroom_id::text = $2
+			UNION ALL SELECT 'tutorial:' || t.id::text, t.topic_id FROM tutorial.runs r JOIN tutorial.tutorials t ON t.id = r.tutorial_id WHERE r.user_id = $1
+			UNION ALL SELECT 'presentation:' || p.id::text, p.topic_id FROM presentation.viewers v JOIN presentation.presentations p ON p.id = v.presentation_id WHERE v.user_id = $1
+			UNION ALL SELECT 'offline:' || o.id::text, o.topic_id FROM grading.offline_assignments o WHERE o.classroom_id::text = $2
+		)
+		SELECT i.key, tp.id::text, tp.name, m.id::text, m.name FROM items i
+		JOIN content.topics tp ON tp.id = i.topic_id JOIN content.modules m ON m.id = tp.module_id
+		WHERE m.classroom_id::text = $2`, userID, classroomID)
+	if err != nil {
+		return err
+	}
+	places := map[string]Done{}
+	if err := each(rows, func(r pgx.Rows) error {
+		var key string
+		var d Done
+		if err := r.Scan(&key, &d.TopicID, &d.Topic, &d.ModuleID, &d.Module); err != nil {
+			return err
+		}
+		places[key] = d
+		return nil
+	}); err != nil {
+		return err
+	}
+	for i := range w.Completed {
+		d := &w.Completed[i]
+		p := places[d.Kind+":"+d.ID]
+		d.TopicID, d.Topic, d.ModuleID, d.Module = p.TopicID, p.Topic, p.ModuleID, p.Module
+	}
+	return nil
 }
 
 func (s *Service) completedQuizzes(ctx context.Context, userID, classroomID string, w *ClassroomWork) error {

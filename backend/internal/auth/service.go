@@ -61,6 +61,8 @@ type User struct {
 	Directory bool `json:"directory,omitempty"`
 	// Synthetic: a capacity test's virtual student or teacher (D-125).
 	Synthetic bool `json:"-"`
+	// Acting: an admin sees the platform as this teacher (D-186).
+	Acting *Acting `json:"acting,omitempty"`
 }
 
 // Timeouts per role (ADR-13): students get long-lived sessions so most are
@@ -120,6 +122,9 @@ type cachedSession struct {
 	fetched   time.Time
 	// managerSeen is when last_active_at was last written for a manager.
 	managerSeen time.Time
+	// acting is the teacher an admin's session stands for, until actingUntil (D-186).
+	acting      User
+	actingUntil *time.Time
 }
 
 const sessionCacheTTL = 30 * time.Second
@@ -372,9 +377,10 @@ func (s *Service) Authenticate(ctx context.Context, token string) (User, bool, e
 	if !ok || now.Sub(c.fetched) > sessionCacheTTL {
 		var verified *time.Time
 		var mgr managerCols
-		err := s.pool.QueryRow(ctx, `SELECT u.id, u.email, u.name, u.role, u.status, u.email_verified_at, s.expires_at, s.created_at, s.last_seen_at, coalesce(u.avatar_version, ''), u.auth_source = 'directory', `+managerSelect+`
-			FROM auth.sessions s JOIN auth.users u ON u.id = s.user_id `+managerJoin+` WHERE s.token_hash=$1`, []byte(key)).
-			Scan(&c.user.ID, &c.user.Email, &c.user.Name, &c.user.Role, &c.user.Status, &verified, &c.expiresAt, &c.created, &c.lastSeen, &c.user.Avatar, &c.user.Directory, &mgr.is, &mgr.features)
+		err := s.pool.QueryRow(ctx, `SELECT u.id, u.email, u.name, u.role, u.status, u.email_verified_at, s.expires_at, s.created_at, s.last_seen_at, coalesce(u.avatar_version, ''), u.auth_source = 'directory', `+managerSelect+`, `+actingSelect+`
+			FROM auth.sessions s JOIN auth.users u ON u.id = s.user_id `+managerJoin+` `+actingJoin+` WHERE s.token_hash=$1`, []byte(key)).
+			Scan(&c.user.ID, &c.user.Email, &c.user.Name, &c.user.Role, &c.user.Status, &verified, &c.expiresAt, &c.created, &c.lastSeen, &c.user.Avatar, &c.user.Directory, &mgr.is, &mgr.features,
+				&c.actingUntil, &c.acting.ID, &c.acting.Email, &c.acting.Name, &c.acting.EmailVerified, &c.acting.Avatar, &c.acting.Directory)
 		if errors.Is(err, pgx.ErrNoRows) {
 			s.dropCache(key)
 			return User{}, false, nil
@@ -411,7 +417,7 @@ func (s *Service) Authenticate(ctx context.Context, token string) (User, bool, e
 	s.cacheMu.Lock()
 	s.cache[key] = c
 	s.cacheMu.Unlock()
-	return c.user, true, nil
+	return c.seen(now), true, nil
 }
 
 func (s *Service) dropCache(key string) {
@@ -424,7 +430,7 @@ func (s *Service) dropCache(key string) {
 func (s *Service) dropUserCache(userID string) {
 	s.cacheMu.Lock()
 	for k, c := range s.cache {
-		if c.user.ID == userID {
+		if c.user.ID == userID || c.acting.ID == userID {
 			delete(s.cache, k)
 		}
 	}

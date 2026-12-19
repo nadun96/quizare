@@ -67,6 +67,10 @@ Migrations live in `backend/migrations/NNNN_*.sql` and are embedded into the bin
 | `0071_participation.sql` | Marks for taking part (D-175): `grading.report_items.participation`, the percent of an item's mark every student who took part gets |
 | `0072_presentation_polls.sql` | A lecture presentation's polls (D-176): `poll.polls.presentation_id` |
 | `0073_gradebook_kinds.sql` | The Results tab weights every marked kind (D-177): `grading.weights` accepts `poll`, `presentation` and `peer` |
+| `0080_acting_group_indexes.sql` | Indexes for the foreign keys of 0078 and 0079 |
+| `0079_group_sets.sql` | Groups made for an assessment (D-187): `content.group_sets`, `content.categories.set_id` (none: the course's own groups), `content.group_votes`, and `group_set_id` on `grading.offline_assignments` and `grading.pres_tasks` |
+| `0078_acting.sql` | An admin opens the platform as a teacher (D-186): `auth.sessions.acting_as` and `acting_until` |
+| `0077_one_results_report.sql` | Results and the class report become one (D-184): `grading.weights` is copied into `grading.report_items` where the report had no weights, then dropped; `grading.report_options.show_averages` |
 | `0076_poll_feedback.sql` | AI feedback on poll answers (D-182): `poll.questions.ai`, `poll.participants.ai_calls`, `poll.feedback` (one per answer, with its place in the queue) |
 | `0075_exam_polls.sql` | Polls as exams (D-181): quizzes take the polls' question types, `quiz.quizzes.source_poll_id`, and `live.answer_files` (files and recordings handed in as answers) |
 | `0074_ai_marking.sql` | AI marking in batches and by criteria (D-179, D-180): `eval.marks.ai_wait` and `ai_criteria`, `eval.ai_batches` |

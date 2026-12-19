@@ -1,8 +1,9 @@
 <script lang="ts">
 	import { tr } from '$lib/i18n/i18n.svelte';
-	// The class report (D-140): the teacher chooses which quizzes and tutorials
-	// are in it, each one's weight (0: shown, not in the total) and the mark it
-	// uses; the same setup says what students see of their results, for how long.
+	// A course's results (D-140, D-184): the teacher chooses which quizzes,
+	// tutorials and other marked work are in them, each one's weight (0: shown,
+	// not in the total) and the mark it uses; the same setup says what students
+	// see of their results, for how long. Columns can be items, topics or modules.
 	import { api, ApiError } from '../api';
 	import Icon from '../ui/Icon.svelte';
 	import Skeleton from '../ui/Skeleton.svelte';
@@ -19,7 +20,7 @@
 	import ReportTh from './ReportTh.svelte';
 	import { bandOptions, inBand, matches, newView, numberSheet, shownNote, sortRows, type ViewCol } from './reportView';
 	import { DEFAULT_BANDS, toned, toneFor, type Bands } from './reportPdf';
-	import { reportScopeOptions, scopedName, ATTENDANCE_SPAN, attendanceText, dateText, optionsOf, violationsText, classReportCSV, columns, DETAIL, draftFrom, draftProblem, draftWeightTotal, finalRange, GROUP_RULES, groupMarkText, groupSheets, groupsCSV, individualSheet, itemKey, KIND_LABEL, markText, markTone, memberNames, setAllPicks, setupPayload, ungrouped, weightText, type ClassReport, type Draft, type GroupRow, type ReportStudent, type Unit } from './classReport';
+	import { averageRange, marksLine, reportSessions, rollup, showsAverages, showsTotals, type ColumnsBy, reportScopeOptions, scopedName, ATTENDANCE_SPAN, attendanceText, dateText, optionsOf, violationsText, classReportCSV, columns, DETAIL, draftFrom, draftProblem, draftWeightTotal, finalRange, GROUP_RULES, groupMarkText, groupSheets, groupsCSV, individualSheet, itemKey, KIND_LABEL, markText, markTone, memberNames, setAllPicks, setupPayload, ungrouped, weightText, type ClassReport, type Draft, type GroupRow, type ReportStudent, type Unit } from './classReport';
 
 	let { classroomId, classroomName = 'classroom', initialScope = 'all' }: { classroomId: string; classroomName?: string; initialScope?: string } = $props();
 	let rep = $state<ClassReport | null>(null);
@@ -39,8 +40,16 @@
 	const scoped = $derived(scope !== 'all');
 	const when = (iso: string) => new Date(iso).toLocaleString(localeTag(), { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 	let scopeChoices = $state<{ value: string; label: string; group: string }[]>([]);
-	const cols = $derived(rep ? columns(rep) : []);
+	// Lesson by lesson, or added up by topic or module (D-184).
+	let by = $state<ColumnsBy>('item');
+	const table = $derived(rep ? rollup(rep, by) : null);
+	const cols = $derived(table ? columns(table) : []);
 	const range = $derived(rep ? finalRange(rep) : null);
+	const averages = $derived(!!rep && showsAverages(rep));
+	const totals = $derived(!!rep && showsTotals(rep));
+	const avgRange = $derived(rep ? averageRange(rep) : null);
+	const sessions = $derived(rep ? reportSessions(rep) : []);
+	const fmt = (v: number | null | undefined, unit = '') => (v == null ? '—' : `${v}${unit}`);
 	const problem = $derived(draft ? draftProblem(draft) : '');
 	const units: { v: Unit; label: string }[] = [{ v: 'minutes', label: 'minutes' }, { v: 'hours', label: 'hours' }, { v: 'days', label: 'days' }];
 
@@ -94,28 +103,30 @@
 		}
 	}
 	// What else it shows (D-156). Attendance comes from the Attendance report's figures,
-	// so the two agree; it's fetched only when asked for.
+	// so the two agree; it's fetched when asked for, or when the Attendance tab
+	// counts it in the results (TS-FR-82).
 	const options = $derived(rep ? optionsOf(rep) : null);
-	let attendance = $state<Map<string, AttendanceSummary> | null>(null);
+	const wantsAttendance = $derived(!!options?.attendance);
+	let attendanceAll = $state<Map<string, AttendanceSummary> | null>(null);
+	let countsInResults = $state(false);
+	const attendance = $derived(wantsAttendance || (countsInResults && !scoped) ? attendanceAll : null);
 	$effect(() => {
-		if (!options?.attendance) {
-			attendance = null;
-			return;
-		}
-		loadAttendance(classroomId);
+		loadAttendance(classroomId, wantsAttendance);
 	});
-	async function loadAttendance(id: string) {
+	async function loadAttendance(id: string, wanted: boolean) {
 		const to = new Date(Date.now() + 864e5);
 		const from = new Date(to.getTime() - 365 * 864e5);
 		const day = (d: Date) => d.toISOString().slice(0, 10);
 		try {
-			const a = await api.get<Attendance>(`/api/teacher/classrooms/${id}/attendance?from=${day(from)}&to=${day(to)}`);
 			const tutoring = (await tutoringConfig()).enabled
 				? await new TutorClient().get<TutorReport>(`/api/classrooms/${id}/attendance?from=${from.toISOString()}&to=${to.toISOString()}`).catch(() => null)
 				: null;
-			attendance = new Map(summarise(mergeTutoring(a, tutoring)).map((s) => [s.user_id, s]));
+			countsInResults = !!tutoring?.counts_in_results;
+			if (!wanted && !countsInResults) return;
+			const a = await api.get<Attendance>(`/api/teacher/classrooms/${id}/attendance?from=${day(from)}&to=${day(to)}`);
+			attendanceAll = new Map(summarise(mergeTutoring(a, tutoring)).map((s) => [s.user_id, s]));
 		} catch {
-			toast(tr("The attendance didn’t load"), 'error');
+			if (wanted) toast(tr("The attendance didn’t load"), 'error');
 		}
 	}
 
@@ -126,48 +137,47 @@
 		{ key: 'student', label: 'Student', value: (s) => s.name },
 		{ key: 'id', label: 'Student ID', value: (s) => s.student_number },
 		...cols.map((it) => ({ key: itemKey(it), label: it.title, value: (s: ReportStudent) => s.marks[itemKey(it)]?.pct, numeric: true })),
-		{ key: 'total', label: 'Total', value: (s) => s.total, numeric: true },
-		{ key: 'final', label: 'Final', value: (s) => s.final, numeric: true },
+		...(averages ? [{ key: 'average', label: 'Average', value: (s: ReportStudent) => s.average, numeric: true }, { key: 'marks', label: 'Total marks', value: (s: ReportStudent) => s.marks_total, numeric: true }] : []),
+		...(totals ? [{ key: 'total', label: 'Total', value: (s: ReportStudent) => s.total, numeric: true }, { key: 'final', label: 'Final', value: (s: ReportStudent) => s.final, numeric: true }] : []),
 		...(options?.violations ? [{ key: 'violations', label: 'Violations', value: (s: ReportStudent) => s.violations_total ?? 0, numeric: true }] : []),
 		...(attendance ? [{ key: 'attendance', label: 'Attendance', value: (s: ReportStudent) => attendance?.get(s.user_id)?.rate, numeric: true }] : [])
 	]);
 	const groupCols = $derived<ViewCol<GroupRow>[]>([
 		{ key: 'group', label: 'Group', value: (g) => g.name },
 		...cols.map((it) => ({ key: itemKey(it), label: it.title, value: (g: GroupRow) => g.marks[itemKey(it)]?.pct, numeric: true })),
-		{ key: 'total', label: 'Total', value: (g) => g.total, numeric: true },
-		{ key: 'final', label: 'Final', value: (g) => g.final, numeric: true }
+		...(totals ? [{ key: 'total', label: 'Total', value: (g: GroupRow) => g.total, numeric: true }, { key: 'final', label: 'Final', value: (g: GroupRow) => g.final, numeric: true }] : [])
 	]);
-	const peopleShow = $derived([...bandOptions(bands, 'Final'), { v: 'missing', label: 'Has work missing' }, ...(options?.violations ? [{ v: 'violations', label: 'Has violations' }] : [])]);
+	const peopleShow = $derived([...bandOptions(bands, totals ? 'Final' : 'Average'), { v: 'missing', label: 'Has work missing' }, ...(options?.violations ? [{ v: 'violations', label: 'Has violations' }] : [])]);
 	const shownStudents = $derived.by(() => {
-		if (!rep) return [];
-		const r = rep;
+		if (!table) return [];
+		const r = table;
 		const inGroup = view === 'individual' && peopleView.group ? new Set(r.class_groups.find((g) => g.id === peopleView.group)?.members ?? []) : null;
 		const kept = r.students.filter((s) =>
 			matches(`${s.name} ${s.student_number ?? ''}`, peopleView.q) &&
 			(!inGroup || inGroup.has(s.user_id)) &&
-			(!peopleView.show || (peopleView.show === 'missing' ? cols.some((it) => !s.marks[itemKey(it)]) : peopleView.show === 'violations' ? (s.violations_total ?? 0) > 0 : inBand(s.final, peopleView.show, bands))));
+			(!peopleView.show || (peopleView.show === 'missing' ? cols.some((it) => !s.marks[itemKey(it)]) : peopleView.show === 'violations' ? (s.violations_total ?? 0) > 0 : inBand(totals ? s.final : s.average, peopleView.show, bands))));
 		return sortRows(kept, peopleCols, peopleView.sort, peopleView.dir);
 	});
 	const groupMatch = (g: GroupRow) => !!rep && matches(`${g.name} ${memberNames(rep, g)}`, groupsView.q);
 	const shownGroups = $derived.by(() => {
-		if (!rep) return [];
-		const kept = rep.class_groups.filter((g) => groupMatch(g) && (!groupsView.show || inBand(g.final, groupsView.show, bands)));
+		if (!table) return [];
+		const kept = table.class_groups.filter((g) => groupMatch(g) && (!groupsView.show || inBand(g.final, groupsView.show, bands)));
 		return sortRows(kept, groupCols, groupsView.sort, groupsView.dir);
 	});
 	// The report as filtered: what its sheets and files are made from.
-	const groupsRep = $derived(rep ? { ...rep, class_groups: shownGroups, item_groups: rep.item_groups.map((o) => ({ ...o, groups: o.groups.filter(groupMatch) })) } : null);
+	const groupsRep = $derived(table ? { ...table, class_groups: shownGroups, item_groups: table.item_groups.map((o) => ({ ...o, groups: o.groups.filter(groupMatch) })) } : null);
 	const peopleNote = $derived(rep ? shownNote(shownStudents.length, rep.students.length, 'students') : '');
 	const groupsNote = $derived(rep ? shownNote(shownGroups.length, rep.class_groups.length, 'groups') : '');
 	function csv() {
-		if (!rep || !groupsRep) return;
+		if (!rep || !table || !groupsRep) return;
 		if (view === 'groups') saveFile(`${scopedName(`${classroomName} group marks`, rep.scope)}.csv`, groupsCSV(groupsRep));
-		else saveFile(`${scopedName(`${classroomName} class report`, rep.scope)}.csv`, classReportCSV(rep, shownStudents, attendance));
+		else saveFile(`${scopedName(`${classroomName} results`, rep.scope)}.csv`, classReportCSV(table, shownStudents, attendance));
 	}
 	const noted = (heading: string | undefined, note: string) => (note ? `${heading ?? ''}. ${note}` : heading);
 	const sheets = () => {
-		if (!rep || !groupsRep) return [];
+		if (!rep || !table || !groupsRep) return [];
 		if (view === 'groups') return groupSheets(groupsRep, bands).map((s, i) => (i === 0 && rep?.class_groups.length ? { ...s, heading: noted(s.heading, groupsNote) } : s));
-		const sheet = individualSheet({ ...rep, students: shownStudents }, bands, attendance);
+		const sheet = individualSheet({ ...table, students: shownStudents }, bands, attendance);
 		return [{ ...sheet, heading: noted(sheet.heading, peopleNote) }];
 	};
 	function addException() {
@@ -185,11 +195,11 @@
 	<div class="vstack">
 		<div class="flex flex-wrap items-center gap-2">
 			{#if scopeChoices.length > 1}<ScopePicker options={scopeChoices} value={scope} onchange={chooseScope} />{/if}
-			<p class="m-0 small muted grow">{#if scoped && rep.scope}<strong>{tr(rep.scope.label)}</strong>{rep.scope.kind === 'session' ? tr(": only the marks from this run of the quiz") : ''}{#if rep.out_of} · {tr("total out of {0}", [rep.out_of])}{/if}{:else}{tr("{0} of {1} in the report · total out of {2}", [cols.length, rep.items.length, rep.out_of])}{/if}</p>
+			<p class="m-0 small muted grow">{#if scoped && rep.scope}<strong>{tr(rep.scope.label)}</strong>{rep.scope.kind === 'session' ? tr(": only the marks from this run of the quiz") : ''}{#if totals} · {tr("total out of {0}", [rep.out_of])}{/if}{:else}{#if totals}{tr("{0} of {1} in the report · total out of {2}", [columns(rep).length, rep.items.length, rep.out_of])}{:else}{tr("Each student’s mark on each item. Set weights in Set up to work out a final result.")}{/if}{/if}</p>
 			{#if scoped}<label class="flex items-center gap-2 small"><input class="checkbox checkbox-sm" type="checkbox" checked={!!rep.attended_only} onchange={(e) => (attended = e.currentTarget.checked ? '1' : '0')} />{rep.scope?.kind === 'session' ? tr("Only students who came") : tr("Only students with a mark")}</label>{/if}
 			{#if !scoped}<button class="btn btn-sm" class:btn-primary={!setupOpen} aria-expanded={setupOpen} onclick={() => (setupOpen = !setupOpen)}><Icon name="settings" size={16} />{tr("Set up")}</button>{/if}
 			<button class="btn btn-sm" onclick={csv}><Icon name="download" size={16} />{tr("CSV")}</button>
-			<ReportPdfButton {classroomId} title={scopedName(`${classroomName}: ${view === 'groups' ? 'group marks' : 'class report'}`, rep.scope)} fileName={scopedName(`${classroomName} ${view === 'groups' ? 'group marks' : 'class report'}`, rep.scope)} {sheets} disabled={!cols.length || (view === 'groups' ? !sheets().length : !shownStudents.length)} onbands={(b) => (bands = b)} />
+			<ReportPdfButton {classroomId} title={scopedName(`${classroomName}: ${view === 'groups' ? 'group marks' : 'results'}`, rep.scope)} fileName={scopedName(`${classroomName} ${view === 'groups' ? 'group marks' : 'results'}`, rep.scope)} {sheets} disabled={!cols.length || (view === 'groups' ? !sheets().length : !shownStudents.length)} onbands={(b) => (bands = b)} />
 		</div>
 
 		{#if setupOpen}
@@ -243,6 +253,7 @@
 
 				<fieldset class="flex flex-wrap items-center gap-x-5 gap-y-2 small">
 					<legend class="mb-1 font-semibold">{tr("Also show in the report")}</legend>
+					<label class="flex items-center gap-2 font-normal"><input class="checkbox checkbox-sm" type="checkbox" bind:checked={draft.options.averages} />{tr("Plain averages and total marks, beside the weighted total")}</label>
 					<label class="flex items-center gap-2 font-normal"><input class="checkbox checkbox-sm" type="checkbox" bind:checked={draft.options.dates} />{tr("Date of each item")}</label>
 					<label class="flex items-center gap-2 font-normal"><input class="checkbox checkbox-sm" type="checkbox" bind:checked={draft.options.violations} />{tr("Violations")}</label>
 					<label class="flex items-center gap-2 font-normal"><input class="checkbox checkbox-sm" type="checkbox" bind:checked={draft.options.attendance} />{tr("Attendance ({0})", [ATTENDANCE_SPAN])}</label>
@@ -279,12 +290,17 @@
 				<button class="btn btn-sm join-item" class:btn-primary={view === 'individual'} aria-pressed={view === 'individual'} onclick={() => (view = 'individual')}>{tr("Individual")}</button>
 				<button class="btn btn-sm join-item" class:btn-primary={view === 'groups'} aria-pressed={view === 'groups'} onclick={() => (view = 'groups')}>{tr("Groups")}</button>
 			</div>
+			<div class="join" role="group" aria-label={tr("Columns")}>
+				{#each [['item', tr("By item")], ['topic', tr("By topic")], ['module', tr("By module")]] as [v, l] (v)}
+					<button class="btn btn-sm join-item" class:btn-primary={by === v} aria-pressed={by === v} onclick={() => (by = v as ColumnsBy)}>{l}</button>
+				{/each}
+			</div>
 			{#if view === 'groups' && !scoped}<button class="btn btn-sm" aria-expanded={managing} onclick={() => (managing = !managing)}><Icon name="users" size={16} />{tr("Manage groups")}</button>{/if}
 		</div>
 		{#if view === 'individual' && cols.length && rep.students.length}
 			<ReportControls bind:view={peopleView} cols={peopleCols} show={peopleShow} groups={rep.class_groups} shown={shownStudents.length} total={rep.students.length} noun="students" />
 		{:else if view === 'groups' && rep.class_groups.length}
-			<ReportControls bind:view={groupsView} cols={groupCols} show={bandOptions(bands, 'Final')} shown={shownGroups.length} total={rep.class_groups.length} noun="groups" placeholder={tr("Group or member")} />
+			<ReportControls bind:view={groupsView} cols={groupCols} show={totals ? bandOptions(bands, 'Final') : []} shown={shownGroups.length} total={rep.class_groups.length} noun="groups" placeholder={tr("Group or member")} />
 		{/if}
 
 		{#if view === 'groups'}
@@ -295,7 +311,7 @@
 					<h2 class="m-0 text-base">{tr("By class group")}</h2>
 					<div class="card card-border bg-base-100 overflow-x-auto">
 						<table class="table table-sm">
-							<thead><tr><th>{tr("No.")}</th><ReportTh bind:view={groupsView} cols={groupCols} col="group" label={tr("Group")} />{#each cols as it (itemKey(it))}<ReportTh bind:view={groupsView} cols={groupCols} col={itemKey(it)} label={it.title} class="min-w-32"><span class="font-normal text-xs muted normal-case">{weightText(it)} · {it.group_rule}{#if options?.dates && it.date}<br />{dateText(it)}{/if}</span></ReportTh>{/each}<ReportTh bind:view={groupsView} cols={groupCols} col="total" label={tr("Total")} /><ReportTh bind:view={groupsView} cols={groupCols} col="final" label={tr("Final")} /></tr></thead>
+							<thead><tr><th>{tr("No.")}</th><ReportTh bind:view={groupsView} cols={groupCols} col="group" label={tr("Group")} />{#each cols as it (itemKey(it))}<ReportTh bind:view={groupsView} cols={groupCols} col={itemKey(it)} label={it.title} class="min-w-32"><span class="font-normal text-xs muted normal-case">{weightText(it)} · {it.group_rule}{#if options?.dates && it.date}<br />{dateText(it)}{/if}</span></ReportTh>{/each}{#if totals}<ReportTh bind:view={groupsView} cols={groupCols} col="total" label={tr("Total")} /><ReportTh bind:view={groupsView} cols={groupCols} col="final" label={tr("Final")} />{/if}</tr></thead>
 							<tbody>
 								{#each shownGroups as g, n (g.id)}
 									<tr>
@@ -305,8 +321,10 @@
 											{@const m = g.marks[itemKey(it)]}
 											<td class="tabular whitespace-nowrap" use:toned={markTone(m, 0, bands)}>{#if m}{groupMarkText(m)}{#if m.points != null}<br /><span class="text-xs muted">{tr("final mark {0}", [m.points])}</span>{/if}<br /><span class="text-xs muted">{tr("{0} of {1} marked", [m.marked, g.members.length])}</span>{:else}<span class="muted">—</span>{/if}</td>
 										{/each}
-										<td class="tabular whitespace-nowrap font-semibold">{g.total} / {rep.out_of}</td>
-										<td class="tabular font-semibold" use:toned={toneFor(g.final, bands)}>{g.final == null ? '—' : `${g.final}%`}</td>
+										{#if totals}
+											<td class="tabular whitespace-nowrap font-semibold">{g.total} / {rep.out_of}</td>
+											<td class="tabular font-semibold" use:toned={toneFor(g.final, bands)}>{g.final == null ? '—' : `${g.final}%`}</td>
+										{/if}
 									</tr>
 								{:else}
 									<tr><td colspan={cols.length + 4} class="muted">{tr("No group matches. Clear the filters to see them all.")}</td></tr>
@@ -338,7 +356,8 @@
 							{#each cols as it (itemKey(it))}
 								<ReportTh bind:view={peopleView} cols={peopleCols} col={itemKey(it)} label={it.title} class="min-w-32"><span class="font-normal text-xs muted normal-case">{weightText(it)}{#if it.kind === 'quiz'}{' · '}{it.pick === 'low' ? 'lowest' : 'highest'}{/if}{#if options?.dates && it.date}<br />{dateText(it)}{/if}</span></ReportTh>
 							{/each}
-							<ReportTh bind:view={peopleView} cols={peopleCols} col="total" label={tr("Total")} /><ReportTh bind:view={peopleView} cols={peopleCols} col="final" label={tr("Final")} />
+							{#if averages}<ReportTh bind:view={peopleView} cols={peopleCols} col="average" label={tr("Average")} /><ReportTh bind:view={peopleView} cols={peopleCols} col="marks" label={tr("Total marks")} />{/if}
+							{#if totals}<ReportTh bind:view={peopleView} cols={peopleCols} col="total" label={tr("Total")} /><ReportTh bind:view={peopleView} cols={peopleCols} col="final" label={tr("Final")} />{/if}
 							{#if options?.violations}<ReportTh bind:view={peopleView} cols={peopleCols} col="violations" label={tr("Violations")} />{/if}
 							{#if attendance}<ReportTh bind:view={peopleView} cols={peopleCols} col="attendance" label={tr("Attendance")}><span class="font-normal text-xs muted normal-case">{ATTENDANCE_SPAN}</span></ReportTh>{/if}
 						</tr>
@@ -355,30 +374,67 @@
 											{markText(m)}
 											{#if m.points != null}<br /><span class="text-xs muted">{tr("final mark {0}", [m.points])}</span>{/if}
 											{#if m.submissions > 1}<br /><span class="text-xs muted">{tr("of {0} submissions", [m.submissions])}</span>{/if}
+											{#if m.of && m.of > 1}<br /><span class="text-xs muted">{tr("{0} of {1} done", [m.done ?? 0, m.of])}</span>{/if}
 											{#if m.pending}<br /><span class="text-xs text-warning">{tr("still being marked")}</span>{/if}
 										{:else if it.weight > 0}<span class="text-xs text-warning">{tr("Missing: counts 0")}</span>
 										{:else}<span class="muted">—</span>{/if}
 										{#if options?.violations && s.violations?.[itemKey(it)]}<br /><span class="text-xs text-error"><Icon name="flag" size={11} /> {violationsText(s.violations[itemKey(it)])}</span>{/if}
 									</td>
 								{/each}
-								<td class="tabular whitespace-nowrap font-semibold">{s.total} / {rep.out_of}</td>
-								<td class="tabular font-semibold" use:toned={toneFor(s.final, bands)}>{s.final == null ? '—' : `${s.final}%`}</td>
+								{#if averages}
+									<td class="tabular" use:toned={toneFor(s.average, bands)}>{fmt(s.average, '%')}</td>
+									<td class="tabular whitespace-nowrap">{marksLine(s)}</td>
+								{/if}
+								{#if totals}
+									<td class="tabular whitespace-nowrap font-semibold">{s.total} / {rep.out_of}{#if s.missing}<br /><span class="text-xs text-warning font-normal">{tr("{0} missed", [s.missing])}</span>{/if}</td>
+									<td class="tabular font-semibold" use:toned={toneFor(s.final, bands)}>{fmt(s.final, '%')}</td>
+								{/if}
 								{#if options?.violations}<td class="tabular" class:text-error={!!s.violations_total}>{s.violations_total ?? 0}</td>{/if}
 								{#if attendance}<td class="tabular whitespace-nowrap" use:toned={toneFor(attendance.get(s.user_id)?.rate, bands)}>{attendanceText(attendance.get(s.user_id))}</td>{/if}
 							</tr>
 						{:else}
-							<tr><td colspan={cols.length + 4 + (options?.violations ? 1 : 0) + (attendance ? 1 : 0)} class="muted">{rep.students.length ? tr("Nobody matches. Clear the filters to see everyone.") : tr("No students are active in this classroom yet.")}</td></tr>
+							<tr><td colspan={cols.length + 2 + (averages ? 2 : 0) + (totals ? 2 : 0) + (options?.violations ? 1 : 0) + (attendance ? 1 : 0)} class="muted">{rep.students.length ? tr("Nobody matches. Clear the filters to see everyone.") : tr("No students are active in this classroom yet.")}</td></tr>
 						{/each}
 					</tbody>
 					<tfoot>
-						<tr><td></td><th>{tr("Class average")}</th>{#each cols as it (itemKey(it))}<td class="tabular">{it.avg == null ? '—' : `${it.avg}%`}</td>{/each}<td></td><td class="tabular">{range?.avg == null ? '—' : `${range.avg}%`}</td>{#if options?.violations}<td></td>{/if}{#if attendance}<td></td>{/if}</tr>
-						<tr><td></td><th>{tr("Highest")}</th>{#each cols as it (itemKey(it))}<td class="tabular">{it.high == null ? '—' : `${it.high}%`}</td>{/each}<td></td><td class="tabular">{range?.high == null ? '—' : `${range.high}%`}</td>{#if options?.violations}<td></td>{/if}{#if attendance}<td></td>{/if}</tr>
-						<tr><td></td><th>{tr("Lowest")}</th>{#each cols as it (itemKey(it))}<td class="tabular">{it.low == null ? '—' : `${it.low}%`}</td>{/each}<td></td><td class="tabular">{range?.low == null ? '—' : `${range.low}%`}</td>{#if options?.violations}<td></td>{/if}{#if attendance}<td></td>{/if}</tr>
+						{#each [['avg', tr("Class average")], ['high', tr("Highest")], ['low', tr("Lowest")]] as const as [k, label] (k)}
+							<tr>
+								<td></td><th>{label}</th>
+								{#each cols as it (itemKey(it))}<td class="tabular">{fmt(it[k], '%')}{#if k === 'avg'}<br /><span class="text-xs muted font-normal">{tr("{0} took it", [it.taken])}{#if it.max_marks} {tr("· out of {0}", [it.max_marks])}{/if}</span>{/if}</td>{/each}
+								{#if averages}<td class="tabular">{fmt(avgRange?.average[k], '%')}</td><td class="tabular">{fmt(avgRange?.marks[k])}</td>{/if}
+								{#if totals}<td></td><td class="tabular">{fmt(range?.[k], '%')}</td>{/if}
+								{#if options?.violations}<td></td>{/if}{#if attendance}<td></td>{/if}
+							</tr>
+						{/each}
 					</tfoot>
 				</table>
 			</div>
 		{:else}
 			<p class="muted">{tr("Nothing is in the report. Set it up to choose what’s in it.")}</p>
+		{/if}
+
+		{#if sessions.length}
+			<details class="card card-border bg-base-100" open={rep.scope?.kind === 'item'}>
+				<summary class="p-3 sm:px-4 cursor-pointer font-semibold">{tr("Each session’s report")} <span class="badge badge-soft badge-sm">{sessions.length}</span></summary>
+				<div class="overflow-x-auto px-2 pb-2 sm:px-4">
+					<table class="table table-sm">
+						<thead><tr><th>{tr("No.")}</th><th>{tr("Session")}</th><th>{tr("When")}</th><th>{tr("Took part")}</th><th>{tr("Results")}</th><th>{tr("Average")}</th><th><span class="sr-only">{tr("Reports")}</span></th></tr></thead>
+						<tbody>
+							{#each sessions as x, n (x.id)}
+								<tr>
+									<td class="tabular muted">{n + 1}</td>
+									<td>{x.title}{#if x.status && x.status !== 'ended'} <span class="badge badge-soft badge-sm">{x.status}</span>{/if}</td>
+									<td class="small whitespace-nowrap">{when(x.started_at)}</td>
+									<td class="tabular">{x.students}</td>
+									<td class="tabular">{x.results ?? 0}</td>
+									<td class="tabular">{fmt(x.avg, '%')}</td>
+									<td class="text-right whitespace-nowrap">{#if scope !== 'session:' + x.id}<button class="btn btn-xs" onclick={() => chooseScope('session:' + x.id)}>{tr("Report")}</button>{/if} <a class="btn btn-xs" href={'/t/sessions/' + x.id + '/results'}>{tr("Answers")}</a> <a class="btn btn-xs btn-ghost" href={'/api/teacher/sessions/' + x.id + '/export.csv'} download><Icon name="download" size={13} />{tr("CSV")}</a></td>
+								</tr>
+							{/each}
+						</tbody>
+					</table>
+				</div>
+			</details>
 		{/if}
 	</div>
 {/if}

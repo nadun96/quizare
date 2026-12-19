@@ -10,7 +10,7 @@
 	import { toast } from '../ui/toast.svelte';
 	import type { GroupMember, GroupsView, PollSettings } from './types';
 
-	let { pollId, settings, hasClassroom = false, participants = 0 }: { pollId: string; settings: PollSettings; hasClassroom?: boolean; participants?: number } = $props();
+	let { pollId, settings, classroomId = null, participants = 0 }: { pollId: string; settings: PollSettings; classroomId?: string | null; participants?: number } = $props();
 
 	let view = $state<GroupsView | null>(null);
 	let count = $state(4);
@@ -19,6 +19,12 @@
 	let most = $state<number | null>(null);
 	let balance = $state(true);
 	let busy = $state(false);
+	// Groups made for an assessment can be used instead of the course's own (D-187).
+	let sets = $state<{ id: string; name: string }[]>([]);
+	let setId = $state('');
+	$effect(() => {
+		if (classroomId) api.get<{ sets: { id: string; name: string }[] }>(`/api/teacher/classrooms/${classroomId}/group-sets`).then((r) => (sets = r.sets ?? []), () => {});
+	});
 	let selected = $state<Set<string>>(new Set());
 
 	async function load() {
@@ -47,7 +53,7 @@
 		}
 	}
 	const generate = (from: 'random' | 'categories') =>
-		run(() => api.post('/api/teacher/polls/' + pollId + '/groups/generate', { from, count: Number(count), reassign, max: Number(most) || 0, balance }), from === 'random' ? 'Groups shuffled' : 'Groups made from categories');
+		run(() => api.post('/api/teacher/polls/' + pollId + '/groups/generate', { from, ...(from === 'categories' && setId ? { set_id: setId } : {}), count: Number(count), reassign, max: Number(most) || 0, balance }), from === 'random' ? 'Groups shuffled' : 'Groups made from categories');
 	const add = () => run(() => api.post('/api/teacher/polls/' + pollId + '/groups', {}), 'Group added');
 	const move = (ids: string[], group: string) => run(async () => {
 		await api.post('/api/teacher/polls/' + pollId + '/groups/members', { participant_ids: ids, group_id: group });
@@ -96,7 +102,7 @@
 			<div class="w-28"><label for="gp-max">{tr("Most a group")}</label><input id="gp-max" class="input input-sm w-full" type="number" min="1" max="1000" placeholder={tr("No limit")} bind:value={most} /></div>
 			{#if settings.identity !== 'anonymous'}<label class="m-0 flex items-center gap-2 font-normal small pb-1"><input type="checkbox" class="checkbox checkbox-sm" bind:checked={balance} />{tr("Spread genders evenly")}</label>{/if}
 			<button class="btn btn-sm btn-primary" disabled={busy} onclick={() => generate('random')}><Icon name="shuffle" size={14} />{tr("Make random groups")}</button>
-			{#if hasClassroom && settings.identity !== 'anonymous'}<button class="btn btn-sm" disabled={busy} onclick={() => generate('categories')}><Icon name="users" size={14} />{tr("From categories")}</button>{/if}
+			{#if classroomId && settings.identity !== 'anonymous'}{#if sets.length}<select class="select select-sm w-auto max-w-48" bind:value={setId} aria-label={tr("Which groups")}><option value="">{tr("The course’s groups")}</option>{#each sets as s (s.id)}<option value={s.id}>{s.name}</option>{/each}</select>{/if}<button class="btn btn-sm" disabled={busy} onclick={() => generate('categories')}><Icon name="users" size={14} />{tr("From the course’s groups")}</button>{/if}
 			<button class="btn btn-sm" disabled={busy} onclick={add}><Icon name="plus" size={14} />{tr("Add a group")}</button>
 			<label class="m-0 flex items-center gap-2 font-normal small"><input type="checkbox" class="checkbox checkbox-sm" bind:checked={reassign} />{tr("Also move people who have a group")}</label>
 		</div>

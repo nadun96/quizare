@@ -12,7 +12,7 @@
 	import PollInput from '$lib/poll/PollInput.svelte';
 	import '@fontsource-variable/fredoka';
 	import '$lib/poll/toon.css';
-	import { toonVars } from '$lib/poll/toon';
+	import { lookAttrs } from '$lib/look.svelte';
 	import Leaderboard from '$lib/poll/Leaderboard.svelte';
 	import Whiteboard from '$lib/board/Whiteboard.svelte';
 	import { BoardState, type BoardEvent } from '$lib/board/strokes.svelte';
@@ -242,13 +242,14 @@
 	const requiredLeft = $derived(v ? v.questions.filter((q) => q.required && !hasAnswer(q, answers[q.id])).length : 0);
 	const canEdit = (q: PollQuestion) => v?.status === 'open' && left(q) !== 0 && (v.allow_edit || !hasAnswer(q, v.answers?.[q.id])) && !(v.scoring && keyOf(q)) && !blockedByTeam(q);
 	// Its look (D-169): cartoon unless the teacher chose classic.
-	const classic = $derived(v?.look === 'classic');
+	const la = $derived(lookAttrs(v?.look));
+	const classic = $derived(!la.cartoon);
 	const myPoints = $derived(Object.values({ ...(v?.scores ?? {}), ...ownScores }).reduce((s, x) => s + x.points, 0));
 </script>
 
 <svelte:head>{#if !compact}<title>{tr("{0} · Classroom Quiz", [v ? v.title : tr("Poll")])}</title>{/if}</svelte:head>
 
-<div class="poll-page" class:compact class:toon={!compact} class:classic={classic} data-theme={compact || classic ? undefined : 'quiz'} style={compact || classic ? undefined : toonVars}>
+<div class="poll-page" class:compact class:toon={!compact} class:classic={classic} data-theme={compact ? undefined : la.theme} style={compact ? undefined : la.style}>
 	{#if notFound}
 		<div class="narrow"><div class="card card-border bg-base-100"><EmptyState icon="alert" title={tr("No poll with that code")}>{tr("Check the code with your presenter, or")} <a href="/join">{tr("enter it again")}</a>.</EmptyState></div></div>
 	{:else if notOpen}

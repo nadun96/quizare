@@ -11,6 +11,7 @@
 	import { changed, markText, readable, sheetUrl, type Draft, type Mode, type OfflineSheet, type Upload } from '$lib/offline/offline';
 	import { fromLocalInput, toLocalInput } from '$lib/tutorial/tutorial';
 	import { confirmDialog } from '$lib/ui/dialog.svelte';
+	import GroupSetPicker from '$lib/classroom/GroupSetPicker.svelte';
 	import Icon from '$lib/ui/Icon.svelte';
 	import Skeleton from '$lib/ui/Skeleton.svelte';
 	import { toast } from '$lib/ui/toast.svelte';
@@ -31,6 +32,7 @@
 	let max = $state(0);
 	let mode = $state<Mode>('individual');
 	let due = $state('');
+	let groupSet = $state<string | null>(null);
 
 	function fill(s: OfflineSheet) {
 		sh = s;
@@ -40,6 +42,7 @@
 		instructions = s.instructions;
 		max = s.max_marks;
 		mode = s.mode;
+		groupSet = s.group_set_id ?? null;
 		due = toLocalInput(s.due_at);
 	}
 	async function load() {
@@ -132,7 +135,7 @@
 		e.preventDefault();
 		busy = true;
 		try {
-			await api.put(`/api/teacher/offline-assignments/${id}`, { title, instructions, max_marks: Number(max), mode, due_at: fromLocalInput(due) ?? null });
+			await api.put(`/api/teacher/offline-assignments/${id}`, { title, instructions, max_marks: Number(max), mode, group_set_id: mode === 'group' ? groupSet : null, due_at: fromLocalInput(due) ?? null });
 			editing = false;
 			await load();
 			toast(tr("Saved"));
@@ -144,7 +147,7 @@
 	}
 	async function remove() {
 		if (!sh) return;
-		if (!(await confirmDialog({ title: tr("Delete “{0}”?", [sh.title]), body: tr("Its marks go too, from the gradebook and the class report."), confirm: tr("Delete"), danger: true }))) return;
+		if (!(await confirmDialog({ title: tr("Delete “{0}”?", [sh.title]), body: tr("Its marks go too, from the course’s results."), confirm: tr("Delete"), danger: true }))) return;
 		try {
 			await api.del(`/api/teacher/offline-assignments/${id}`);
 			goto('/t/topics/' + sh.topic_id);
@@ -184,6 +187,7 @@
 						<select class="select w-auto" bind:value={mode}><option value="individual">{tr("Student by student")}</option><option value="group">{tr("By group")}</option></select>
 					</label>
 					<label class="vstack gap-1 small">{tr("Due (optional)")}<input class="input w-auto" type="datetime-local" bind:value={due} /></label>
+					{#if mode === 'group'}<GroupSetPicker classroomId={sh.classroom_id} bind:value={groupSet} name={title} />{/if}
 				</div>
 				<div class="flex gap-2"><button class="btn btn-primary btn-sm" disabled={busy}>{tr("Save")}</button><button type="button" class="btn btn-ghost btn-sm" onclick={() => fill(sh!)}>{tr("Cancel")}</button></div>
 			</form>

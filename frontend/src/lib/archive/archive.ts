@@ -31,8 +31,8 @@ export const kindInfo = (k: string) => KINDS.find((x) => x.v === k) ?? KINDS[0];
 
 /** What goes with it for good: said before anything is deleted. */
 const LOST: Record<Kind, string> = {
-	quiz: 'Students’ attempts and marks for this session go too, so they leave Results, the Class report and Attendance.',
-	poll: 'Its answers and any marks go too, so they leave the Class report.',
+	quiz: 'Students’ attempts and marks for this session go too, so they leave Results and Attendance.',
+	poll: 'Its answers and any marks go too, so they leave Results.',
 	meeting: 'Who attended goes too, so it leaves Attendance.',
 	presentation: 'The record of this live session goes. Time on slides stays with the presentation.',
 	tutoring: 'Its chat, attendance and recordings go too.'

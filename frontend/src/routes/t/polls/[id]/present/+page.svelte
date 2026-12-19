@@ -20,7 +20,7 @@
 	import PollResults from '$lib/poll/PollResults.svelte';
 	import '@fontsource-variable/fredoka';
 	import '$lib/poll/toon.css';
-	import { toonVars } from '$lib/poll/toon';
+	import { lookAttrs } from '$lib/look.svelte';
 	import { groupRanks, secondsLeft } from '$lib/poll/scoring';
 	import type { Poll, TeacherResults } from '$lib/poll/types';
 	import RichText from '$lib/richtext/RichText.svelte';
@@ -144,6 +144,7 @@
 	onDestroy(() => socket?.close());
 
 	const poll = $derived(data?.poll ?? null);
+	const la = $derived(lookAttrs(poll?.look));
 	const questions = $derived(poll?.questions ?? []);
 	const presenter = $derived(poll?.pacing === 'presenter');
 	const cur = $derived(presenter ? (poll?.current_index ?? 0) : index);
@@ -248,7 +249,7 @@
 <svelte:window onkeydown={key} />
 <svelte:head><title>{poll ? tr("{0} · Presenting", [poll.title]) : tr("Presenting")}</title></svelte:head>
 
-<div class="stage toon" class:classic={poll?.look === 'classic'} data-theme={poll?.look === 'classic' ? undefined : 'quiz'} style={poll?.look === 'classic' ? undefined : toonVars}>
+<div class="stage toon" class:classic={!la.cartoon} data-theme={la.theme} style={la.style}>
 	<svg class="sky" viewBox="0 0 1200 500" preserveAspectRatio="xMidYMin slice" aria-hidden="true">
 		<path d="M120 150a45 45 0 0 1 8-89 70 70 0 0 1 132-14 58 58 0 0 1 70 56 47 47 0 0 1-8 47z" />
 		<path d="M880 110a36 36 0 0 1 6-71 56 56 0 0 1 106-11 46 46 0 0 1 56 45 38 38 0 0 1-6 37z" />
@@ -362,7 +363,7 @@
 						{#if presenter && poll.show_results === 'presenter' && !poll.revealed}
 							<p class="hidden-note muted"><Icon name="eye-off" size={18} /> {tr("Results are hidden from participants. Press")} <kbd class="kbd kbd-sm">R</kbd> {tr("to reveal them.")}</p>
 						{/if}
-						<PollResults question={q} result={data?.results[q.id]} teacher big toon={poll.look !== 'classic'} pollId={id} answerKey={answerShown || poll.status === 'closed' ? q.key : null} />
+						<PollResults question={q} result={data?.results[q.id]} teacher big toon={la.cartoon} pollId={id} answerKey={answerShown || poll.status === 'closed' ? q.key : null} />
 					</section>
 				{/key}
 			{:else}
@@ -482,7 +483,9 @@
 	.dot.on::before { background: #ffc72e; transform: scale(1.4); }
 	/* The classic look (D-169). */
 	.stage.classic .sky { display: none; }
+	.stage.classic .bar { background: var(--color-base-100); }
 	.stage.classic .timer { background: var(--color-base-100); }
+	.stage.classic .timer.low { background: color-mix(in oklab, var(--color-error) 25%, var(--color-base-100)); }
 	.stage.classic .qr-box { rotate: none; box-shadow: var(--toon-shadow); }
 	.stage.classic .dot.on::before { background: var(--color-primary); }
 	.keys { text-align: center; margin: 0 0 0.75rem; }

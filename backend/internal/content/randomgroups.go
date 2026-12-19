@@ -47,7 +47,7 @@ func (s *Service) RandomGroups(ctx context.Context, teacherID, classroomID strin
 	}
 	bad := map[string]string{}
 	var existing int
-	if err := s.pool.QueryRow(ctx, `SELECT count(*) FROM content.categories WHERE classroom_id = $1`, classroomID).Scan(&existing); err != nil {
+	if err := s.pool.QueryRow(ctx, `SELECT count(*) FROM content.categories WHERE classroom_id = $1 AND set_id IS NULL`, classroomID).Scan(&existing); err != nil {
 		return RandomGroupsResult{}, err
 	}
 	switch {
@@ -82,28 +82,11 @@ func (s *Service) RandomGroups(ctx context.Context, teacherID, classroomID strin
 	res := RandomGroupsResult{Groups: []string{}}
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		// Names that aren't taken: "Group 1"... or the next free numbers.
-		taken := map[string]bool{}
-		nrows, err := tx.Query(ctx, `SELECT lower(name) FROM content.categories WHERE classroom_id = $1`, classroomID)
+		names, err := freeNames(ctx, tx, classroomID, in.Prefix, in.Count)
 		if err != nil {
 			return err
 		}
-		names, err := pgx.CollectRows(nrows, pgx.RowTo[string])
-		if err != nil {
-			return err
-		}
-		for _, n := range names {
-			taken[n] = true
-		}
-		k := 1
-		for i := range in.Count {
-			name := ""
-			for ; ; k++ {
-				name = fmt.Sprintf("%s %d", in.Prefix, k)
-				if !taken[strings.ToLower(name)] {
-					k++
-					break
-				}
-			}
+		for i, name := range names {
 			var id string
 			if err := tx.QueryRow(ctx, `INSERT INTO content.categories (classroom_id, name, color, position) VALUES ($1, $2, $3, $4) RETURNING id::text`,
 				classroomID, name, (existing+i)%8+1, existing+i).Scan(&id); err != nil {

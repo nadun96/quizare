@@ -13,6 +13,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/nadun96/quizplatform/internal/content"
 	"github.com/nadun96/quizplatform/internal/platform/balance"
 	"github.com/nadun96/quizplatform/internal/platform/groupscore"
 	"github.com/nadun96/quizplatform/internal/platform/httpx"
@@ -421,6 +422,7 @@ func (s *Service) leadersCaptain(ctx context.Context, pollID string, leaders map
 // GenerateInput forms groups automatically.
 type GenerateInput struct {
 	From     string `json:"from"`     // random | categories
+	SetID    string `json:"set_id"`   // categories: the groups made for an assessment (D-187); none: the course's own
 	Count    int    `json:"count"`    // random: number of groups
 	Reassign bool   `json:"reassign"` // also move participants who already have a group
 	Max      int    `json:"max"`      // random: most a group, 0 none; who doesn't fit stays out (D-162)
@@ -442,7 +444,7 @@ func (s *Service) GenerateGroups(ctx context.Context, teacherID, pollID string, 
 		}
 		err = s.randomGroups(ctx, p, in.Count, in.Reassign, in.Max, in.Balance)
 	case "categories":
-		err = s.categoryGroups(ctx, p, in.Reassign)
+		err = s.categoryGroups(ctx, p, in.SetID, in.Reassign)
 	default:
 		return GroupsView{}, httpx.Invalid(map[string]string{"from": "from must be random or categories"})
 	}
@@ -523,7 +525,7 @@ func (s *Service) randomGroups(ctx context.Context, p *Poll, count int, reassign
 
 // categoryGroups makes one group per classroom category and puts each
 // identified participant in the group of their first category.
-func (s *Service) categoryGroups(ctx context.Context, p *Poll, reassign bool) (err error) {
+func (s *Service) categoryGroups(ctx context.Context, p *Poll, setID string, reassign bool) (err error) {
 	if p.ClassroomID == nil {
 		return httpx.Invalid(map[string]string{"from": "link the poll to a classroom to use its groups"})
 	}
@@ -535,6 +537,7 @@ func (s *Service) categoryGroups(ctx context.Context, p *Poll, reassign bool) (e
 	if err != nil {
 		return err
 	}
+	cats = content.OfSet(cats, setID)
 	if len(cats) == 0 {
 		return httpx.Invalid(map[string]string{"from": "this classroom has no groups yet"})
 	}
@@ -563,13 +566,13 @@ func (s *Service) categoryGroups(ctx context.Context, p *Poll, reassign bool) (e
 	// Each student goes to the group they lead, else their first (D-158).
 	first, leaders := map[string]string{}, map[string]string{} // user → group, group → leader
 	for _, m := range members {
-		if _, ok := first[m.UserID]; !ok && m.Role == "leader" {
+		if _, ok := first[m.UserID]; !ok && m.Role == "leader" && byCat[m.CategoryID] != "" {
 			first[m.UserID] = byCat[m.CategoryID]
 			leaders[byCat[m.CategoryID]] = m.UserID
 		}
 	}
 	for _, m := range members {
-		if _, ok := first[m.UserID]; !ok {
+		if _, ok := first[m.UserID]; !ok && byCat[m.CategoryID] != "" { // not another set's group
 			first[m.UserID] = byCat[m.CategoryID]
 		}
 	}

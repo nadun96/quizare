@@ -5,6 +5,7 @@
 	// group's upload, letting a group present, what's on the screen, marks,
 	// and deleting uploads afterwards.
 	import { api, ApiError } from '$lib/api';
+	import GroupSetPicker from '$lib/classroom/GroupSetPicker.svelte';
 	import TopicSelect from '$lib/classroom/TopicSelect.svelte';
 	import { confirmDialog } from '$lib/ui/dialog.svelte';
 	import Icon from '$lib/ui/Icon.svelte';
@@ -175,6 +176,7 @@
 			<label class="vstack gap-1 small">{tr("Instructions")}<textarea class="textarea textarea-sm w-full" rows="3" maxlength="5000" bind:value={form.instructions} placeholder={tr("e.g. 5 slides, 5 minutes, every member speaks")}></textarea></label>
 			<div class="flex flex-wrap items-end gap-3">
 				<label class="vstack gap-1 small">{tr("Topic")}<TopicSelect {classroomId} bind:value={() => form.topic_id || null, (v) => (form.topic_id = v ?? '')} compact /></label>
+				<GroupSetPicker {classroomId} bind:value={form.group_set_id} name={form.title} small />
 				<label class="vstack gap-1 small">{tr("Uploaded by")}
 					<select class="select select-sm w-auto" bind:value={form.upload_by}><option value="any">{tr("Any member")}</option><option value="leader">{tr("The leader or assistant leaders")}</option></select>
 				</label>
@@ -182,7 +184,7 @@
 				<label class="vstack gap-1 small">{tr("Marked out of")}<input class="input input-sm w-24 tabular" type="number" min="0" max="10000" step="any" bind:value={form.out_of} /></label>
 				<label class="flex items-center gap-2 small pb-1"><input type="checkbox" class="checkbox checkbox-sm" bind:checked={form.rating} />{tr("Classmates rate each (1–5)")}</label>
 			</div>
-			<p class="m-0 text-xs muted">{tr("0 marks: not marked. Marks count in the class report under Presentations, the same mark for every member of the group.")}</p>
+			<p class="m-0 text-xs muted">{tr("0 marks: not marked. Marks count in Results under Presentations, the same mark for every member of the group.")}</p>
 			<div class="flex gap-2"><button class="btn btn-primary btn-sm" disabled={busy}>{editing === 'new' ? tr("Add task") : tr("Save")}</button><button type="button" class="btn btn-ghost btn-sm" onclick={() => (editing = null)}>{tr("Cancel")}</button></div>
 		</form>
 	{/if}

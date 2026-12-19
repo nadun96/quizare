@@ -3,10 +3,10 @@ import { localeTag } from '$lib/i18n/i18n.svelte';
 // they've completed, from /api/my/classrooms/{id}/work, with tutoring
 // sessions, which the tutoring service knows about, added here.
 import type { IconName } from '../ui/Icon.svelte';
-import { canJoin, type CalendarEntry, type MyClassroomAttendance } from '../tutoring/types';
+import { canJoin, toCSV, type CalendarEntry, type MyClassroomAttendance } from '../tutoring/types';
 
 export type WorkItem = { kind: string; id: string; title: string; classroom: string; at?: string; status: string; detail?: string; href: string };
-export type DoneItem = { kind: string; id: string; title: string; at?: string; status: string; released: boolean; score?: number; max?: number; pct?: number; passed?: boolean; pending?: boolean; tries?: number; href?: string };
+export type DoneItem = { kind: string; id: string; title: string; at?: string; status: string; released: boolean; score?: number; max?: number; pct?: number; passed?: boolean; pending?: boolean; tries?: number; href?: string; topic_id?: string; topic?: string; module_id?: string; module?: string };
 export type ClassroomWork = {
 	classroom_id: string;
 	name: string;
@@ -31,7 +31,8 @@ export const KIND: Record<string, { label: string; icon: IconName }> = {
 	offline: { label: 'Offline assignment', icon: 'pencil' },
 	// Group work (D-177): a presentation to upload or give, one to peer review.
 	group_presentation: { label: 'Group presentation', icon: 'monitor' },
-	peer_review: { label: 'Peer review', icon: 'users' }
+	peer_review: { label: 'Peer review', icon: 'users' },
+	group_choice: { label: 'Your group', icon: 'users' } // D-187
 };
 export const kindOf = (k: string) => KIND[k] ?? { label: k, icon: 'list' as IconName };
 
@@ -103,4 +104,43 @@ export function withTutoring(w: ClassroomWork, calendar: CalendarEntry[], attend
 		upcoming: [...w.upcoming, ...coming].sort(byDate),
 		completed: [...w.completed, ...attended].sort((a, b) => byDate(b, a))
 	};
+}
+
+// ---------- results by lesson, topic or module (D-185) ----------
+
+export type ResultsBy = 'lesson' | 'topic' | 'module';
+export type ResultRow = { key: string; name: string; under: string; done: number; marked: number; score: number; max: number; pct: number | null; href?: string };
+
+const r2 = (n: number) => Math.round(n * 100) / 100;
+
+/**
+ * A student's finished work as results: one row a lesson item, or added up by
+ * topic or module. The percentage is the average of the marks they may see;
+ * what isn't marked or released yet counts as done only.
+ */
+export function resultRows(completed: DoneItem[], by: ResultsBy): ResultRow[] {
+	const graded = completed.filter((d) => d.kind !== 'tutoring' && d.kind !== 'presentation' && d.status !== 'invalidated');
+	const rows = new Map<string, ResultRow & { pcts: number[] }>();
+	for (const d of graded) {
+		const id = by === 'lesson' ? d.kind + ':' + d.id : (by === 'topic' ? d.topic_id : d.module_id) || 'none';
+		let row = rows.get(id);
+		if (!row) {
+			const name = by === 'lesson' ? d.title : id === 'none' ? 'Other work' : ((by === 'topic' ? d.topic : d.module) ?? '');
+			const under = by === 'module' || id === 'none' ? '' : by === 'topic' ? (d.module ?? '') : [d.topic, d.module].filter(Boolean).join(' · ');
+			row = { key: id, name, under, done: 0, marked: 0, score: 0, max: 0, pct: null, pcts: [], href: by === 'lesson' ? d.href : undefined };
+			rows.set(id, row);
+		}
+		row.done++;
+		if (d.pct != null && d.score != null && d.max != null) {
+			row.marked++;
+			row.score = r2(row.score + d.score);
+			row.max = r2(row.max + d.max);
+			row.pcts.push(d.pct);
+		}
+	}
+	return [...rows.values()].map(({ pcts, ...row }) => ({ ...row, pct: pcts.length ? Math.round((pcts.reduce((a, b) => a + b, 0) / pcts.length) * 10) / 10 : null }));
+}
+
+export function resultsCSV(rows: ResultRow[], by: ResultsBy): string {
+	return toCSV([[by === 'lesson' ? 'Lesson' : by === 'topic' ? 'Topic' : 'Module', 'In', 'Done', 'Marked', 'Marks', 'Out of', 'Average (%)'], ...rows.map((r) => [r.name, r.under, r.done, r.marked, r.marked ? r.score : '', r.marked ? r.max : '', r.pct ?? ''])]);
 }
