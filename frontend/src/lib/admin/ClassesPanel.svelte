@@ -3,8 +3,12 @@
 	// Every classroom (D-101), for admins and managers given "Classes": who
 	// teaches it and who is in it; adding, approving and removing students;
 	// renaming, archiving, deleting, and moving it to another teacher.
-	// Never quiz content or answers (BA §4).
+	// Never quiz content or answers (BA §4); an admin, not a manager, can open
+	// it as its teacher (D-186).
 	import { api, ApiError } from '../api';
+	import { openAsTeacher } from '../acting';
+	import { auth } from '../session.svelte';
+	import { isAdmin } from '../staff';
 	import { contentsList, resultsList, type DeleteContents } from '../deleting';
 	import { Paged } from '../paged.svelte';
 	import { urlState } from '../urlstate';
@@ -124,6 +128,7 @@
 				<button class="btn btn-sm btn-ghost" onclick={() => ((open = null), (students = null))}>{tr("Back to all classes")}</button>
 			</div>
 			<div class="flex flex-wrap gap-2">
+				{#if isAdmin(auth.user)}<button class="btn btn-sm btn-primary" onclick={() => openAsTeacher({ id: open!.teacher_id, name: open!.teacher_name }, '/t/classrooms/' + open!.id)}>{tr("Open as its teacher")}</button>{/if}
 				<button class="btn btn-sm" onclick={rename}>{tr("Rename")}</button>
 				<button class="btn btn-sm" onclick={archive}>{open.archived ? tr("Unarchive") : tr("Archive")}</button>
 				<button class="btn btn-sm" onclick={move}>{tr("Move to another teacher")}</button>

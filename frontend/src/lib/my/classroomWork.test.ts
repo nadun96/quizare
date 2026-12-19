@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CalendarEntry } from '../tutoring/types';
-import { action, dateLine, kindOf, markLine, withTutoring, type ClassroomWork, type WorkItem, resultRows, resultsCSV } from './classroomWork';
+import { action, dateLine, kindOf, markLine, withTutoring, type ClassroomWork, type DoneItem, type WorkItem, resultRows, resultsCSV } from './classroomWork';
 
 const item = (more: Partial<WorkItem>): WorkItem => ({ kind: 'tutorial', id: 'x', title: 'T', classroom: 'C', status: 'not_started', href: '/learn/x', ...more });
 const work = (): ClassroomWork => ({ classroom_id: 'c1', name: 'Science', description: '', teacher: 'Ms P', status: 'active', student_number: null, live: [], due: [], upcoming: [], completed: [{ kind: 'quiz', id: 'a', title: 'Old quiz', at: '2026-10-01T09:00:00Z', status: 'submitted', released: true, score: 3, max: 4, pct: 75 }] });

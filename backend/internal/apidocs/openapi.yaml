@@ -198,6 +198,12 @@ paths:
       tags: [auth]
       summary: Log out (revokes this session)
       responses: { '204': { description: 'Logged out' } }
+  /api/auth/acting/stop:
+    post:
+      operationId: postAuthActingStop
+      tags: [auth]
+      summary: An admin stops viewing as a teacher (D-186); nothing happens when they weren't
+      responses: { '204': { description: 'The session is the admin again' }, '401': { $ref: '#/components/responses/Unauthorized' } }
   /api/auth/me:
     get:
       operationId: getAuthMe
@@ -688,6 +694,14 @@ paths:
       parameters: [{ $ref: '#/components/parameters/id' }]
       requestBody: { required: true, content: { application/json: { schema: { type: object, required: [role], properties: { role: { type: string, enum: [student, teacher, admin] } } } } } }
       responses: { '204': { description: 'Changed' }, '400': { $ref: '#/components/responses/Error' }, '403': { $ref: '#/components/responses/Forbidden' }, '404': { $ref: '#/components/responses/NotFound' }, '409': { $ref: '#/components/responses/Conflict' } }
+  /api/admin/users/{id}/act:
+    post:
+      operationId: postAdminUserAct
+      tags: [admin]
+      summary: Open the platform as a teacher for up to two hours (D-186); full admins only
+      description: This session then sees and runs the teacher's pages, and `GET /api/auth/me` returns the teacher with `acting` set to the admin. The teacher's account, mail and connected accounts answer 403 `acting`. Every change is logged in the admin's name.
+      parameters: [{ $ref: '#/components/parameters/id' }]
+      responses: { '204': { description: 'Viewing as the teacher' }, '400': { $ref: '#/components/responses/Error' }, '403': { $ref: '#/components/responses/Forbidden' }, '404': { $ref: '#/components/responses/NotFound' } }
   /api/admin/classrooms:
     get:
       operationId: getAdminClassrooms
@@ -4786,6 +4800,7 @@ components:
         avatar: { type: string, description: 'Profile picture version; absent when there is none (D-49)' }
         directory: { type: boolean, description: 'Signs in with the school directory, not a password of its own (D-64)' }
         created_at: { type: string, format: date-time, description: 'Only in admin lists' }
+        acting: { type: object, description: 'The admin seeing the platform as this teacher (D-186)', properties: { id: { type: string, format: uuid }, name: { type: string }, until: { type: string, format: date-time } } }
         manager:
           type: object
           description: Present for managers (PL-FR-10). In a manager's user list, `features` is empty.
