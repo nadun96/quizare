@@ -40,8 +40,12 @@
 .toon:not(:where(.classic)) .btn:disabled { box-shadow: none; opacity: 0.45; background: #fff; color: var(--toon-ink); }
 .toon:not(:where(.classic)) .btn[aria-pressed='true'] { background: #ffc72e; }
 .toon:not(:where(.classic)) .badge { border: 2px solid var(--toon-ink); background: #fff; color: var(--toon-ink); font-weight: 600; }
-.toon:not(:where(.classic)) :is(.input, .select, .textarea) { border: var(--toon-line); border-radius: 0.8rem; background: #fff; color: var(--toon-ink); }
+.toon:not(:where(.classic)) :is(.input, .select, .textarea) { border: var(--toon-line); border-radius: 0.8rem; background-color: #fff; color: var(--toon-ink); }
 .toon:not(:where(.classic)) :is(a, button, input, select, textarea, label, li):focus-visible { outline: 3px solid var(--color-primary); outline-offset: 2px; }
+/* Joined buttons share their edges. */
+.toon:not(:where(.classic)) .join > .btn { border-radius: 0; box-shadow: none; margin-inline-start: -2px; }
+.toon:not(:where(.classic)) .join > .btn:first-child { border-radius: 0.65rem 0 0 0.65rem; margin-inline-start: 0; }
+.toon:not(:where(.classic)) .join > .btn:last-child { border-radius: 0 0.65rem 0.65rem 0; }
 
 /* A teacher's pages: tabs, tiles and stats join in. */
 .toon:not(:where(.classic)) .tabs .tab { font-weight: 600; color: var(--toon-ink); }

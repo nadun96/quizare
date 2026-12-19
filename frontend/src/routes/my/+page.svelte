@@ -67,6 +67,8 @@
 	$effect(() => {
 		if (attempts.loaded && attempts.page === 1 && !attempts.q) liveNow = attempts.rows.filter((a) => live(a.state));
 	});
+	import ViewToggle from '$lib/ui/ViewToggle.svelte';
+	import { views } from '$lib/ui/views.svelte';
 </script>
 
 <div class="page-container vstack">
@@ -91,9 +93,9 @@
 		{:else if attempts.total === 0 && !attempts.q}
 			<EmptyState icon="qr" title={tr("No quizzes yet")}>{tr("Scan the QR code your teacher shows, or")} <a href="/join">{tr("enter the join code")}</a>.</EmptyState>
 		{:else}
-			<div class="mb-3"><ListSearch list={attempts} placeholder={tr("Search quizzes")} label={tr("Search my quizzes")} /></div>
+			<div class="mb-3 flex items-center gap-3"><ListSearch list={attempts} placeholder={tr("Search quizzes")} label={tr("Search my quizzes")} /><span class="spacer"></span><ViewToggle name="my-quizzes" usual="list" /></div>
 			<!-- A list, not a table: three columns don't fit a phone, where students use this page. -->
-			<ul class="attempts" aria-label={tr("My quizzes")}>
+			<ul class="attempts" class:cards={views.of('my-quizzes', 'list') === 'cards'} aria-label={tr("My quizzes")}>
 				{#each attempts.rows as a (a.attempt_id)}
 					<li>
 						<div class="min-w-0">
@@ -118,10 +120,10 @@
 	<MyPresentations />
 	<MyRecordings meId={auth.user?.id ?? ''} />
 	<MyAttendance />
-	<h2>{tr("My classrooms")}</h2>
+	<div class="row"><h2 class="m-0">{tr("My classrooms")}</h2><span class="spacer"></span><ViewToggle name="my-courses" usual="list" /></div>
 	<div class="card card-border bg-base-100 shadow-sm p-4 sm:p-6">
 		{#if classes.rows.length}
-			<ul class="attempts" aria-label={tr("My classrooms")}>
+			<ul class="attempts" class:cards={views.of('my-courses', 'list') === 'cards'} aria-label={tr("My classrooms")}>
 				{#each classes.rows as c (c.classroom_id)}
 					<li>
 						<ClassIcon id={c.classroom_id} icon={c.icon} size={36} />
@@ -155,5 +157,8 @@
 	.attempts li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 1rem; padding: 0.75rem 0; border-bottom: 1px solid var(--color-base-300); }
 	.attempts li:last-child { border-bottom: 0; }
 	.attempts li > .min-w-0 { flex: 1 1 12rem; }
+	.attempts.cards { display: grid; gap: 0.75rem; grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr)); }
+	.attempts.cards li { align-content: space-between; padding: 0.85rem 1rem; border: 1px solid var(--color-base-300); border-radius: var(--radius-box); }
+	.attempts.cards .end { width: 100%; justify-content: space-between; }
 	.end { display: flex; align-items: center; gap: 0.5rem; margin-left: auto; }
 </style>

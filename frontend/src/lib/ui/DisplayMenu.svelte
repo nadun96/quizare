@@ -5,12 +5,18 @@
 	// letting students tune the screen reduces stress; also WCAG 1.4.4
 	// (resize) and 2.3.3 (motion). Every theme and colour is kept at AA.
 	import Icon, { type IconName } from './Icon.svelte';
-	import { daisyTheme, prefs, themeValue, type TextSize } from './prefs.svelte';
+	import { daisyTheme, prefs, themeValue, type AppLook, type TextSize } from './prefs.svelte';
 	import { DAISY_THEMES } from './themes.gen';
 	import { LOCALES, i18n, t } from '../i18n/i18n.svelte';
 
 	let { idPrefix = 'disp' }: { idPrefix?: string } = $props();
 	const own = $derived<[string, string, IconName][]>([['system', t('display.system'), 'monitor'], ['light', t('display.light'), 'sun'], ['dark', t('display.dark'), 'moon']]);
+	const looks: [AppLook, string][] = [['auto', 'Mixed'], ['cartoon', 'Cartoon'], ['classic', 'Classic']];
+	const LOOK_HINT: Record<AppLook, string> = {
+		auto: 'Pages are classic; each poll, meeting and tutoring session has the look its teacher gave it.',
+		cartoon: 'Thick outlines and bright colours on every page. Your theme and main colour come back when you change this.',
+		classic: 'Your theme on every page, activities included.'
+	};
 	const sizes: [TextSize, string, string][] = [['md', 'A', 'Normal'], ['lg', 'A+', 'Larger'], ['xl', 'A++', 'Largest']];
 	// Main-colour presets; each is tuned to the theme when applied.
 	const COLORS: [string, string][] = [['#1f5aa6', 'Blue'], ['#0f766e', 'Teal'], ['#15803d', 'Green'], ['#6d28d9', 'Purple'], ['#be185d', 'Pink'], ['#c2410c', 'Orange'], ['#b91c1c', 'Red'], ['#334155', 'Slate']];
@@ -33,6 +39,16 @@
 		</div>
 		{#if i18n.locale !== 'en'}<p class="small muted m-0 mt-1">{t('lang.hint')}</p>{/if}
 	</fieldset>
+	<fieldset class="m-0 border-0 p-0">
+		<legend class="small font-semibold mb-1 p-0">{tr("Look")}</legend>
+		<div class="join w-full" role="radiogroup" aria-label={tr("Look")}>
+			{#each looks as [v, l] (v)}
+				<button type="button" role="radio" aria-checked={prefs.look === v} class="join-item btn btn-sm flex-1" class:btn-primary={prefs.look === v} onclick={() => prefs.set('look', v)}>{tr(l)}</button>
+			{/each}
+		</div>
+		<p class="small muted m-0 mt-1">{tr(LOOK_HINT[prefs.look])}</p>
+	</fieldset>
+	{#if prefs.look !== 'cartoon'}
 	<fieldset class="m-0 border-0 p-0">
 		<legend class="small font-semibold mb-1 p-0">{t('display.theme')}</legend>
 		<div class="join w-full" role="radiogroup" aria-label={tr("Our themes")}>
@@ -78,6 +94,7 @@
 		</div>
 		{#if prefs.color && prefs.colorAdjusted}<p class="small muted m-0 mt-1 flex items-center gap-1"><Icon name="info" size={13} />{tr("Adjusted a little to stay readable on this theme.")}</p>{/if}
 	</fieldset>
+	{/if}
 
 	<label class="flex items-center justify-between gap-3 font-normal m-0">
 		<span><span class="small font-semibold block">{t('display.labels')}</span><span class="small muted">{t('display.labelsHint')}</span></span>

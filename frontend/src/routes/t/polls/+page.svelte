@@ -18,6 +18,8 @@
 	import { urlState } from '$lib/urlstate';
 	import ListSearch from '$lib/ui/ListSearch.svelte';
 	import Pager from '$lib/ui/Pager.svelte';
+	import ViewToggle from '$lib/ui/ViewToggle.svelte';
+	import { views } from '$lib/ui/views.svelte';
 
 	const ready = requireRole('teacher');
 	let status = $state(Paged.fromUrl(urlState, 'status'));
@@ -83,13 +85,14 @@
 			<select class="select select-sm w-auto" value={polls.sort} onchange={(e) => polls.sortBy(e.currentTarget.value, e.currentTarget.value === 'created')}>
 				<option value="created">{tr("Newest first")}</option><option value="title">{tr("Title A–Z")}</option>
 			</select></label>
+		<ViewToggle name="polls" usual="cards" />
 	</div>
 	{#if !polls.loaded}
 		<div class="auto-grid"><Skeleton lines={2} /><Skeleton lines={2} /></div>
 	{:else if polls.total === 0 && !creating && !polls.q && !status}
 		<div class="card card-border bg-base-100"><EmptyState icon="chart" title={tr("No polls yet")}>{tr("Create one to ask a quick question with a word cloud, rating, scale or any other input.")}</EmptyState></div>
 	{:else}
-		<div class="auto-grid">
+		<div class={views.of('polls', 'cards') === 'list' ? 'one-per-line' : 'auto-grid'}>
 			{#each polls.rows as p, i (p.id)}
 				<a class="card card-border interactive bg-base-100 p-4 text-inherit no-underline shadow-sm sm:p-5" href={'/t/polls/' + p.id} in:flyIn={{ delay: Math.min(i, 8) * 40 }}>
 					<div class="flex items-start gap-3">

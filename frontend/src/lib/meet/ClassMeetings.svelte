@@ -75,6 +75,8 @@
 		const d = deleteDialog('meeting', m.title);
 		if (await confirmDialog({ ...d, title: tr(d.title), body: tr(d.body), confirm: tr(d.confirm) })) run(m.id, 'Deleted', () => api.del(`/api/teacher/archive/meeting/${m.id}`));
 	}
+	import ViewToggle from '$lib/ui/ViewToggle.svelte';
+	import { views } from '$lib/ui/views.svelte';
 </script>
 
 <div class="vstack">
@@ -93,10 +95,11 @@
 		<select class="select select-sm w-auto" bind:value={view} onchange={() => { open = ''; list.refilter(); }} aria-label={tr("Show")}>
 			<option value="">{tr("Current")}</option><option value="archived">{tr("Archived")}</option>
 		</select>
+		<span class="spacer"></span><ViewToggle name="class-meetings" />
 	</div>
 
 	<div class="card card-border bg-base-100 shadow-sm table-wrap">
-		<table class="table table-sm">
+		<table class="table table-sm" class:as-cards={views.of('class-meetings') === 'cards'}>
 			<thead><tr>
 				<th><SortHeader {list} key="title" label={tr("Meeting")} /></th><th>{tr("Topic")}</th><th>{tr("Host")}</th>
 				<th><SortHeader {list} key="created" label={tr("Started")} /></th><th><SortHeader {list} key="status" label={tr("Status")} /></th><th>{tr("Came")}</th><th><span class="sr-only">{tr("Actions")}</span></th>
@@ -106,12 +109,12 @@
 					{@const st = meetingState(m)}
 					<tr>
 						<td class="min-w-40">{#if m.status === 'open' && !m.archived_at}<a href={'/m/' + m.code}>{m.title}</a>{:else}{m.title}{/if}</td>
-						<td>{m.topic || '—'}</td>
-						<td class="whitespace-nowrap">{m.mine ? tr("You") : m.host_name}</td>
-						<td class="whitespace-nowrap small">{when(m.created_at)}</td>
-						<td><span class="badge badge-soft badge-sm {st.tone}">{tr(st.label)}</span></td>
-						<td class="tabular"><button class="link" onclick={() => attendance(m)} aria-expanded={open === m.id}>{m.attended}</button></td>
-						<td class="whitespace-nowrap text-right">
+						<td data-label={tr("Topic")}>{m.topic || '—'}</td>
+						<td class="whitespace-nowrap" data-label={tr("Host")}>{m.mine ? tr("You") : m.host_name}</td>
+						<td class="whitespace-nowrap small" data-label={tr("Started")}>{when(m.created_at)}</td>
+						<td data-label={tr("Status")}><span class="badge badge-soft badge-sm {st.tone}">{tr(st.label)}</span></td>
+						<td class="tabular" data-label={tr("Came")}><button class="link" onclick={() => attendance(m)} aria-expanded={open === m.id}>{m.attended}</button></td>
+						<td class="actions whitespace-nowrap text-right">
 							{#if m.status === 'open' && !m.archived_at}<a class="btn btn-xs btn-primary" href={'/m/' + m.code}>{tr("Join")}</a>{/if}
 							{#if m.mine}
 								{#if m.archived_at}
