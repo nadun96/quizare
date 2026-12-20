@@ -121,6 +121,45 @@ func TestLocalModels(t *testing.T) {
 		t.Fatalf("own key asked %v", ollama.asked)
 	}
 
+	// Only chosen teachers (D-194): the key they have stops, and the default too.
+	on := func(more map[string]any) map[string]any {
+		body := map[string]any{"enabled": true, "base_url": srv.URL, "default_model": "qwen2.5:7b", "for_everyone": true}
+		for k, v := range more {
+			body[k] = v
+		}
+		return body
+	}
+	admin.Call("PUT", "/api/admin/ai/local", on(map[string]any{"selected_only": true, "teacher_ids": []string{admin.User.ID}}), 422, nil) // not a teacher
+	admin.Call("PUT", "/api/admin/ai/local", on(map[string]any{"selected_only": true, "teacher_ids": []string{}}), 200, &st)
+	if !st.SelectedOnly || len(st.Teachers) != 0 {
+		t.Fatalf("chosen only = %+v", st)
+	}
+	f.teacher.Call("GET", "/api/teacher/llm-local", nil, 200, &tl)
+	if tl.Enabled {
+		t.Fatalf("not chosen, sees %+v", tl)
+	}
+	f.teacher.Call("POST", "/api/teacher/llm-keys", map[string]any{"provider": "ollama", "model": "llama3.2:3b"}, 422, nil)
+	f.teacher.Call("POST", "/api/teacher/llm-keys/"+k.ID+"/test", nil, 200, &k)
+	if k.LastTestOK == nil || *k.LastTestOK || !strings.Contains(k.LastTestError, "admin") {
+		t.Fatalf("not chosen, key test = %+v", k)
+	}
+	asked := len(ollama.asked)
+	f.take(t, "Roots drink water")
+	if n := f.runLLM(t); n != 0 || len(ollama.asked) != asked {
+		t.Fatalf("not chosen, but %d jobs and %d calls", n, len(ollama.asked)-asked)
+	}
+	// Chosen: everything works again; saving without the list keeps it.
+	admin.Call("PUT", "/api/admin/ai/local", on(map[string]any{"selected_only": true, "teacher_ids": []string{f.teacher.User.ID}}), 200, &st)
+	admin.Call("PUT", "/api/admin/ai/local", on(map[string]any{"selected_only": true}), 200, &st)
+	if len(st.Teachers) != 1 || st.Teachers[0].ID != f.teacher.User.ID || st.Teachers[0].Email == "" {
+		t.Fatalf("chosen = %+v", st.Teachers)
+	}
+	f.teacher.Call("GET", "/api/teacher/llm-local", nil, 200, &tl)
+	f.take(t, "Leaves are green")
+	if n := f.runLLM(t); n != 1 || !tl.Enabled || len(ollama.asked) != asked+1 {
+		t.Fatalf("chosen: %d jobs, sees %+v", n, tl)
+	}
+
 	// Switched off: no new keys, and the school default stops.
 	admin.Call("PUT", "/api/admin/ai/local", map[string]any{"enabled": false, "base_url": srv.URL}, 200, &st)
 	f.teacher.Call("POST", "/api/teacher/llm-keys", map[string]any{"provider": "ollama", "model": "llama3.2:3b"}, 422, nil)

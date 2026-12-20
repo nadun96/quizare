@@ -6,7 +6,7 @@
 	import type { GroupPerson, Role } from './groups';
 	import { todo, type MySet } from './groupsets';
 
-	type Mine = { id: string; name: string; color: number; role: Role; classroom_id: string; classroom: string; members: GroupPerson[] };
+	type Mine = { id: string; name: string; color: number; role: Role; classroom_id: string; classroom: string; purpose?: string; members: GroupPerson[] };
 	let groups = $state<Mine[]>([]);
 	let sets = $state<MySet[]>([]); // being made, with something for the student to do (D-187)
 	$effect(() => {
@@ -29,7 +29,7 @@
 				<li>
 					<p class="m-0 flex flex-wrap items-center gap-2"><span class="dot" style:background="var(--cat-{g.color})" aria-hidden="true"></span><strong class="break-words">{g.name}</strong>
 						{#if g.role === 'leader'}<span class="badge badge-primary badge-soft badge-sm">{tr("Leader")}</span>{:else if g.role === 'assistant'}<span class="badge badge-primary badge-soft badge-sm">{tr("Assistant leader")}</span>{/if}</p>
-					<p class="m-0 small"><a href={'/my/classrooms/' + g.classroom_id}>{g.classroom}</a></p>
+					<p class="m-0 small"><a href={'/my/classrooms/' + g.classroom_id}>{g.classroom}</a>{#if g.purpose} · {g.purpose}{/if}</p>
 					<p class="m-0 small muted"><Icon name="users" size={13} /> {g.members.map((m) => (m.role === 'leader' ? `${m.name} ★` : m.name)).join(', ')}</p>
 				</li>
 			{/each}

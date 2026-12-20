@@ -22,7 +22,7 @@ type Category struct {
 	Members     int    `json:"members"`
 	// What its leader named it for everyone to see (D-158); empty: its name.
 	PublicName *string `json:"public_name"`
-	// The assessment groups it belongs to (D-187); none: the course's own.
+	// The purpose it is under (D-187, D-192); none: the course's general groups.
 	SetID *string `json:"set_id,omitempty"`
 }
 
@@ -37,11 +37,12 @@ func (c Category) Shown() string {
 type CategoryInput struct {
 	Name  *string `json:"name"`
 	Color *int    `json:"color"`
+	SetID *string `json:"set_id"` // the purpose it goes under (D-192); "": the general groups
 }
 
 const maxCategories = 50
 
-var errCategoryName = httpx.Conflict("a group with this name already exists in the classroom")
+var errCategoryName = httpx.Conflict("a group with this name already exists there")
 
 func validCategory(name string, color int) map[string]string {
 	f := map[string]string{}
@@ -88,8 +89,12 @@ func (s *Service) CreateCategory(ctx context.Context, teacherID, classroomID str
 	if in.Name != nil {
 		name = strings.TrimSpace(*in.Name)
 	}
-	var n int
-	if err := s.pool.QueryRow(ctx, `SELECT count(*) FROM content.categories WHERE classroom_id=$1 AND set_id IS NULL`, classroomID).Scan(&n); err != nil {
+	var set *string
+	if in.SetID != nil {
+		set = in.SetID
+	}
+	n, position, err := s.roomFor(ctx, classroomID, &set)
+	if err != nil {
 		return Category{}, err
 	}
 	color = n%8 + 1 // next palette slot, so neighbouring categories differ
@@ -100,12 +105,12 @@ func (s *Service) CreateCategory(ctx context.Context, teacherID, classroomID str
 		return Category{}, httpx.Invalid(f)
 	}
 	if n >= maxCategories {
-		return Category{}, httpx.Conflict("a classroom can have at most 50 groups")
+		return Category{}, errTooManyGroups
 	}
 	var c Category
-	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		err := tx.QueryRow(ctx, `INSERT INTO content.categories (classroom_id, name, color, position) VALUES ($1,$2,$3,$4)
-			RETURNING id, classroom_id, name, color, position`, classroomID, name, color, n).Scan(&c.ID, &c.ClassroomID, &c.Name, &c.Color, &c.Position)
+	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		err := tx.QueryRow(ctx, `INSERT INTO content.categories (classroom_id, name, color, position, set_id) VALUES ($1,$2,$3,$4,$5)
+			RETURNING id, classroom_id, name, color, position, set_id`, classroomID, name, color, position, set).Scan(&c.ID, &c.ClassroomID, &c.Name, &c.Color, &c.Position, &c.SetID)
 		if isUnique(err, "categories_name_key") {
 			return errCategoryName
 		}
@@ -120,9 +125,9 @@ func (s *Service) CreateCategory(ctx context.Context, teacherID, classroomID str
 // ownedCategory returns the category if it belongs to one of the teacher's classrooms.
 func (s *Service) ownedCategory(ctx context.Context, teacherID, id string) (Category, error) {
 	var c Category
-	err := s.pool.QueryRow(ctx, `SELECT c.id, c.classroom_id, c.name, c.color, c.position FROM content.categories c
+	err := s.pool.QueryRow(ctx, `SELECT c.id, c.classroom_id, c.name, c.color, c.position, c.set_id FROM content.categories c
 		JOIN content.classrooms k ON k.id=c.classroom_id WHERE c.id=$1 AND content.teaches(k.id, $2)`, id, teacherID).
-		Scan(&c.ID, &c.ClassroomID, &c.Name, &c.Color, &c.Position)
+		Scan(&c.ID, &c.ClassroomID, &c.Name, &c.Color, &c.Position, &c.SetID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return c, httpx.ErrNotFound
 	}
@@ -143,11 +148,82 @@ func (s *Service) UpdateCategory(ctx context.Context, teacherID, id string, in C
 	if f := validCategory(c.Name, c.Color); len(f) > 0 {
 		return c, httpx.Invalid(f)
 	}
-	_, err = s.pool.Exec(ctx, `UPDATE content.categories SET name=$2, color=$3 WHERE id=$1`, id, c.Name, c.Color)
-	if isUnique(err, "categories_name_key") {
+	if in.SetID != nil {
+		to := in.SetID
+		if *to == "" {
+			to = nil
+		}
+		if deref(to) != deref(c.SetID) {
+			if c, err = s.moveCategory(ctx, c, to); err != nil {
+				return c, err
+			}
+		}
+	}
+	_, err = s.pool.Exec(ctx, `UPDATE content.categories SET name=$2, color=$3, set_id=$4, position=$5 WHERE id=$1`, id, c.Name, c.Color, c.SetID, c.Position)
+	if isUnique(err, "categories_name_key") || isUnique(err, "categories_public_name_key") {
 		return c, errCategoryName
 	}
 	return c, err
+}
+
+var errTooManyGroups = httpx.Conflict("at most 50 groups can be together; make another purpose")
+
+// roomFor counts the groups under a purpose of the course and says where the
+// next one goes. A set of "" becomes nil: the general groups.
+func (s *Service) roomFor(ctx context.Context, classroomID string, set **string) (n, position int, err error) {
+	if *set != nil && **set == "" {
+		*set = nil
+	}
+	if *set != nil {
+		var ok bool
+		if err := s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM content.group_sets WHERE id::text=$1 AND classroom_id=$2)`, **set, classroomID).Scan(&ok); err != nil {
+			return 0, 0, err
+		}
+		if !ok {
+			return 0, 0, httpx.Invalid(map[string]string{"set_id": "a purpose of this course"})
+		}
+	}
+	err = s.pool.QueryRow(ctx, `SELECT count(*), coalesce(max(position)+1, $3) FROM content.categories WHERE classroom_id=$1 AND set_id IS NOT DISTINCT FROM $2::uuid`,
+		classroomID, *set, setPosition(*set)).Scan(&n, &position)
+	return n, position, err
+}
+
+// setPosition is where the positions of a purpose's groups start: after the
+// general ones, which come first where one is picked.
+func setPosition(set *string) int {
+	if set == nil {
+		return 0
+	}
+	return 1000
+}
+
+func deref(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
+}
+
+// moveCategory puts a group under another purpose (D-192), unless it has
+// marks or work in an activity that uses the one it's under: they would go
+// missing there.
+func (s *Service) moveCategory(ctx context.Context, c Category, to *string) (Category, error) {
+	n, position, err := s.roomFor(ctx, c.ClassroomID, &to)
+	if err != nil {
+		return c, err
+	}
+	if n >= maxCategories {
+		return c, errTooManyGroups
+	}
+	var used bool
+	if err := s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM grading.offline_group_marks WHERE category_id=$1) OR EXISTS (SELECT 1 FROM grading.pres_submissions WHERE category_id=$1)`, c.ID).Scan(&used); err != nil {
+		return c, err
+	}
+	if used {
+		return c, httpx.Conflict("this group has marks or work in already, so it can't be moved; copy the groups instead")
+	}
+	c.SetID, c.Position = to, position
+	return c, nil
 }
 
 func (s *Service) DeleteCategory(ctx context.Context, teacherID, id string) error {

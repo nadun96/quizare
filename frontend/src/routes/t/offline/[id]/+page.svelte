@@ -187,7 +187,7 @@
 						<select class="select w-auto" bind:value={mode}><option value="individual">{tr("Student by student")}</option><option value="group">{tr("By group")}</option></select>
 					</label>
 					<label class="vstack gap-1 small">{tr("Due (optional)")}<input class="input w-auto" type="datetime-local" bind:value={due} /></label>
-					{#if mode === 'group'}<GroupSetPicker classroomId={sh.classroom_id} bind:value={groupSet} name={title} />{/if}
+					{#if mode === 'group'}<GroupSetPicker classroomId={sh.classroom_id} bind:value={groupSet} name={title} topicId={sh.topic_id} />{/if}
 				</div>
 				<div class="flex gap-2"><button class="btn btn-primary btn-sm" disabled={busy}>{tr("Save")}</button><button type="button" class="btn btn-ghost btn-sm" onclick={() => fill(sh!)}>{tr("Cancel")}</button></div>
 			</form>

@@ -71,6 +71,12 @@ func TestGroups(t *testing.T) {
 	if strings.Join(names, ",") != "Red:2,Blue:1,Others:1" {
 		t.Fatalf("by categories = %v", names)
 	}
+	// From the groups of one purpose (D-192).
+	f.e.Platform.Categories[f.classroom+"trip"] = []platform.Category{{Name: "Trip 1", UserIDs: []string{ann.ID, bob.ID, cy.ID}}}
+	f.teacher.Call("PUT", f.path("/groups"), map[string]any{"mode": "categories", "set_id": "trip"}, 200, &formed)
+	if len(formed.Groups) != 2 || formed.Groups[0].Name != "Trip 1" || formed.Groups[0].Size != 3 {
+		t.Fatalf("by purpose = %+v", formed.Groups)
+	}
 	// By hand: each student once at most.
 	f.teacher.Call("PUT", f.path("/groups"), map[string]any{"mode": "manual", "groups": []map[string]any{{"name": "A", "user_ids": []string{ann.ID}}, {"name": "B", "user_ids": []string{ann.ID}}}}, 422, nil)
 	f.teacher.Call("PUT", f.path("/groups"), map[string]any{"mode": "manual", "groups": []map[string]any{

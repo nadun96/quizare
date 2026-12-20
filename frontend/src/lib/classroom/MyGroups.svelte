@@ -27,7 +27,7 @@
 
 	const mine = $derived((view?.groups ?? []).filter((g) => g.mine));
 	const others = $derived((view?.groups ?? []).filter((g) => !g.mine && !g.set_id));
-	// Groups being made for an assessment (D-187), and their names for the rest.
+	// Groups being made (D-187), and what the rest are for (D-192).
 	const making = $derived((view?.sets ?? []).filter((s) => s.phase !== 'done'));
 	const setName = (id?: string) => view?.sets?.find((s) => s.id === id)?.name ?? '';
 	const phase = $derived(view ? policyState(view.policy) : 'off');

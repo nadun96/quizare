@@ -137,16 +137,18 @@ func (s *Service) AddKey(ctx context.Context, teacherID string, in KeyInput) (Ke
 	local := in.Provider == LocalProvider
 	if local {
 		// The school's server needs no key, only a model the admin allows (D-115).
-		l, err := s.loadLocal(ctx)
+		l, ok, err := s.localFor(ctx, teacherID)
 		if err != nil {
 			return Key{}, err
 		}
 		if !l.Enabled {
 			f["provider"] = "the school's local models are switched off"
+		} else if !ok {
+			f["provider"] = notChosen
 		} else if in.Model == "" {
 			in.Model = l.DefaultModel
 		}
-		if l.Enabled && in.Model != "" {
+		if ok && in.Model != "" {
 			if ok, err := s.localModelAllowed(ctx, l, in.Model); err != nil {
 				return Key{}, err
 			} else if !ok {
@@ -261,8 +263,16 @@ func (s *Service) resolveKey(ctx context.Context, q interface {
 		}
 		return nil, nil
 	}
+	if err == nil && k.Provider == LocalProvider {
+		// No longer among the chosen teachers (D-194): as if there were no key.
+		if l, ok, err := s.localFor(ctx, teacherID); err != nil || (l.Enabled && !ok) {
+			return nil, err
+		}
+	}
 	return &k, err
 }
+
+const notChosen = "your admin hasn't given you the school's AI models; ask them"
 
 // call decrypts the key only for the duration of one provider call and
 // zeroes it afterwards (ADR-09).
@@ -298,6 +308,10 @@ func (s *Service) TestKey(ctx context.Context, teacherID, id string) (Key, error
 		return Key{}, err
 	}
 	if k == nil || id == "" {
+		if l, ok, err := s.localFor(ctx, teacherID); id != "" && err == nil && l.Enabled && !ok {
+			return scanKey(s.pool.QueryRow(ctx, `UPDATE llm.keys SET last_test_at=now(), last_test_ok=false, last_test_error=$3
+				WHERE id::text=$1 AND teacher_id=$2 AND provider='ollama' RETURNING `+keyCols, id, teacherID, notChosen))
+		}
 		return Key{}, httpx.ErrNotFound
 	}
 	cctx, cancel := context.WithTimeout(ctx, 60*time.Second)

@@ -271,7 +271,7 @@
 		{:else if tab === 'people'}
 			<ParticipantList pollId={id} scoring={poll.scoring} groups={poll.groups !== 'off'} />
 		{:else if tab === 'groups'}
-			<GroupsPanel pollId={id} settings={settingsOf(poll)} classroomId={poll.classroom_id} participants={poll.participants} />
+			<GroupsPanel pollId={id} settings={settingsOf(poll)} classroomId={poll.classroom_id} topicId={poll.topic_id} participants={poll.participants} />
 		{:else if tab === 'presentations'}
 			<PresentationsPanel pollId={id} hasClassroom={!!poll.classroom_id} version={liveVersion} />
 		{:else if tab === 'runs'}

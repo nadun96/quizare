@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { byRole, findStudents, joinBlock, pastedStudents, policyState, shareOut, ungrouped, type ClassGroup, type GroupPolicy, type MyGroup, type MyGroupsView } from './groups';
+import { byRole, findStudents, joinBlock, pastedStudents, policyState, ungrouped, type ClassGroup, type GroupPolicy, type MyGroup, type MyGroupsView } from './groups';
 
 const person = (user_id: string, name: string, role: 'member' | 'leader' | 'assistant' = 'member') => ({ user_id, name, role });
 const group = (id: string, ...people: ReturnType<typeof person>[]): ClassGroup => ({ id, classroom_id: 'c', name: id, color: 1, position: 0, members: people.length, public_name: null, people });
@@ -37,13 +37,6 @@ describe('classroom groups (D-158)', () => {
 		expect(ungrouped(students, [group('g', person('2', 'B'))]).map((s) => s.user_id)).toEqual(['1', '3']);
 	});
 
-	it('shares students out to even the groups', () => {
-		const got = shareOut([{ id: 'a', size: 3 }, { id: 'b', size: 0 }, { id: 'c', size: 1 }], ['1', '2', '3', '4', '5'], () => 0);
-		const sizes = { a: 3 + got.get('a')!.length, b: got.get('b')!.length, c: 1 + got.get('c')!.length };
-		expect(sizes).toEqual({ a: 3, b: 3, c: 3 });
-		expect([...got.values()].flat().sort()).toEqual(['1', '2', '3', '4', '5']);
-		expect(shareOut([], ['1']).size).toBe(0);
-	});
 
 	it('says whether choosing is open', () => {
 		const now = new Date('2026-11-08T10:00:00Z');

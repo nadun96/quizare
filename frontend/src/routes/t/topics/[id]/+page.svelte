@@ -16,6 +16,7 @@
 	import SortHeader from '$lib/ui/SortHeader.svelte';
 	import Icon from '$lib/ui/Icon.svelte';
 	import GroupSetPicker from '$lib/classroom/GroupSetPicker.svelte';
+	import TopicGroups from '$lib/classroom/TopicGroups.svelte';
 	import ClassActivities from '$lib/classroom/ClassActivities.svelte';
 	import type { Presentation } from '$lib/presentation/presentation';
 	import type { Tutorial } from '$lib/tutorial/tutorial';
@@ -50,6 +51,7 @@
 	let offlineDue = $state('');
 	let offlineSet = $state<string | null>(null);
 	let offlineError = $state('');
+	let groupsChanged = $state(0); // the topic's groups (D-192): offer the new ones
 	async function createOffline(e: SubmitEvent) {
 		e.preventDefault();
 		offlineError = '';
@@ -194,10 +196,11 @@
 				<select class="select w-auto" bind:value={offlineMode}><option value="individual">{tr("Student by student")}</option><option value="group">{tr("By group")}</option></select>
 			</label>
 			<label class="vstack gap-1 small">{tr("Due (optional)")}<input class="input w-auto" type="datetime-local" bind:value={offlineDue} /></label>
-			{#if offlineMode === 'group'}<GroupSetPicker classroomId={topic.classroom_id} bind:value={offlineSet} name={offlineTitle} />{/if}
+			{#if offlineMode === 'group'}{#key groupsChanged}<GroupSetPicker classroomId={topic.classroom_id} bind:value={offlineSet} name={offlineTitle} topicId={topic.id} suggest />{/key}{/if}
 			<button class="btn btn-primary">{tr("Create offline assignment")}</button>
 			{#if offlineError}<p class="m-0 w-full small text-error" role="alert">{offlineError}</p>{/if}
 		</form>
+		<TopicGroups classroomId={topic.classroom_id} topicId={topic.id} onchange={() => groupsChanged++} />
 		<ClassActivities classroomId={topic.classroom_id} topicId={topic.id} />
 		<details class="card card-border bg-base-100 shadow-sm p-4 sm:p-6">
 			<summary><strong>{tr("Topic settings")}</strong></summary>

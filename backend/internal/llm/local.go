@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net"
 	"net/http"
 	"net/url"
@@ -41,6 +42,7 @@ type Local struct {
 	Models       []string   `json:"models"`        // allowed; empty = every installed model
 	DefaultModel string     `json:"default_model"` // for teachers with no key of their own, when ForEveryone
 	ForEveryone  bool       `json:"for_everyone"`
+	SelectedOnly bool       `json:"selected_only"` // only the teachers the admin chose (D-194)
 	UpdatedAt    *time.Time `json:"updated_at,omitempty"`
 }
 
@@ -59,6 +61,21 @@ type LocalState struct {
 	Reachable bool        `json:"reachable"`
 	Error     string      `json:"error,omitempty"`
 	Installed []Installed `json:"installed"`
+	// The teachers chosen, kept even while every teacher may use it (D-194).
+	Teachers []LocalTeacher `json:"teachers"`
+}
+
+// LocalTeacher is a teacher the admin lets use the school's server.
+type LocalTeacher struct {
+	ID    string `json:"id"`
+	Name  string `json:"name"`
+	Email string `json:"email"`
+}
+
+// LocalInput is what the admin saves; without teacher_ids the chosen teachers stay.
+type LocalInput struct {
+	Local
+	TeacherIDs *[]string `json:"teacher_ids"`
 }
 
 // localCache keeps the settings for 30 seconds, so every marking call
@@ -77,8 +94,8 @@ func (s *Service) loadLocal(ctx context.Context) (Local, error) {
 	}
 	var l Local
 	var at time.Time
-	err := s.pool.QueryRow(ctx, `SELECT enabled, base_url, models, default_model, for_everyone, updated_at FROM llm.local`).
-		Scan(&l.Enabled, &l.BaseURL, &l.Models, &l.DefaultModel, &l.ForEveryone, &at)
+	err := s.pool.QueryRow(ctx, `SELECT enabled, base_url, models, default_model, for_everyone, selected_only, updated_at FROM llm.local`).
+		Scan(&l.Enabled, &l.BaseURL, &l.Models, &l.DefaultModel, &l.ForEveryone, &l.SelectedOnly, &at)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Local{Models: []string{}}, nil
 	}
@@ -102,6 +119,18 @@ func (s *Service) forgetLocal() {
 // allowed says whether teachers may use a model.
 func (l Local) allowed(model string) bool {
 	return model != "" && (len(l.Models) == 0 || slices.Contains(l.Models, model))
+}
+
+// localFor is the settings if this teacher may use the school's server: it is
+// on, and open to every teacher or to them (D-194).
+func (s *Service) localFor(ctx context.Context, teacherID string) (Local, bool, error) {
+	l, err := s.loadLocal(ctx)
+	if err != nil || !l.Enabled || !l.SelectedOnly {
+		return l, l.Enabled, err
+	}
+	var ok bool
+	err = s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM llm.local_teachers WHERE teacher_id::text = $1)`, teacherID).Scan(&ok)
+	return l, ok, err
 }
 
 // localBase is the Ollama address, or a reason it can't be used.
@@ -133,6 +162,16 @@ func (s *Service) LocalState(ctx context.Context) (LocalState, error) {
 		return LocalState{}, err
 	}
 	st := LocalState{Local: l, Installed: []Installed{}}
+	rows, err := s.pool.Query(ctx, `SELECT u.id::text, u.name, u.email FROM llm.local_teachers t JOIN auth.users u ON u.id = t.teacher_id ORDER BY lower(u.name), u.email`)
+	if err != nil {
+		return LocalState{}, err
+	}
+	if st.Teachers, err = pgx.CollectRows(rows, pgx.RowToStructByPos[LocalTeacher]); err != nil {
+		return LocalState{}, err
+	}
+	if st.Teachers == nil {
+		st.Teachers = []LocalTeacher{}
+	}
 	if l.BaseURL == "" {
 		return st, nil
 	}
@@ -198,7 +237,7 @@ func rootCause(err error) error {
 }
 
 // SaveLocal stores the admin's settings.
-func (s *Service) SaveLocal(ctx context.Context, actorID string, in Local) (LocalState, error) {
+func (s *Service) SaveLocal(ctx context.Context, actorID string, in LocalInput) (LocalState, error) {
 	bad := map[string]string{}
 	if in.BaseURL != "" || in.Enabled {
 		u, err := checkBaseURL(in.BaseURL)
@@ -225,13 +264,33 @@ func (s *Service) SaveLocal(ctx context.Context, actorID string, in Local) (Loca
 		return LocalState{}, httpx.Invalid(bad)
 	}
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `INSERT INTO llm.local (id, enabled, base_url, models, default_model, for_everyone, updated_by, updated_at)
-			VALUES (true, $1, $2, $3, $4, $5, $6, now())
-			ON CONFLICT (id) DO UPDATE SET enabled = $1, base_url = $2, models = $3, default_model = $4, for_everyone = $5, updated_by = $6, updated_at = now()`,
-			in.Enabled, in.BaseURL, in.Models, in.DefaultModel, in.ForEveryone, actorID); err != nil {
+		if _, err := tx.Exec(ctx, `INSERT INTO llm.local (id, enabled, base_url, models, default_model, for_everyone, updated_by, updated_at, selected_only)
+			VALUES (true, $1, $2, $3, $4, $5, $6, now(), $7)
+			ON CONFLICT (id) DO UPDATE SET enabled = $1, base_url = $2, models = $3, default_model = $4, for_everyone = $5, updated_by = $6, updated_at = now(), selected_only = $7`,
+			in.Enabled, in.BaseURL, in.Models, in.DefaultModel, in.ForEveryone, actorID, in.SelectedOnly); err != nil {
 			return err
 		}
-		return audit.Log(ctx, tx, actorID, "local_ai_changed", "llm_local", "local", map[string]any{"enabled": in.Enabled, "base_url": in.BaseURL, "for_everyone": in.ForEveryone, "default_model": in.DefaultModel})
+		if in.TeacherIDs != nil {
+			want := map[string]bool{}
+			for _, id := range *in.TeacherIDs {
+				want[strings.ToLower(id)] = true
+			}
+			ids := slices.Collect(maps.Keys(want))
+			if _, err := tx.Exec(ctx, `DELETE FROM llm.local_teachers WHERE NOT teacher_id::text = ANY($1)`, ids); err != nil {
+				return err
+			}
+			var known int
+			if err := tx.QueryRow(ctx, `SELECT count(*) FROM auth.users WHERE id::text = ANY($1) AND role = 'teacher' AND status <> 'deleted'`, ids).Scan(&known); err != nil {
+				return err
+			}
+			if known != len(ids) {
+				return httpx.Invalid(map[string]string{"teacher_ids": "choose teacher accounts"})
+			}
+			if _, err := tx.Exec(ctx, `INSERT INTO llm.local_teachers (teacher_id) SELECT id FROM auth.users WHERE id::text = ANY($1) ON CONFLICT DO NOTHING`, ids); err != nil {
+				return err
+			}
+		}
+		return audit.Log(ctx, tx, actorID, "local_ai_changed", "llm_local", "local", map[string]any{"enabled": in.Enabled, "base_url": in.BaseURL, "for_everyone": in.ForEveryone, "default_model": in.DefaultModel, "selected_only": in.SelectedOnly, "teachers": in.TeacherIDs})
 	})
 	if err != nil {
 		return LocalState{}, err
@@ -249,10 +308,11 @@ type TeacherLocal struct {
 }
 
 // ForTeachers lists the models teachers may pick: the allowed list, or
-// everything installed when the admin left it open.
-func (s *Service) ForTeachers(ctx context.Context) (TeacherLocal, error) {
-	l, err := s.loadLocal(ctx)
-	if err != nil || !l.Enabled {
+// everything installed when the admin left it open. A teacher who isn't
+// among the chosen ones sees it as switched off (D-194).
+func (s *Service) ForTeachers(ctx context.Context, teacherID string) (TeacherLocal, error) {
+	l, ok, err := s.localFor(ctx, teacherID)
+	if err != nil || !ok {
 		return TeacherLocal{Models: []string{}}, err
 	}
 	out := TeacherLocal{Enabled: true, Models: l.Models, DefaultModel: l.DefaultModel, ForEveryone: l.ForEveryone}
@@ -273,8 +333,8 @@ func (s *Service) ForTeachers(ctx context.Context) (TeacherLocal, error) {
 // schoolKey is "the school's default model" for a teacher with no key of
 // their own, when the admin offers one to everyone; nil otherwise.
 func (s *Service) schoolKey(ctx context.Context, teacherID string) (*storedKey, error) {
-	l, err := s.loadLocal(ctx)
-	if err != nil || !l.Enabled || !l.ForEveryone || l.DefaultModel == "" {
+	l, ok, err := s.localFor(ctx, teacherID)
+	if err != nil || !ok || !l.ForEveryone || l.DefaultModel == "" {
 		return nil, err
 	}
 	return &storedKey{Key: Key{ID: LocalKeyID, Provider: LocalProvider, Label: "School's server", Model: l.DefaultModel, IsDefault: true}, teacherID: teacherID}, nil
