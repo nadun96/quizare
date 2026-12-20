@@ -105,11 +105,13 @@ func groupMark(rule string, marks []ReportMark, members int, itemMax float64) Gr
 // loadGroups fills in the class's groups and each item's own, with their marks.
 func (s *Service) loadGroups(ctx context.Context, classroomID string, rep *ClassReport) error {
 	rows, err := s.pool.Query(ctx, `SELECT id, kind, item, name, members FROM (
-			SELECT c.id::text AS id, 'class' AS kind, '' AS item, c.name,
+			SELECT c.id::text AS id, 'class' AS kind, '' AS item,
+				-- Under a purpose (D-192) two groups can share a name, so it says which.
+				c.name || CASE WHEN gs.id IS NULL OR starts_with(lower(c.name), lower(gs.name)) THEN '' ELSE ' (' || gs.name || ')' END AS name,
 				coalesce((SELECT array_agg(e.user_id::text ORDER BY e.user_id) FROM content.enrolment_categories ec
 					JOIN content.enrolments e ON e.id = ec.enrolment_id WHERE ec.category_id = c.id), '{}') AS members,
 				0 AS scope, c.position, lower(c.name) AS sort, c.created_at
-			FROM content.categories c WHERE c.classroom_id = $1
+			FROM content.categories c LEFT JOIN content.group_sets gs ON gs.id = c.set_id WHERE c.classroom_id = $1
 			UNION ALL
 			SELECT g.id::text, g.kind, coalesce(g.item_id::text, ''), g.name,
 				coalesce((SELECT array_agg(m.user_id::text ORDER BY m.user_id) FROM grading.group_members m WHERE m.group_id = g.id), '{}'),

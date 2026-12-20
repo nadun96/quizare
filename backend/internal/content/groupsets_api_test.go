@@ -188,9 +188,9 @@ func TestGroupSetRandomAndLeaders(t *testing.T) {
 		t.Fatalf("random set = %+v %+v", set, gs)
 	}
 
-	set = f.make(map[string]any{"name": "Lab", "count": 2, "forming": "random", "leaders": "teacher"}, 201)
+	set = f.make(map[string]any{"name": "Lab 2", "count": 2, "forming": "random", "leaders": "teacher"}, 201)
 	gs, _ = f.view(t, set.ID)
-	if gs[0].Name != "Lab 3" { // names go on past the first set's
+	if gs[0].Name != "Lab 2 1" { // each purpose names its own groups
 		t.Fatalf("second set's first group = %s", gs[0].Name)
 	}
 	if set.Phase != content.PhaseLeader || leaderOf(gs[0]) != "" {
@@ -224,4 +224,56 @@ func TestGroupSetRandomAndLeaders(t *testing.T) {
 	}
 	f.teacher.Call("DELETE", "/api/teacher/group-sets/"+set.ID, nil, 204, nil)
 	f.teacher.Call("DELETE", "/api/teacher/group-sets/"+set.ID, nil, 404, nil)
+}
+
+// Sharing out (D-192): the purpose chosen, everyone afresh or only those in
+// none of its groups.
+func TestShareOut(t *testing.T) {
+	f := newGroupSetFx(t, 6)
+	base := "/api/teacher/classrooms/" + f.class.ID
+	share := func(body map[string]any, code, want int) {
+		t.Helper()
+		var out struct{ Placed int }
+		f.teacher.Call("POST", base+"/groups/share", body, code, &out)
+		if code == 200 && out.Placed != want {
+			t.Fatalf("placed %d, want %d", out.Placed, want)
+		}
+	}
+	share(map[string]any{"who": "ungrouped"}, 422, 0) // no general groups
+	f.make(map[string]any{"name": "Trip", "count": 2, "forming": "join", "leaders": "none"}, 201)
+	lab := f.make(map[string]any{"name": "Lab", "count": 2, "forming": "manual"}, 201)
+	share(map[string]any{"set_id": lab.ID, "who": "some"}, 422, 0)
+	share(map[string]any{"set_id": f.class.ID, "who": "all"}, 422, 0)
+	share(map[string]any{"set_id": lab.ID, "who": "ungrouped"}, 200, 6)
+	gs, _ := f.view(t, lab.ID)
+	if len(gs[0].People) != 3 || len(gs[1].People) != 3 {
+		t.Fatalf("shared %d and %d", len(gs[0].People), len(gs[1].People))
+	}
+	share(map[string]any{"set_id": lab.ID, "who": "ungrouped"}, 200, 0) // everyone has one
+
+	// Afresh, each leader staying: nobody is left out or twice in.
+	lead := gs[1].People[0]
+	f.teacher.Call("PUT", "/api/teacher/categories/"+gs[1].ID+"/members/"+lead.EnrolmentID+"/role", map[string]any{"role": "leader"}, 204, nil)
+	share(map[string]any{"set_id": lab.ID, "who": "all", "keep_leaders": true, "balance": true}, 200, 5)
+	gs, _ = f.view(t, lab.ID)
+	seen := map[string]bool{}
+	for _, g := range gs {
+		for _, p := range g.People {
+			seen[p.UserID] = true
+		}
+	}
+	if leaderOf(gs[1]) != lead.UserID || len(seen) != 6 || len(gs[0].People) != 3 {
+		t.Fatalf("afresh = %+v", gs)
+	}
+	share(map[string]any{"set_id": lab.ID, "who": "all"}, 200, 6)
+	if gs, _ = f.view(t, lab.ID); leaderOf(gs[0])+leaderOf(gs[1]) != "" {
+		t.Fatal("a leader stayed though nobody asked")
+	}
+	var v groupsView
+	f.teacher.Call("GET", base+"/groups", nil, 200, &v)
+	for _, s := range v.Sets {
+		if s.Name == "Trip" {
+			share(map[string]any{"set_id": s.ID, "who": "all"}, 409, 0) // still joining
+		}
+	}
 }

@@ -164,7 +164,7 @@ if (!(await confirmDialog({ title: tr("Generate a new join code?"), body: tr("Th
 			<CourseBatches classroomId={id} />
 			<StudentsPanel classroomId={id} bind:count={studentCount} oneditnumber={editNumber} onstatus={setEnrolment} canRemove={owner} />
 		{:else if tab === 'groups'}
-			<ClassGroups classroomId={id} />
+			<ClassGroups classroomId={id} purpose={page.url.searchParams.get('purpose') ?? ''} />
 		{:else if tab === 'presentations'}
 			<ClassPresentations classroomId={id} />
 		{:else if tab === 'meetings'}

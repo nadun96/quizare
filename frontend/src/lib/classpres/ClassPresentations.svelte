@@ -176,7 +176,7 @@
 			<label class="vstack gap-1 small">{tr("Instructions")}<textarea class="textarea textarea-sm w-full" rows="3" maxlength="5000" bind:value={form.instructions} placeholder={tr("e.g. 5 slides, 5 minutes, every member speaks")}></textarea></label>
 			<div class="flex flex-wrap items-end gap-3">
 				<label class="vstack gap-1 small">{tr("Topic")}<TopicSelect {classroomId} bind:value={() => form.topic_id || null, (v) => (form.topic_id = v ?? '')} compact /></label>
-				<GroupSetPicker {classroomId} bind:value={form.group_set_id} name={form.title} small />
+				{#key editing}<GroupSetPicker {classroomId} bind:value={form.group_set_id} name={form.title} topicId={form.topic_id || null} suggest={editing === 'new'} small />{/key}
 				<label class="vstack gap-1 small">{tr("Uploaded by")}
 					<select class="select select-sm w-auto" bind:value={form.upload_by}><option value="any">{tr("Any member")}</option><option value="leader">{tr("The leader or assistant leaders")}</option></select>
 				</label>

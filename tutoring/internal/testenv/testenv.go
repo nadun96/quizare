@@ -220,13 +220,14 @@ func (p *Platform) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		var in struct {
 			ClassroomID string `json:"classroom_id"`
 			TeacherID   string `json:"teacher_id"`
+			SetID       string `json:"set_id"`
 		}
 		_ = json.NewDecoder(r.Body).Decode(&in)
 		if p.Teachers[in.ClassroomID] != in.TeacherID {
 			w.WriteHeader(404)
 			return
 		}
-		cats := p.Categories[in.ClassroomID]
+		cats := p.Categories[in.ClassroomID+in.SetID]
 		if cats == nil {
 			cats = []platform.Category{}
 		}

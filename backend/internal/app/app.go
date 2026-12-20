@@ -297,6 +297,21 @@ func Build(cfg config.Config, log *slog.Logger, pool *pgxpool.Pool, opt Options)
 	a.Admin = admin.NewService(pool, a.Auth)
 	a.Poll = poll.NewService(pool, a.Content, a.Auth, cfg.BaseURL, log)
 	a.Archive.OnDelete(archive.KindPoll, a.Poll.Forget)
+	a.Grading.SetTeamScores(func(ctx context.Context, id string) ([]grading.GroupScore, error) {
+		list, err := a.Eval.CategoryScores(ctx, id)
+		out := make([]grading.GroupScore, len(list))
+		for i, x := range list {
+			out[i] = grading.GroupScore{GroupID: x.CategoryID, Score: x.Score, Max: x.Max}
+		}
+		return out, err
+	}, func(ctx context.Context, id string) ([]grading.GroupScore, error) {
+		list, err := a.Poll.CategoryScores(ctx, id)
+		out := make([]grading.GroupScore, len(list))
+		for i, x := range list {
+			out[i] = grading.GroupScore{GroupID: x.CategoryID, Score: x.Score, Max: x.Max}
+		}
+		return out, err
+	})
 	a.Poll.SetFeedback(a.LLM) // AI feedback on answers as they come in (D-182)
 	a.LLM.SetPolls(a.Poll)
 	a.Storage = storage.NewService(pool, a.Auth, log, cfg.BackupDir, cfg.NightlyBackupDir, opt.KEK)
