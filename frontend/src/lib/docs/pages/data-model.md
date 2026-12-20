@@ -67,6 +67,8 @@ Migrations live in `backend/migrations/NNNN_*.sql` and are embedded into the bin
 | `0071_participation.sql` | Marks for taking part (D-175): `grading.report_items.participation`, the percent of an item's mark every student who took part gets |
 | `0072_presentation_polls.sql` | A lecture presentation's polls (D-176): `poll.polls.presentation_id` |
 | `0073_gradebook_kinds.sql` | The Results tab weights every marked kind (D-177): `grading.weights` accepts `poll`, `presentation` and `peer` |
+| `0082_local_ai_teachers.sql` | The school's AI server for chosen teachers (D-194): `llm.local.selected_only` and `llm.local_teachers` |
+| `0081_group_purposes.sql` | Groups under purposes (D-192): `content.group_sets.forming` may be `manual`, `content.group_set_topics` (a purpose attached to topics), and group names unique within a purpose instead of the whole classroom |
 | `0080_acting_group_indexes.sql` | Indexes for the foreign keys of 0078 and 0079 |
 | `0079_group_sets.sql` | Groups made for an assessment (D-187): `content.group_sets`, `content.categories.set_id` (none: the course's own groups), `content.group_votes`, and `group_set_id` on `grading.offline_assignments` and `grading.pres_tasks` |
 | `0078_acting.sql` | An admin opens the platform as a teacher (D-186): `auth.sessions.acting_as` and `acting_until` |
@@ -165,9 +167,11 @@ Primary key `(attempt_id, question_id)`. `question_id` refers to the **snapshot*
 
 ## Student categories
 
-`content.categories` holds a classroom's labels (name unique per classroom, case-insensitive; `color` is a slot 1–8 of the categorical palette). `content.enrolment_categories` links enrolments to categories, so a student can be in several and removing a student from the classroom keeps the history. Both cascade from the classroom. See D-41.
+`content.categories` holds a classroom's labels (name unique per classroom and purpose, case-insensitive; `color` is a slot 1–8 of the categorical palette). `content.enrolment_categories` links enrolments to categories, so a student can be in several and removing a student from the classroom keeps the history. Both cascade from the classroom. See D-41.
 
-These are the classroom's groups (D-158). `content.categories.public_name` is the name the group's leader chose for everyone to see (unique per classroom, case-insensitive). `content.enrolment_categories.role` is `member`, `leader` (at most one a group) or `assistant`; `self_joined` marks a group the student chose. `content.group_policy` (one row a classroom) says whether students may choose groups, between `opens_at` and `closes_at`, at most `max_per_student` each, and at most `max_size` to a group. Quiz teams, poll groups and tutoring breakouts made from them take the public name, and the leader becomes the captain. The class report's class groups are these groups.
+These are the classroom's groups (D-158). `content.categories.public_name` is the name the group's leader chose for everyone to see (unique per classroom and purpose, case-insensitive). `content.enrolment_categories.role` is `member`, `leader` (at most one a group) or `assistant`; `self_joined` marks a group the student chose. `content.group_policy` (one row a classroom) says whether students may choose groups, between `opens_at` and `closes_at`, at most `max_per_student` each, and at most `max_size` to a group. Quiz teams, poll groups and tutoring breakouts made from them take the public name, and the leader becomes the captain. The class report's class groups are these groups.
+
+Groups are kept by purpose (D-192). `content.group_sets` is a purpose of the classroom ("Lab work"), and `content.categories.set_id` puts a group under one; none is the general groups. `content.group_set_topics` attaches a purpose to topics: activities there are offered its groups first. Any number of activities can use the same purpose (`group_set_id` on offline assignments and presentation tasks; polls, quiz teams and tutoring breakouts copy its groups when made).
 
 ## Polls
 

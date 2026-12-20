@@ -8,20 +8,23 @@
 	import { fmtBytes } from '../staff';
 	import Icon from '../ui/Icon.svelte';
 	import { toast } from '../ui/toast.svelte';
+	import TeacherPicker from './TeacherPicker.svelte';
 
 	type Installed = { name: string; size: number; family?: string; parameters?: string; modified_at: string };
-	type State = { enabled: boolean; base_url: string; models: string[]; default_model: string; for_everyone: boolean; updated_at?: string; reachable: boolean; error?: string; installed: Installed[] };
+	type State = { enabled: boolean; base_url: string; models: string[]; default_model: string; for_everyone: boolean; selected_only: boolean; teachers: { id: string; name: string; email: string }[]; updated_at?: string; reachable: boolean; error?: string; installed: Installed[] };
 	type Test = { ok: boolean; error?: string; seconds: number; score: number };
 
 	let st = $state<State | null>(null);
-	let f = $state({ enabled: false, base_url: 'http://127.0.0.1:11434', models: [] as string[], default_model: '', for_everyone: false });
+	let f = $state({ enabled: false, base_url: 'http://127.0.0.1:11434', models: [] as string[], default_model: '', for_everyone: false, selected_only: false });
+	let teachers = $state<State['teachers']>([]); // those who may use it, when not everyone (D-194)
 	let errors = $state<Record<string, string>>({});
 	let busy = $state(false);
 	let tests = $state<Record<string, Test | 'running'>>({});
 
 	async function load() {
 		st = await api.get<State>('/api/admin/ai/local');
-		f = { enabled: st.enabled, base_url: st.base_url || 'http://127.0.0.1:11434', models: [...st.models], default_model: st.default_model, for_everyone: st.for_everyone };
+		f = { enabled: st.enabled, base_url: st.base_url || 'http://127.0.0.1:11434', models: [...st.models], default_model: st.default_model, for_everyone: st.for_everyone, selected_only: st.selected_only };
+		teachers = st.teachers ?? [];
 	}
 	load();
 
@@ -40,8 +43,9 @@
 		busy = true;
 		errors = {};
 		try {
-			st = await api.put<State>('/api/admin/ai/local', f);
-			f = { enabled: st.enabled, base_url: st.base_url, models: [...st.models], default_model: st.default_model, for_everyone: st.for_everyone };
+			st = await api.put<State>('/api/admin/ai/local', { ...f, teacher_ids: teachers.map((t) => t.id) });
+			f = { enabled: st.enabled, base_url: st.base_url, models: [...st.models], default_model: st.default_model, for_everyone: st.for_everyone, selected_only: st.selected_only };
+		teachers = st.teachers ?? [];
 			toast(st.reachable ? tr("Saved") : tr("Saved, but the server didn’t answer: see below"), st.reachable ? 'success' : 'warning');
 		} catch (err) {
 			if (err instanceof ApiError) {
@@ -92,6 +96,18 @@
 			{/if}
 		{/if}
 
+		{#if st}
+			<fieldset class="vstack gap-2">
+				<legend class="small font-semibold">{tr("Who may use it")}</legend>
+				<label class="flex items-center gap-2"><input type="radio" class="radio radio-sm" name="ai-who" value={false} bind:group={f.selected_only} />{tr("Every teacher")}</label>
+				<label class="flex items-center gap-2"><input type="radio" class="radio radio-sm" name="ai-who" value={true} bind:group={f.selected_only} />{tr("Only the teachers I choose")}</label>
+				{#if f.selected_only}
+					<TeacherPicker bind:value={teachers} />
+					<p class="m-0 small muted">{tr("Other teachers don’t see these models. If they used them before, their written answers wait for them to mark, or for a key of their own. Takes effect when you save.")}</p>
+				{/if}
+			</fieldset>
+		{/if}
+
 		{#if st?.installed.length}
 			<fieldset class="vstack gap-2">
 				<legend class="small font-semibold">{tr("Models teachers may use")}</legend>
@@ -121,12 +137,12 @@
 			</fieldset>
 			<label class="flex items-start gap-2">
 				<input type="checkbox" class="checkbox checkbox-sm mt-0.5" bind:checked={f.for_everyone} />
-				<span><span class="font-semibold">{tr("Teachers without a key of their own mark with the default")}</span><br /><span class="small muted">{tr("AI marking then works for every teacher with no set-up. A teacher's own key, when they add one, comes first.")}</span></span>
+				<span><span class="font-semibold">{tr("Teachers without a key of their own mark with the default")}</span><br /><span class="small muted">{tr("AI marking then works with no set-up for every teacher who may use this server. A teacher's own key, when they add one, comes first.")}</span></span>
 			</label>
-			<div><button class="btn btn-primary" disabled={busy}>{tr("Save")}</button></div>
 		{:else if st?.reachable}
 			<p class="m-0 small muted">{tr("No models yet. On the server, run")} <code>ollama pull llama3.2:3b</code>{tr(", then Save and check again.")}</p>
 		{/if}
+		<div><button class="btn btn-primary" disabled={busy}>{tr("Save")}</button></div>
 		{#if st?.updated_at}<p class="m-0 small muted">{tr("Last changed {0}.", [new Date(st.updated_at).toLocaleString(localeTag())])}</p>{/if}
 	</form>
 	{#if choosable.length && f.enabled}

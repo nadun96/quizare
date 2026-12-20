@@ -7,6 +7,8 @@
 	import Icon from '../ui/Icon.svelte';
 	import { hrefOf, kindOf, KINDS, matches, type Assessment } from './assessments';
 
+	import { presentUrl } from './standings';
+
 	let { classroomId }: { classroomId: string } = $props();
 	let list = $state<Assessment[] | null>(null);
 	let kind = $state('');
@@ -29,6 +31,7 @@
 			{#each KINDS.filter((k) => counts[k.v]) as k (k.v)}<button class="btn btn-sm join-item" class:btn-primary={kind === k.v} onclick={() => (kind = k.v)}>{tr(k.label)} ({counts[k.v]})</button>{/each}
 		</div>
 		<label class="flex items-center gap-2 small"><input type="checkbox" class="checkbox checkbox-sm" bind:checked={archived} />{tr("Show archived")}</label>
+		<a class="btn btn-sm ml-auto" href={presentUrl(classroomId)}><Icon name="trophy" size={15} />{tr("Present group results")}</a>
 	</div>
 	<div class="card card-border bg-base-100 shadow-sm table-wrap">
 		<table class="table table-sm">

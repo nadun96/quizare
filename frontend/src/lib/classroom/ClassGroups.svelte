@@ -3,7 +3,8 @@
 	// A classroom's groups (D-158): make them, put students in them (a student
 	// can be in several), choose each group's leader and assistant leaders, and
 	// let students choose their own groups for a time. Quizzes, polls,
-	// tutoring and the class report use these groups.
+	// tutoring and the class report use these groups. They are kept by purpose
+	// (D-192): the general ones, then those made for "Lab work" and so on.
 	import { api, ApiError } from '$lib/api';
 	import { fromLocalInput, toLocalInput } from '$lib/tutorial/tutorial';
 	import { confirmDialog, promptDialog } from '$lib/ui/dialog.svelte';
@@ -14,10 +15,12 @@
 	import { toast } from '$lib/ui/toast.svelte';
 	import GroupSetBar from './GroupSetBar.svelte';
 	import GroupSetForm from './GroupSetForm.svelte';
+	import ShareOut from './ShareOut.svelte';
+	import { presentUrl } from './standings';
 	import StudentPicker from './StudentPicker.svelte';
-	import { byRole, policyState, ROLES, shareOut, ungrouped, type ClassGroup, type GroupPerson, type GroupsView, type Role } from './groups';
+	import { byRole, policyState, ROLES, ungrouped, type ClassGroup, type GroupPerson, type GroupsView, type Role } from './groups';
 
-	let { classroomId }: { classroomId: string } = $props();
+	let { classroomId, purpose = '' }: { classroomId: string; purpose?: string } = $props();
 	let view = $state<GroupsView | null>(null);
 	let busy = $state(false);
 	let newName = $state('');
@@ -37,9 +40,30 @@
 	let maxSize = $state<number | null>(null);
 
 	const base = $derived(`/api/teacher/classrooms/${classroomId}`);
-	// The course's own groups; those made for an assessment (D-187) are listed under them.
-	const own = $derived((view?.groups ?? []).filter((g) => !g.set_id));
+	// The purpose being looked at; '' is the general groups.
+	// svelte-ignore state_referenced_locally
+	let picked = $state(purpose);
+	const set = $derived(view?.sets.find((s) => s.id === picked));
+	const at = $derived(set?.id ?? '');
+	const under = (id: string) => (view?.groups ?? []).filter((g) => (g.set_id ?? '') === id);
+	const own = $derived(under(at));
 	let makingSet = $state(false);
+	let copyOf = $state<string | undefined>(undefined);
+	let moving = $state<string | null>(null); // the group being put under another purpose
+	function newPurpose(from?: string) {
+		copyOf = from;
+		makingSet = true;
+	}
+	function show(id: string) {
+		picked = id;
+		q = '';
+		picking = moving = null;
+		randomOpen = makingSet = sharing = false;
+	}
+	function move(g: ClassGroup, to: string) {
+		moving = null;
+		run(() => api.patch(`/api/teacher/categories/${g.id}`, { set_id: to }), tr("{0} moved to {1}", [g.name, view?.sets.find((s) => s.id === to)?.name ?? tr("General groups")]));
+	}
 	const loose = $derived(view ? ungrouped(view.students, own) : []);
 	const phase = $derived(view ? policyState(view.policy) : 'off');
 	const needle = $derived(q.trim().toLowerCase());
@@ -94,7 +118,7 @@
 		const name = newName.trim();
 		if (!name) return;
 		run(async () => {
-			await api.post(`${base}/categories`, { name });
+			await api.post(`${base}/categories`, { name, set_id: at });
 			newName = '';
 		}, tr("Group “{0}” made", [name]));
 	}
@@ -109,7 +133,7 @@
 		const ok = await confirmDialog({ title: tr("Delete “{0}”?", [g.name]), body: tr("Its students stay in the classroom and in their other groups."), confirm: tr("Delete group"), danger: true });
 		if (ok) run(() => api.del(`/api/teacher/categories/${g.id}`), tr("Deleted"));
 	}
-	/** The groups each student is in, among those that go with this one: the course's own, or its assessment's. */
+	/** The groups each student is in, among those under the same purpose. */
 	function groupsOf(g: ClassGroup) {
 		const out = new Map<string, string[]>();
 		for (const x of view?.groups ?? []) if ((x.set_id ?? '') === (g.set_id ?? '')) for (const p of x.people) out.set(p.user_id, [...(out.get(p.user_id) ?? []), x.name]);
@@ -130,14 +154,13 @@
 	function clearName(g: ClassGroup) {
 		run(() => api.del(`/api/teacher/categories/${g.id}/public-name`), tr("Back to “{0}”", [g.name]));
 	}
-	async function share() {
-		if (!view || !own.length || !loose.length) return;
-		const ok = await confirmDialog({ title: tr("Share out {0} students?", [loose.length]), body: tr("Students in no group go at random to the smallest groups, so the groups end up even."), confirm: tr("Share out") });
-		if (!ok) return;
-		const plan = shareOut(own.map((g) => ({ id: g.id, size: g.members })), loose.map((s) => s.enrolment_id!));
+	let sharing = $state(false);
+	function share(body: { set_id: string; who: string; keep_leaders: boolean; balance: boolean }) {
 		run(async () => {
-			for (const [id, ens] of plan) if (ens.length) await api.post(`/api/teacher/categories/${id}/members`, { enrolment_ids: ens, assigned: true });
-		}, tr("Shared out"));
+			const r = await api.post<{ placed: number }>(`${base}/groups/share`, body);
+			show(body.set_id);
+			toast(r.placed === 1 ? tr("1 student shared out") : tr("{0} students shared out", [r.placed]));
+		});
 	}
 	function savePolicy(e: SubmitEvent) {
 		e.preventDefault();
@@ -160,9 +183,20 @@
 			<span class="badge badge-ghost tabular" title={tr("Students")}>{g.members}{#if most(g)}/{most(g)}{/if}</span>
 			<RowMenu hint={tr("More actions for {0}", [g.name])} actions={[
 				{ label: 'Rename', icon: 'pencil', onclick: () => rename(g) },
+				...(view?.sets.length ? [{ label: 'Move to another purpose', icon: 'arrow-right' as const, onclick: () => (moving = g.id) }] : []),
 				{ label: 'Delete group', icon: 'trash', danger: true, onclick: () => remove(g) }
 			]} />
 		</div>
+		{#if moving === g.id}
+			<div class="flex gap-1">
+				<select class="select select-sm grow min-w-0" value="-" disabled={busy} aria-label={tr("Move {0} to", [g.name])} onchange={(e) => move(g, e.currentTarget.value)}>
+					<option value="-" disabled>{tr("Move to…")}</option>
+					{#if g.set_id}<option value="">{tr("General groups")}</option>{/if}
+					{#each (view?.sets ?? []).filter((s) => s.id !== g.set_id) as s (s.id)}<option value={s.id}>{s.name}</option>{/each}
+				</select>
+				<button class="btn btn-ghost btn-sm" onclick={() => (moving = null)}>{tr("Cancel")}</button>
+			</div>
+		{/if}
 		<div class="flex gap-1" role="radiogroup" aria-label={tr("Colour of {0}", [g.name])}>
 			{#each [1, 2, 3, 4, 5, 6, 7, 8] as c (c)}
 				<button class="swatch" class:on={c === g.color} style:background="var(--cat-{c})" role="radio" aria-checked={c === g.color} aria-label={tr("Colour {0}", [c])} disabled={busy} onclick={() => c !== g.color && recolor(g, c)}></button>
@@ -194,8 +228,32 @@
 	<Skeleton lines={4} />
 {:else}
 	<div class="vstack">
-		<p class="m-0 small muted">{tr("Groups belong to the classroom. A student can be in several. Quizzes, polls and tutoring can play group against group, with each group’s leader as its captain, and the class report gives each group its marks.")}</p>
+		<p class="m-0 small muted">{tr("Keep groups by what they are for: lab work, a field trip, a debate. A student can have a different group for each. Assignments, presentations, quizzes, polls and tutoring can use any of them, again and again, and the class report gives each group its marks.")}</p>
 
+		<div class="flex flex-wrap items-center gap-2" role="group" aria-label={tr("Purposes")}>
+			<button class="btn btn-sm" class:btn-primary={!at && !needle} aria-pressed={!at && !needle} onclick={() => show('')}>{tr("General groups")} <span class="tabular opacity-70">{under('').length}</span></button>
+			{#each view.sets as s (s.id)}
+				<button class="btn btn-sm h-auto min-h-8 max-w-full" class:btn-primary={at === s.id && !needle} aria-pressed={at === s.id && !needle} onclick={() => show(s.id)}><span class="break-words min-w-0">{s.name}</span> <span class="tabular opacity-70">{s.groups}</span></button>
+			{/each}
+			<button class="btn btn-sm btn-dash" aria-expanded={makingSet} onclick={() => (makingSet ? (makingSet = false) : newPurpose())}><Icon name="plus" size={14} />{tr("New purpose")}</button>
+			<span class="grow"></span>
+			{#if view.groups.length}<input class="input input-sm w-full sm:w-56" type="search" bind:value={q} placeholder={tr("Group or student")} aria-label={tr("Search groups")} />{/if}
+		</div>
+		{#if makingSet}{#key copyOf}<GroupSetForm {classroomId} sets={view.sets} {copyOf} oncancel={() => (makingSet = false)} onmade={(s) => { show(s.id); run(async () => {}, tr("The groups are made")); }} />{/key}{/if}
+
+		{#if needle}
+			{#each [{ id: '', name: tr("General groups") }, ...view.sets] as x (x.id)}
+				{@const gs = shown.filter((g) => (g.set_id ?? '') === x.id)}
+				{#if gs.length}
+					<section class="vstack gap-3 mt-2" aria-label={x.name}>
+						<h2 class="m-0 text-base">{x.name}</h2>
+						<div class="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">{#each gs as g (g.id)}{@render card(g)}{/each}</div>
+					</section>
+				{/if}
+			{/each}
+			{#if !shown.length}<p class="muted small m-0">{tr("No group matches.")}</p>{/if}
+		{:else}
+		{#if set}{#key set.id}<GroupSetBar {set} students={view.students.length} {busy} {run} oncopy={() => newPurpose(at)} />{/key}{:else}
 		<form class="card card-border bg-base-100 p-4 vstack gap-3" onsubmit={savePolicy} aria-label={tr("Students choosing groups")}>
 			<div class="flex flex-wrap items-center gap-2">
 				<h2 class="m-0 text-base grow">{tr("Students choosing groups")}</h2>
@@ -216,20 +274,20 @@
 			{/if}
 			<div><button class="btn btn-primary btn-sm" disabled={busy}>{tr("Save")}</button></div>
 		</form>
+		{/if}
 
 		<div class="flex flex-wrap items-center gap-2">
 			<form class="flex items-center gap-1" onsubmit={create}>
 				<input class="input input-sm w-48" bind:value={newName} maxlength="60" placeholder={tr("New group")} aria-label={tr("New group name")} />
 				<button class="btn btn-sm" disabled={busy || !newName.trim()}><Icon name="plus" size={14} />{tr("Add group")}</button>
 			</form>
-			<button class="btn btn-sm" disabled={busy || !own.length || !loose.length} onclick={share}><Icon name="shuffle" size={15} />{tr("Share out students in no group")}</button>
-			<button class="btn btn-sm" aria-expanded={randomOpen} onclick={() => (randomOpen = !randomOpen)}><Icon name="shuffle" size={15} />{tr("Random groups")}</button>
-			<button class="btn btn-sm" aria-expanded={makingSet} onclick={() => (makingSet = !makingSet)}><Icon name="plus" size={14} />{tr("Groups for an assessment")}</button>
-			<span class="grow"></span>
-			{#if view.groups.length}<input class="input input-sm w-full sm:w-56" type="search" bind:value={q} placeholder={tr("Group or student")} aria-label={tr("Search groups")} />{/if}
+			<button class="btn btn-sm" aria-expanded={sharing} disabled={busy || !view.groups.length} onclick={() => (sharing = !sharing)}><Icon name="shuffle" size={15} />{tr("Share out students")}</button>
+			{#if !set}<button class="btn btn-sm" aria-expanded={randomOpen} onclick={() => (randomOpen = !randomOpen)}><Icon name="shuffle" size={15} />{tr("Random groups")}</button>{/if}
+			{#if !set && own.length}<button class="btn btn-sm" onclick={() => newPurpose('')}><Icon name="copy" size={14} />{tr("Copy for another purpose")}</button>{/if}
+			{#if own.length}<a class="btn btn-sm" href={presentUrl(classroomId, at)}><Icon name="trophy" size={15} />{tr("Present results")}</a>{/if}
 		</div>
-		{#if makingSet}<GroupSetForm {classroomId} oncancel={() => (makingSet = false)} onmade={() => { makingSet = false; run(async () => {}, tr("The groups are made")); }} />{/if}
-		{#if randomOpen}
+		{#if sharing}{#key at}<ShareOut {view} {at} {busy} onshare={share} oncancel={() => (sharing = false)} />{/key}{/if}
+		{#if randomOpen && !set}
 			<form class="card card-border bg-base-100 p-4 vstack gap-3" onsubmit={makeRandom} aria-label={tr("Random groups")}>
 				<p class="m-0 small muted">{tr("Makes new groups and shares all {0} students among them at random. Students keep their other groups. Those who don’t fit stay out for you to place; you can move anyone afterwards, past the limit.", [view.students.length])}</p>
 				<div class="flex flex-wrap items-end gap-3">
@@ -242,29 +300,20 @@
 				<div class="flex gap-2"><button class="btn btn-primary btn-sm" disabled={busy}>{tr("Make the groups")}</button><button type="button" class="btn btn-ghost btn-sm" onclick={() => (randomOpen = false)}>{tr("Cancel")}</button></div>
 			</form>
 		{/if}
-		{#if loose.length && own.length}
+		{#if loose.length && own.length && set?.phase !== 'joining'}
 			<details class="small">
 				<summary class="cursor-pointer text-warning">{loose.length === 1 ? tr("1 student is in no group") : tr("{0} students are in no group", [loose.length])}</summary>
 				<p class="m-0 mt-1 muted">{loose.map((s) => s.name).join(', ')}</p>
 			</details>
 		{/if}
 
-		{#if !view.groups.length}
+		{#if !own.length}
 			<div class="card card-border bg-base-100"><EmptyState icon="users" title={tr("No groups yet")}>{tr("Add a group, then put students in it, or let students choose.")}</EmptyState></div>
 		{:else}
 			<div class="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
-				{#each shown.filter((g) => !g.set_id) as g (g.id)}{@render card(g)}{/each}
+				{#each own as g (g.id)}{@render card(g)}{/each}
 			</div>
-			{#each view.sets as x (x.id)}
-				{@const gs = shown.filter((g) => g.set_id === x.id)}
-				{#if gs.length}
-					<section class="vstack gap-3 mt-2" aria-label={x.name}>
-						<GroupSetBar set={x} students={view.students.length} {busy} {run} />
-						<div class="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">{#each gs as g (g.id)}{@render card(g)}{/each}</div>
-					</section>
-				{/if}
-			{/each}
-			{#if !shown.length}<p class="muted small m-0">{tr("No group matches.")}</p>{/if}
+		{/if}
 		{/if}
 	</div>
 {/if}

@@ -124,12 +124,17 @@ type Category struct {
 
 // Categories lists a classroom's categories with their students, for
 // forming breakout groups (TS-FR-50); teacherID must teach the classroom.
-func (c *Client) Categories(ctx context.Context, classroomID, teacherID string) ([]Category, error) {
+// setID is the purpose whose groups to use (D-192); "" is the general ones.
+func (c *Client) Categories(ctx context.Context, classroomID, teacherID, setID string) ([]Category, error) {
 	token, err := c.keys.ServiceToken()
 	if err != nil {
 		return nil, err
 	}
-	body, _ := json.Marshal(map[string]string{"classroom_id": classroomID, "teacher_id": teacherID})
+	ask := map[string]string{"classroom_id": classroomID, "teacher_id": teacherID}
+	if setID != "" { // a platform from before D-192 refuses the field
+		ask["set_id"] = setID
+	}
+	body, _ := json.Marshal(ask)
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.base+"/internal/tutoring/categories", bytes.NewReader(body))
 	if err != nil {
 		return nil, err

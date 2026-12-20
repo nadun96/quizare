@@ -330,18 +330,20 @@ type GroupOfMine struct {
 	Role        string        `json:"role"`
 	ClassroomID string        `json:"classroom_id"`
 	Classroom   string        `json:"classroom"`
+	Purpose     string        `json:"purpose"` // what the group is for (D-192); "": the course in general
 	Members     []GroupMember `json:"members"`
 }
 
 // AllMyGroups lists the groups a student is in, in every course they're
 // active in, each with who else is.
 func (s *Service) AllMyGroups(ctx context.Context, userID string) ([]GroupOfMine, error) {
-	rows, err := s.pool.Query(ctx, `SELECT c.id::text, coalesce(c.public_name, c.name), c.color, ec.role, cl.id::text, cl.name,
+	rows, err := s.pool.Query(ctx, `SELECT c.id::text, coalesce(c.public_name, c.name), c.color, ec.role, cl.id::text, cl.name, coalesce(gs.name, ''),
 			o.user_id::text, coalesce(u.name, ''), oc.role
 		FROM content.enrolments e
 		JOIN content.classrooms cl ON cl.id = e.classroom_id AND cl.archived_at IS NULL
 		JOIN content.enrolment_categories ec ON ec.enrolment_id = e.id
 		JOIN content.categories c ON c.id = ec.category_id
+		LEFT JOIN content.group_sets gs ON gs.id = c.set_id
 		JOIN content.enrolment_categories oc ON oc.category_id = c.id
 		JOIN content.enrolments o ON o.id = oc.enrolment_id AND o.status = 'active'
 		LEFT JOIN auth.users u ON u.id = o.user_id
@@ -355,7 +357,7 @@ func (s *Service) AllMyGroups(ctx context.Context, userID string) ([]GroupOfMine
 	for rows.Next() {
 		var g GroupOfMine
 		var m GroupMember
-		if err := rows.Scan(&g.ID, &g.Name, &g.Color, &g.Role, &g.ClassroomID, &g.Classroom, &m.UserID, &m.Name, &m.Role); err != nil {
+		if err := rows.Scan(&g.ID, &g.Name, &g.Color, &g.Role, &g.ClassroomID, &g.Classroom, &g.Purpose, &m.UserID, &m.Name, &m.Role); err != nil {
 			return nil, err
 		}
 		if n := len(out); n == 0 || out[n-1].ID != g.ID {
@@ -470,7 +472,7 @@ func (s *Service) SetPublicName(ctx context.Context, userID, categoryID, name st
 	}
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		var clash bool
-		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM content.categories WHERE classroom_id=$1 AND id<>$2 AND (lower(name)=lower($3) OR lower(public_name)=lower($3)))`, c.ClassroomID, categoryID, name).Scan(&clash); err != nil {
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM content.categories WHERE classroom_id=$1 AND id<>$2 AND set_id IS NOT DISTINCT FROM $4::uuid AND (lower(name)=lower($3) OR lower(public_name)=lower($3)))`, c.ClassroomID, categoryID, name, c.SetID).Scan(&clash); err != nil {
 			return err
 		}
 		if clash {

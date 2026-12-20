@@ -5,7 +5,9 @@
 	// speak to all groups, and decide what students may do in groups.
 	// Making, opening, closing and the settings are the lead teacher's.
 	import { onMount } from 'svelte';
-	import { ApiError } from '../api';
+	import { api, ApiError } from '../api';
+	import type { GroupSet } from '../classroom/groupsets';
+	import SetOptions from '../classroom/SetOptions.svelte';
 	import { confirmDialog, promptDialog } from '../ui/dialog.svelte';
 	import { toast } from '../ui/toast.svelte';
 	import { count } from '../words';
@@ -26,6 +28,13 @@
 
 	let mode = $state<'random' | 'size' | 'categories' | 'choose' | 'empty'>('random');
 	let n = $state(4);
+	// Whose groups: the general ones or a purpose's (D-192).
+	let sets = $state<GroupSet[]>([]);
+	let setId = $state('');
+	const course = $derived(s.classroom_id);
+	$effect(() => {
+		if (mode === 'categories') api.get<{ sets: GroupSet[] }>(`/api/teacher/classrooms/${course}/group-sets`).then((r) => (sets = r.sets ?? []), () => {});
+	});
 	let announce = $state('');
 	let now = $state(Date.now());
 	onMount(() => {
@@ -48,7 +57,7 @@
 		const body =
 			mode === 'size' ? { mode: 'random', size: n }
 			: mode === 'empty' ? { mode: 'manual', groups: Array.from({ length: n }, (_, i) => ({ name: `Group ${i + 1}`, user_ids: [] })) }
-			: mode === 'categories' ? { mode }
+			: mode === 'categories' ? { mode, ...(setId ? { set_id: setId } : {}) }
 			: { mode, count: n };
 		await act(() => client.put(path + '/groups', body), 'Groups made');
 	}
@@ -108,11 +117,13 @@
 			<select id="g-mode" class="select select-sm" bind:value={mode}>
 				<option value="random">{tr("At random: number of groups")}</option>
 				<option value="size">{tr("At random: students per group")}</option>
-				<option value="categories">{tr("From the classroom’s categories")}</option>
+				<option value="categories">{tr("From the course’s groups")}</option>
 				<option value="choose">{tr("Students choose: number of groups")}</option>
 				<option value="empty">{tr("Empty groups: I place students")}</option>
 			</select>
-			{#if mode !== 'categories'}
+			{#if mode === 'categories'}
+				{#if sets.length}<select class="select select-sm" bind:value={setId} aria-label={tr("Which groups")}><SetOptions {sets} /></select>{/if}
+			{:else}
 				<label class="small flex items-center gap-2">{mode === 'size' ? tr("Students per group") : tr("Groups")}
 					<input class="input input-sm w-20" type="number" min="1" max="50" bind:value={n} /></label>
 			{/if}

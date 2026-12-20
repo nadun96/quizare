@@ -20,7 +20,7 @@
 	import SortHeader from './ui/SortHeader.svelte';
 
 	export type Enrolment = { gender?: string; number_bad?: boolean; id: string; user_id?: string; student_name: string; student_email: string; student_avatar?: string; student_number: string | null; status: string; created_at: string; categories?: string[] };
-	export type Category = { id: string; classroom_id: string; name: string; color: number; position: number; members: number };
+	export type Category = { id: string; classroom_id: string; name: string; color: number; position: number; members: number; purpose?: string };
 
 	let {
 		classroomId,
@@ -203,7 +203,7 @@
 			{#each categories as c (c.id)}
 				<span class="chip-wrap" animate:flip={{ duration: flipMs() }}>
 					<button class="chip btn btn-sm rounded-full" class:btn-primary={filter === c.id} class:btn-soft={filter === c.id} aria-pressed={filter === c.id} onclick={() => setFilter(filter === c.id ? null : c.id)}>
-						<span class="dot" style:background="var(--cat-{c.color})" aria-hidden="true"></span>{c.name} <span class="muted tabular">{c.members}</span>
+						<span class="dot" style:background="var(--cat-{c.color})" aria-hidden="true"></span>{c.name}{#if c.purpose}<span class="muted font-normal">· {c.purpose}</span>{/if} <span class="muted tabular">{c.members}</span>
 					</button>
 					<IconBtn icon="pencil" label={tr("Edit")} hint={tr("Edit {0}", [c.name])} class="btn-ghost btn-xs" size={13} onclick={() => (editing = { ...c })} />
 				</span>
@@ -268,7 +268,7 @@
 			{#if selectedWaiting.length}<button class="btn btn-sm btn-primary" onclick={() => decide(true, selectedWaiting)}>{tr("Approve {0}", [selectedWaiting.length])}</button>{/if}
 			<select class="select select-sm w-auto" bind:value={target} aria-label={tr("Group")}>
 				<option value="">{tr("Group…")}</option>
-				{#each categories as c (c.id)}<option value={c.id}>{c.name}</option>{/each}
+				{#each categories as c (c.id)}<option value={c.id}>{c.purpose ? `${c.name} (${c.purpose})` : c.name}</option>{/each}
 			</select>
 			<button class="btn btn-sm btn-primary" disabled={!target} onclick={() => assign(true)}>{tr("Add to")}</button>
 			<button class="btn btn-sm" disabled={!target} onclick={() => assign(false)}>{tr("Remove from")}</button>
@@ -303,7 +303,7 @@
 									{#each en.categories ?? [] as cid (cid)}
 										{@const c = byId[cid]}
 										{#if c}
-											<span class="badge badge-soft gap-1 pr-0.5"><span class="dot" style:background="var(--cat-{c.color})" aria-hidden="true"></span>{c.name}<button class="btn btn-ghost btn-xs btn-circle" aria-label={tr("Remove {0} from {1}", [en.student_name, c.name])} onclick={() => untag(en, c)}><Icon name="x" size={11} /></button></span>
+											<span class="badge badge-soft gap-1 pr-0.5"><span class="dot" style:background="var(--cat-{c.color})" aria-hidden="true"></span>{c.name}{#if c.purpose}<span class="muted">· {c.purpose}</span>{/if}<button class="btn btn-ghost btn-xs btn-circle" aria-label={tr("Remove {0} from {1}", [en.student_name, c.name])} onclick={() => untag(en, c)}><Icon name="x" size={11} /></button></span>
 										{/if}
 									{/each}
 								</div>

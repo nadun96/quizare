@@ -62,7 +62,7 @@ func (s *Service) LocalAdminRoutes(r chi.Router, a *auth.Service) {
 			return nil
 		}))
 		r.Method("PUT", "/", httpx.Handler(func(w http.ResponseWriter, r *http.Request) error {
-			var in Local
+			var in LocalInput
 			if err := httpx.Decode(w, r, &in); err != nil {
 				return err
 			}
@@ -93,7 +93,7 @@ func (s *Service) LocalAdminRoutes(r chi.Router, a *auth.Service) {
 // LocalTeacherRoutes mounts GET /api/teacher/llm-local: the school's models a teacher can pick.
 func (s *Service) LocalTeacherRoutes(r chi.Router) {
 	r.Method("GET", "/llm-local", httpx.Handler(func(w http.ResponseWriter, r *http.Request) error {
-		out, err := s.ForTeachers(r.Context())
+		out, err := s.ForTeachers(r.Context(), uid(r))
 		if err != nil {
 			return err
 		}

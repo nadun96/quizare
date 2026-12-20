@@ -3,6 +3,8 @@
 	// Teams in a live session (V2-06, V2-07, D-44): form them, move students,
 	// pick captains, and follow the standings as members finish.
 	import { api, ApiError } from './api';
+	import { suggested, type GroupSet } from './classroom/groupsets';
+	import SetOptions from './classroom/SetOptions.svelte';
 	import Icon from './ui/Icon.svelte';
 	import IconBtn from './ui/IconBtn.svelte';
 	import { confirmDialog, promptDialog } from './ui/dialog.svelte';
@@ -10,7 +12,7 @@
 	import { toast } from './ui/toast.svelte';
 	import type { TeamMember, TeamStanding, TeamsView } from './types';
 
-	let { sessionId, classroomId = null, version = 0, ended = false }: { sessionId: string; classroomId?: string | null; version?: number; ended?: boolean } = $props();
+	let { sessionId, classroomId = null, quizId = '', version = 0, ended = false }: { sessionId: string; classroomId?: string | null; quizId?: string; version?: number; ended?: boolean } = $props();
 
 	let view = $state<TeamsView | null>(null);
 	let standings = $state<TeamStanding[]>([]);
@@ -20,11 +22,20 @@
 	let most = $state<number | null>(null);
 	let balance = $state(true);
 	let busy = $state(false);
-	// Groups made for an assessment can be used instead of the course's own (D-187).
-	let sets = $state<{ id: string; name: string }[]>([]);
+	// Any purpose's groups can be used (D-187, D-192); the topic's are suggested.
+	let sets = $state<GroupSet[]>([]);
 	let setId = $state('');
+	let topicId = $state<string | null>(null); // the quiz's
+	const quiz = $derived(quizId);
 	$effect(() => {
-		if (classroomId) api.get<{ sets: { id: string; name: string }[] }>(`/api/teacher/classrooms/${classroomId}/group-sets`).then((r) => (sets = r.sets ?? []), () => {});
+		if (quiz) api.get<{ topic_id: string | null }>('/api/teacher/quizzes/' + quiz).then((q) => (topicId = q.topic_id), () => {});
+	});
+	const course = $derived(classroomId); // once a course, though the page around it keeps reloading
+	$effect(() => {
+		if (course) api.get<{ sets: GroupSet[] }>(`/api/teacher/classrooms/${course}/group-sets`).then((r) => (sets = r.sets ?? []), () => {});
+	});
+	$effect(() => {
+		setId = suggested(sets, topicId) ?? '';
 	});
 
 	async function load() {
@@ -126,7 +137,7 @@
 			<div class="w-28"><label for="st-max">{tr("Most a team")}</label><input id="st-max" class="input input-sm w-full" type="number" min="1" max="1000" placeholder={tr("No limit")} bind:value={most} /></div>
 			<label class="m-0 flex items-center gap-2 font-normal small pb-1"><input type="checkbox" class="checkbox checkbox-sm" bind:checked={balance} />{tr("Spread genders evenly")}</label>
 			<button class="btn btn-sm btn-primary" disabled={busy} onclick={() => generate('random')}><Icon name="shuffle" size={14} />{tr("Random teams")}</button>
-			{#if sets.length}<select class="select select-sm w-auto max-w-48" bind:value={setId} aria-label={tr("Which groups")}><option value="">{tr("The course’s groups")}</option>{#each sets as s (s.id)}<option value={s.id}>{s.name}</option>{/each}</select>{/if}<button class="btn btn-sm" disabled={busy} onclick={() => generate('categories')}>{tr("From the course’s groups")}</button>
+			{#if sets.length}<select class="select select-sm w-auto max-w-48" bind:value={setId} aria-label={tr("Which groups")}><SetOptions {sets} {topicId} /></select>{/if}<button class="btn btn-sm" disabled={busy} onclick={() => generate('categories')}>{tr("From the course’s groups")}</button>
 			<button class="btn btn-sm" disabled={busy} onclick={add}><Icon name="plus" size={14} />{tr("Add a team")}</button>
 			<label class="m-0 flex items-center gap-2 font-normal small"><input type="checkbox" class="checkbox checkbox-sm" bind:checked={reassign} />{tr("Also move students who have a team")}</label>
 		</div>
