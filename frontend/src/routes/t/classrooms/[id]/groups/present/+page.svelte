@@ -180,12 +180,12 @@
 			{#if table}
 				<div class="toon-panel overflow-x-auto" in:flyIn>
 					<table class="table table-lg">
-						<thead><tr><th>#</th><th>{tr("Group")}</th>{#each chosen as i (itemKey(i))}<th class="text-right">{i.title}</th>{/each}<th class="text-right">{tr("Average")}</th></tr></thead>
+						<thead><tr><th>#</th><th>{tr("Group")}</th>{#each chosen as i (itemKey(i))}<th class="text-right">{i.title}<span class="block font-normal normal-case">{tr(KIND[i.kind])}</span></th>{/each}<th class="text-right">{tr("Average")}</th></tr></thead>
 						<tbody>
 							{#each all as r (r.key)}
 								<tr>
 									<td class="tabular font-bold">{r.rank}</td>
-									<th scope="row"><span class="gdot" style:background="var(--cat-{r.color})" aria-hidden="true"></span>{r.name}</th>
+									<td class="font-semibold"><span class="gdot" style:background="var(--cat-{r.color})" aria-hidden="true"></span>{r.name}</td>
 									{#each chosen as i (itemKey(i))}{@const m = pctOf(r.key, i)}<td class="text-right tabular" title={m ? `${fmtPoints(m.score)} / ${fmtPoints(m.max)}` : tr("No mark yet")}>{m ? fmtPoints(m.pct) + '%' : '–'}</td>{/each}
 									<td class="text-right tabular font-bold">{fmtPoints(r.score)}%</td>
 								</tr>

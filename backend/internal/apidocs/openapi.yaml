@@ -5099,6 +5099,8 @@ components:
         position: { type: integer }
         members: { type: integer, description: 'Active students in the category' }
         public_name: { type: string, nullable: true, description: "The name its leader chose for everyone to see (D-158)" }
+        set_id: { type: string, format: uuid, description: "The purpose it is under (D-192); left out: the general groups" }
+        purpose: { type: string, description: "That purpose's name, in a course's list" }
     OfflineAssignment:
       type: object
       properties:

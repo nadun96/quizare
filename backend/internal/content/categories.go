@@ -24,6 +24,8 @@ type Category struct {
 	PublicName *string `json:"public_name"`
 	// The purpose it is under (D-187, D-192); none: the course's general groups.
 	SetID *string `json:"set_id,omitempty"`
+	// That purpose's name, when a course's groups are listed.
+	Purpose string `json:"purpose,omitempty"`
 }
 
 // Shown is the name people see: the leader's choice if there is one.
@@ -65,14 +67,14 @@ func (s *Service) ListCategories(ctx context.Context, teacherID, classroomID str
 func (s *Service) categories(ctx context.Context, classroomID string) ([]Category, error) {
 	rows, err := s.pool.Query(ctx, `SELECT c.id, c.classroom_id, c.name, c.color, c.position,
 		(SELECT count(*) FROM content.enrolment_categories ec JOIN content.enrolments e ON e.id=ec.enrolment_id
-		 WHERE ec.category_id=c.id AND e.status='active'), c.public_name, c.set_id
-		FROM content.categories c WHERE c.classroom_id=$1 ORDER BY c.position, lower(c.name)`, classroomID)
+		 WHERE ec.category_id=c.id AND e.status='active'), c.public_name, c.set_id, coalesce(g.name, '')
+		FROM content.categories c LEFT JOIN content.group_sets g ON g.id = c.set_id WHERE c.classroom_id=$1 ORDER BY g.created_at NULLS FIRST, g.id, c.position, lower(c.name)`, classroomID)
 	if err != nil {
 		return nil, err
 	}
 	out, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (Category, error) {
 		var c Category
-		err := r.Scan(&c.ID, &c.ClassroomID, &c.Name, &c.Color, &c.Position, &c.Members, &c.PublicName, &c.SetID)
+		err := r.Scan(&c.ID, &c.ClassroomID, &c.Name, &c.Color, &c.Position, &c.Members, &c.PublicName, &c.SetID, &c.Purpose)
 		return c, err
 	})
 	if out == nil {

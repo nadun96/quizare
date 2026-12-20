@@ -175,11 +175,10 @@ func (s *Service) LocalState(ctx context.Context) (LocalState, error) {
 	if l.BaseURL == "" {
 		return st, nil
 	}
-	st.Installed, err = s.installed(ctx, l.BaseURL)
-	if err != nil {
+	if list, err := s.installed(ctx, l.BaseURL); err != nil {
 		st.Error = err.Error()
 	} else {
-		st.Reachable = true
+		st.Installed, st.Reachable = list, true
 	}
 	return st, nil
 }

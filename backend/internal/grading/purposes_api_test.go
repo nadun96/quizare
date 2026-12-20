@@ -145,6 +145,13 @@ func TestGroupPurposes(t *testing.T) {
 		}
 	}
 
+	// The course's list says which purpose each group is for, general ones first.
+	var cats struct{ Categories []content.Category }
+	teacher.Call("GET", base+"/categories", nil, 200, &cats)
+	if n := len(cats.Categories); cats.Categories[0].Purpose != "" || cats.Categories[n-1].Purpose != "Trip" {
+		t.Fatalf("categories = %+v", cats.Categories)
+	}
+
 	// Students see what each group is for.
 	var mine struct{ Groups []content.GroupOfMine }
 	students[1].Call("GET", "/api/my/groups", nil, 200, &mine)

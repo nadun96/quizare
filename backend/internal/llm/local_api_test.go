@@ -72,6 +72,13 @@ func TestLocalModels(t *testing.T) {
 	if st.Enabled || st.Reachable {
 		t.Fatalf("at first = %+v", st)
 	}
+	// Nothing answers there: it says so, with an empty list of models.
+	down := httptest.NewServer(ollama)
+	down.Close()
+	admin.Call("PUT", "/api/admin/ai/local", map[string]any{"base_url": down.URL}, 200, &st)
+	if st.Reachable || st.Error == "" || st.Installed == nil {
+		t.Fatalf("server down = %+v", st)
+	}
 	admin.Call("PUT", "/api/admin/ai/local", map[string]any{"enabled": true, "base_url": "ftp://10.0.0.1"}, 422, nil)
 	admin.Call("PUT", "/api/admin/ai/local", map[string]any{"enabled": true, "base_url": srv.URL, "models": []string{"llama3.2:3b", "qwen2.5:7b"}, "for_everyone": true}, 422, nil) // no default
 	admin.Call("PUT", "/api/admin/ai/local", map[string]any{"enabled": true, "base_url": srv.URL + "/", "models": []string{"llama3.2:3b", "qwen2.5:7b"}, "default_model": "qwen2.5:7b", "for_everyone": true}, 200, &st)

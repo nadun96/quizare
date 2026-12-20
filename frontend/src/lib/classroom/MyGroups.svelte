@@ -72,7 +72,7 @@
 		{#if mine.length}
 			<div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
 				{#each mine as g (g.id)}
-					<div class="card card-border bg-base-100 p-3 vstack gap-1">
+					<div class="card card-border bg-base-100 p-3 m-0 vstack gap-1">
 						<div class="flex items-center gap-2">
 							<span class="dot" style:background="var(--cat-{g.color})" aria-hidden="true"></span>
 							<span class="font-semibold grow min-w-0 break-words">{g.name}</span>
