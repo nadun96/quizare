@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -19,7 +21,13 @@ import (
 	"github.com/nadun96/quizplatform/internal/platform/httpx"
 )
 
-// Groups for an assessment (D-187). The teacher says how many; students join
+// Purposes (D-192) and the groups under them: "Lab work", "Field trip". They
+// began as groups made for an assessment (D-187); any later activity can use
+// them again, and a purpose can be attached to topics, whose activities are
+// offered its groups first. Groups are filled by hand, copied from another
+// purpose, or made by joining or at random:
+//
+// The teacher says how many; students join
 // by themselves for a time, or are spread at random. When joining is over,
 // whoever has no group is spread at random over the emptiest ones. Then each
 // group gets a leader: its members vote for a time, the teacher chooses, or
@@ -29,6 +37,8 @@ import (
 const (
 	FormingJoin   = "join"
 	FormingRandom = "random"
+	FormingManual = "manual" // filled by hand, or copied from others (D-192)
+	FormingCopy   = "copy"   // asked for only; kept as manual
 
 	LeadersVote    = "vote"
 	LeadersTeacher = "teacher"
@@ -44,7 +54,7 @@ const (
 	maxMinutes   = 30 * 24 * 60
 )
 
-// GroupSet is the groups made for an assessment.
+// GroupSet is a purpose and its groups.
 type GroupSet struct {
 	ID          string     `json:"id"`
 	ClassroomID string     `json:"classroom_id"`
@@ -59,6 +69,8 @@ type GroupSet struct {
 	Waiting     int        `json:"waiting"` // students with no group in it
 	Votes       int        `json:"votes"`   // members who voted
 	CreatedAt   time.Time  `json:"created_at"`
+	Topics      []SetTopic `json:"topics"` // attached to (D-192)
+	Uses        int        `json:"uses"`   // assignments and presentation tasks using it
 
 	balance     bool
 	leadMinutes *int
@@ -66,17 +78,26 @@ type GroupSet struct {
 	ledAt       *time.Time
 }
 
+// SetTopic is a topic a purpose is attached to.
+type SetTopic struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
 const groupSetCols = `SELECT g.id::text, g.classroom_id::text, g.name, g.forming, g.max_size, g.balance, g.join_until, g.placed_at, g.leaders, g.lead_minutes, g.lead_until, g.led_at, g.created_at,
 	(SELECT count(*)::int FROM content.categories c WHERE c.set_id = g.id),
 	(SELECT count(*)::int FROM content.enrolments e WHERE e.classroom_id = g.classroom_id AND e.status = 'active'
 		AND NOT EXISTS (SELECT 1 FROM content.enrolment_categories ec JOIN content.categories c ON c.id = ec.category_id WHERE ec.enrolment_id = e.id AND c.set_id = g.id)),
-	(SELECT count(*)::int FROM content.group_votes v JOIN content.categories c ON c.id = v.category_id WHERE c.set_id = g.id)
+	(SELECT count(*)::int FROM content.group_votes v JOIN content.categories c ON c.id = v.category_id WHERE c.set_id = g.id),
+	(SELECT coalesce(jsonb_agg(jsonb_build_object('id', t.id, 'name', t.name) ORDER BY m.position, t.position, lower(t.name)), '[]') FROM content.group_set_topics x
+		JOIN content.topics t ON t.id = x.topic_id JOIN content.modules m ON m.id = t.module_id WHERE x.set_id = g.id),
+	(SELECT count(*)::int FROM grading.offline_assignments a WHERE a.group_set_id = g.id) + (SELECT count(*)::int FROM grading.pres_tasks p WHERE p.group_set_id = g.id)
 	FROM content.group_sets g`
 
 func scanGroupSet(r pgx.Row) (GroupSet, error) {
 	var g GroupSet
 	err := r.Scan(&g.ID, &g.ClassroomID, &g.Name, &g.Forming, &g.MaxSize, &g.balance, &g.JoinUntil, &g.placedAt, &g.Leaders, &g.leadMinutes, &g.LeadUntil, &g.ledAt, &g.CreatedAt,
-		&g.Groups, &g.Waiting, &g.Votes)
+		&g.Groups, &g.Waiting, &g.Votes, &g.Topics, &g.Uses)
 	switch {
 	case g.placedAt == nil:
 		g.Phase = PhaseJoining
@@ -98,6 +119,9 @@ type GroupSetInput struct {
 	JoinMinutes *int   `json:"join_minutes"` // none: until the teacher closes it
 	Leaders     string `json:"leaders"`
 	LeadMinutes *int   `json:"lead_minutes"` // vote: needed; teacher: then chance decides
+	// copy: the purpose whose groups are copied, with their members; "": the general ones.
+	CopyOf   string   `json:"copy_of"`
+	TopicIDs []string `json:"topic_ids"` // attached to these topics (D-192)
 }
 
 func (in *GroupSetInput) check(students int) map[string]string {
@@ -111,6 +135,14 @@ func (in *GroupSetInput) check(students int) map[string]string {
 	if n := utf8.RuneCountInString(in.Name); n < 1 || n > 50 {
 		bad["name"] = "1 to 50 characters"
 	}
+	if in.Forming == FormingManual || in.Forming == FormingCopy {
+		// Filled already or by the teacher: nothing to join, vote on or limit.
+		in.Leaders, in.JoinMinutes, in.LeadMinutes, in.MaxSize = LeadersNone, nil, nil, nil
+		if in.Forming == FormingManual && (in.Count < 0 || in.Count > maxCategories) {
+			bad["count"] = fmt.Sprintf("up to %d groups", maxCategories)
+		}
+		return bad
+	}
 	if in.Count < 2 || in.Count > maxCategories {
 		bad["count"] = fmt.Sprintf("from 2 to %d groups", maxCategories)
 	}
@@ -123,7 +155,7 @@ func (in *GroupSetInput) check(students int) map[string]string {
 		}
 	}
 	if in.Forming != FormingJoin && in.Forming != FormingRandom {
-		bad["forming"] = "join or random"
+		bad["forming"] = "join, random, manual or copy"
 	}
 	minutes("join_minutes", in.JoinMinutes)
 	switch in.Leaders {
@@ -144,16 +176,16 @@ func (s *Service) CreateGroupSet(ctx context.Context, teacherID, classroomID str
 	if _, err := s.GetClassroom(ctx, teacherID, classroomID); err != nil {
 		return GroupSet{}, err
 	}
-	var students, sets, all int
+	var students, sets int
 	if err := s.pool.QueryRow(ctx, `SELECT (SELECT count(*) FROM content.enrolments WHERE classroom_id=$1 AND status='active'),
-		(SELECT count(*) FROM content.group_sets WHERE classroom_id=$1), (SELECT count(*) FROM content.categories WHERE classroom_id=$1)`, classroomID).Scan(&students, &sets, &all); err != nil {
+		(SELECT count(*) FROM content.group_sets WHERE classroom_id=$1)`, classroomID).Scan(&students, &sets); err != nil {
 		return GroupSet{}, err
 	}
 	if bad := in.check(students); len(bad) > 0 {
 		return GroupSet{}, httpx.Invalid(bad)
 	}
 	if sets >= maxGroupSets {
-		return GroupSet{}, httpx.Conflict(fmt.Sprintf("a course can have groups for at most %d assessments; delete some first", maxGroupSets))
+		return GroupSet{}, httpx.Conflict(fmt.Sprintf("a course can have at most %d purposes; delete some first", maxGroupSets))
 	}
 	now := time.Now()
 	var joinUntil *time.Time
@@ -161,26 +193,52 @@ func (s *Service) CreateGroupSet(ctx context.Context, teacherID, classroomID str
 		t := now.Add(time.Duration(*in.JoinMinutes) * time.Minute)
 		joinUntil = &t
 	}
+	copied := in.Forming == FormingCopy
+	var from *string
+	if copied {
+		from, in.Forming = &in.CopyOf, FormingManual
+		n, _, err := s.roomFor(ctx, classroomID, &from)
+		if err != nil {
+			return GroupSet{}, err
+		}
+		if n == 0 {
+			return GroupSet{}, httpx.Invalid(map[string]string{"copy_of": "there are no groups to copy"})
+		}
+	}
+	var ready *time.Time
+	if in.Forming == FormingManual {
+		ready = &now
+	}
 	var id string
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		if err := tx.QueryRow(ctx, `INSERT INTO content.group_sets (classroom_id, name, forming, max_size, balance, join_until, leaders, lead_minutes, created_by)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id::text`,
-			classroomID, in.Name, in.Forming, in.MaxSize, in.Balance, joinUntil, in.Leaders, in.LeadMinutes, teacherID).Scan(&id); err != nil {
+		if err := freePurpose(ctx, tx, classroomID, in.Name, ""); err != nil {
 			return err
 		}
-		names, err := freeNames(ctx, tx, classroomID, in.Name, in.Count)
-		if err != nil {
+		if err := tx.QueryRow(ctx, `INSERT INTO content.group_sets (classroom_id, name, forming, max_size, balance, join_until, leaders, lead_minutes, created_by, placed_at, led_at)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $10) RETURNING id::text`,
+			classroomID, in.Name, in.Forming, in.MaxSize, in.Balance, joinUntil, in.Leaders, in.LeadMinutes, teacherID, ready).Scan(&id); err != nil {
 			return err
 		}
-		for i, name := range names {
-			// After the course's own groups, which come first where one is picked.
-			if _, err := tx.Exec(ctx, `INSERT INTO content.categories (classroom_id, name, color, position, set_id) VALUES ($1, $2, $3, $4, $5)`,
-				classroomID, name, i%8+1, 1000+all+i, id); err != nil {
+		if err := attachTopics(ctx, tx, id, classroomID, in.TopicIDs); err != nil {
+			return err
+		}
+		if copied {
+			if err := copyGroups(ctx, tx, classroomID, from, id); err != nil {
 				return err
+			}
+		} else {
+			for i := range in.Count {
+				if _, err := tx.Exec(ctx, `INSERT INTO content.categories (classroom_id, name, color, position, set_id) VALUES ($1, $2, $3, $4, $5)`,
+					classroomID, fmt.Sprintf("%s %d", in.Name, i+1), i%8+1, setPosition(&id)+i, id); err != nil {
+					return err
+				}
 			}
 		}
 		if err := audit.Log(ctx, tx, teacherID, "group_set_made", "group_set", id, in); err != nil {
 			return err
+		}
+		if ready != nil {
+			return nil
 		}
 		return s.settleGroupSet(ctx, tx, id, now, in.Forming == FormingRandom)
 	})
@@ -190,9 +248,68 @@ func (s *Service) CreateGroupSet(ctx context.Context, teacherID, classroomID str
 	return scanGroupSet(s.pool.QueryRow(ctx, groupSetCols+` WHERE g.id=$1`, id))
 }
 
-// freeNames gives n names "<prefix> 1", "<prefix> 2"... that no group of the course has.
+// freePurpose refuses a name another purpose of the course has.
+func freePurpose(ctx context.Context, tx pgx.Tx, classroomID, name, except string) error {
+	var taken bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM content.group_sets WHERE classroom_id=$1 AND lower(name)=lower($2) AND id::text<>$3)`, classroomID, name, except).Scan(&taken); err != nil {
+		return err
+	}
+	if taken {
+		return httpx.Invalid(map[string]string{"name": "this course already has groups with this name; use them or give another name"})
+	}
+	return nil
+}
+
+// attachTopics makes these the topics a purpose is attached to.
+func attachTopics(ctx context.Context, tx pgx.Tx, setID, classroomID string, topics []string) error {
+	if _, err := tx.Exec(ctx, `DELETE FROM content.group_set_topics WHERE set_id=$1`, setID); err != nil {
+		return err
+	}
+	want := map[string]bool{}
+	for _, t := range topics {
+		want[strings.ToLower(t)] = true
+	}
+	if len(want) == 0 {
+		return nil
+	}
+	tag, err := tx.Exec(ctx, `INSERT INTO content.group_set_topics (set_id, topic_id)
+		SELECT $1, t.id FROM content.topics t JOIN content.modules m ON m.id=t.module_id WHERE m.classroom_id=$2 AND t.id::text = ANY($3)`, setID, classroomID, slices.Collect(maps.Keys(want)))
+	if err != nil {
+		return err
+	}
+	if int(tag.RowsAffected()) != len(want) {
+		return httpx.Invalid(map[string]string{"topic_ids": "topics of this course"})
+	}
+	return nil
+}
+
+// copyGroups copies the groups under a purpose (nil: the general ones) with
+// their active members, roles and public names.
+func copyGroups(ctx context.Context, tx pgx.Tx, classroomID string, from *string, to string) error {
+	rows, err := tx.Query(ctx, `SELECT id::text FROM content.categories WHERE classroom_id=$1 AND set_id IS NOT DISTINCT FROM $2::uuid ORDER BY position, lower(name)`, classroomID, from)
+	if err != nil {
+		return err
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return err
+	}
+	for i, old := range ids {
+		if _, err := tx.Exec(ctx, `WITH made AS (
+				INSERT INTO content.categories (classroom_id, name, color, position, set_id, public_name)
+				SELECT classroom_id, name, color, $3, $2, public_name FROM content.categories WHERE id=$1 RETURNING id)
+			INSERT INTO content.enrolment_categories (enrolment_id, category_id, role)
+			SELECT ec.enrolment_id, made.id, ec.role FROM made, content.enrolment_categories ec
+			JOIN content.enrolments e ON e.id=ec.enrolment_id AND e.status='active' WHERE ec.category_id=$1`, old, to, setPosition(&to)+i); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// freeNames gives n names "<prefix> 1", "<prefix> 2"... that no general group of the course has.
 func freeNames(ctx context.Context, tx pgx.Tx, classroomID, prefix string, n int) ([]string, error) {
-	rows, err := tx.Query(ctx, `SELECT lower(name) FROM content.categories WHERE classroom_id = $1`, classroomID)
+	rows, err := tx.Query(ctx, `SELECT lower(name) FROM content.categories WHERE classroom_id = $1 AND set_id IS NULL`, classroomID)
 	if err != nil {
 		return nil, err
 	}
@@ -232,7 +349,7 @@ func (s *Service) settleGroupSet(ctx context.Context, tx pgx.Tx, id string, now 
 			return nil
 		}
 		next = false
-		if err := placeLeft(ctx, tx, g); err != nil {
+		if _, err := placeLeft(ctx, tx, g.ClassroomID, &g.ID, g.MaxSize, g.balance); err != nil {
 			return err
 		}
 		if g.leadMinutes != nil && (g.Leaders == LeadersVote || g.Leaders == LeadersTeacher) {
@@ -284,14 +401,15 @@ func (s *Service) settleGroupSet(ctx context.Context, tx pgx.Tx, id string, now 
 	return err
 }
 
-// placeLeft spreads the course's students who have no group in the set.
-func placeLeft(ctx context.Context, tx pgx.Tx, g GroupSet) error {
+// placeLeft spreads the course's students who have no group under a purpose
+// (nil: no general group) over its groups, the emptiest first, and says how many.
+func placeLeft(ctx context.Context, tx pgx.Tx, classroomID string, set *string, maxSize *int, even bool) (int, error) {
 	rows, err := tx.Query(ctx, `SELECT c.id::text, coalesce(u.gender, ''), ec.enrolment_id IS NOT NULL FROM content.categories c
 		LEFT JOIN content.enrolment_categories ec ON ec.category_id = c.id
 		LEFT JOIN content.enrolments e ON e.id = ec.enrolment_id LEFT JOIN auth.users u ON u.id = e.user_id
-		WHERE c.set_id = $1 ORDER BY c.position, c.id`, g.ID)
+		WHERE c.classroom_id = $1 AND c.set_id IS NOT DISTINCT FROM $2::uuid ORDER BY c.position, c.id`, classroomID, set)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	var ids []string
 	var groups []balance.Group
@@ -301,7 +419,7 @@ func placeLeft(ctx context.Context, tx pgx.Tx, g GroupSet) error {
 		var someone bool
 		if err := rows.Scan(&id, &gender, &someone); err != nil {
 			rows.Close()
-			return err
+			return 0, err
 		}
 		if n := len(ids); n == 0 || ids[n-1] != id {
 			ids = append(ids, id)
@@ -311,7 +429,7 @@ func placeLeft(ctx context.Context, tx pgx.Tx, g GroupSet) error {
 			last := &groups[len(groups)-1]
 			last.Size++
 			taken++
-			if !g.balance {
+			if !even {
 				gender = ""
 			}
 			last.Genders[gender]++
@@ -319,13 +437,13 @@ func placeLeft(ctx context.Context, tx pgx.Tx, g GroupSet) error {
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil || len(ids) == 0 {
-		return err
+		return 0, err
 	}
 	prows, err := tx.Query(ctx, `SELECT e.id::text, coalesce(u.gender, '') FROM content.enrolments e LEFT JOIN auth.users u ON u.id = e.user_id
 		WHERE e.classroom_id = $1 AND e.status = 'active'
-		AND NOT EXISTS (SELECT 1 FROM content.enrolment_categories ec JOIN content.categories c ON c.id = ec.category_id WHERE ec.enrolment_id = e.id AND c.set_id = $2)`, g.ClassroomID, g.ID)
+		AND NOT EXISTS (SELECT 1 FROM content.enrolment_categories ec JOIN content.categories c ON c.id = ec.category_id WHERE ec.enrolment_id = e.id AND c.classroom_id = $1 AND c.set_id IS NOT DISTINCT FROM $2::uuid)`, classroomID, set)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	people, err := pgx.CollectRows(prows, func(r pgx.CollectableRow) (balance.Person, error) {
 		var p balance.Person
@@ -333,22 +451,83 @@ func placeLeft(ctx context.Context, tx pgx.Tx, g GroupSet) error {
 		return p, err
 	})
 	if err != nil {
-		return err
+		return 0, err
 	}
 	// Nobody stays out: a course that has grown past its groups' limit goes over it.
 	limit := 0
-	if g.MaxSize != nil && *g.MaxSize*len(ids) >= taken+len(people) {
-		limit = *g.MaxSize
+	if maxSize != nil && *maxSize*len(ids) >= taken+len(people) {
+		limit = *maxSize
 	}
-	for i, at := range balance.Share(people, groups, limit, g.balance, nil) {
+	placed := 0
+	for i, at := range balance.Share(people, groups, limit, even, nil) {
 		if at < 0 {
 			continue
 		}
 		if _, err := tx.Exec(ctx, `INSERT INTO content.enrolment_categories (enrolment_id, category_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`, people[i].ID, ids[at]); err != nil {
+			return 0, err
+		}
+		placed++
+	}
+	return placed, nil
+}
+
+// ShareOutInput spreads a course's students over the groups under a purpose (D-192).
+type ShareOutInput struct {
+	SetID       string `json:"set_id"`       // "": the general groups
+	Who         string `json:"who"`          // ungrouped: those in none of these groups; all: everyone afresh
+	KeepLeaders bool   `json:"keep_leaders"` // all: each group keeps its leader
+	Balance     bool   `json:"balance"`      // spread each gender evenly
+}
+
+// ShareOut puts students in the groups a purpose already has.
+func (s *Service) ShareOut(ctx context.Context, teacherID, classroomID string, in ShareOutInput) (int, error) {
+	if _, err := s.GetClassroom(ctx, teacherID, classroomID); err != nil {
+		return 0, err
+	}
+	if in.Who != "all" && in.Who != "ungrouped" {
+		return 0, httpx.Invalid(map[string]string{"who": "all or ungrouped"})
+	}
+	set := &in.SetID
+	n, _, err := s.roomFor(ctx, classroomID, &set)
+	if err != nil {
+		return 0, err
+	}
+	if n == 0 {
+		return 0, httpx.Invalid(map[string]string{"set_id": "there are no groups to share students out to; add some first"})
+	}
+	placed := 0
+	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		// One at a time in a course, so nobody lands in two groups.
+		if _, err := tx.Exec(ctx, `SELECT 1 FROM content.classrooms WHERE id=$1 FOR UPDATE`, classroomID); err != nil {
 			return err
 		}
-	}
-	return nil
+		var most *int
+		if set == nil {
+			if err := tx.QueryRow(ctx, `SELECT max_size FROM content.group_policy WHERE classroom_id=$1`, classroomID).Scan(&most); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+				return err
+			}
+		} else {
+			var joining bool
+			if err := tx.QueryRow(ctx, `SELECT max_size, placed_at IS NULL FROM content.group_sets WHERE id=$1 FOR UPDATE`, *set).Scan(&most, &joining); err != nil {
+				return err
+			}
+			if joining {
+				return httpx.Conflict("students are still joining these groups; end joining first")
+			}
+		}
+		if in.Who == "all" {
+			if _, err := tx.Exec(ctx, `DELETE FROM content.enrolment_categories ec USING content.categories c
+				WHERE c.id=ec.category_id AND c.classroom_id=$1 AND c.set_id IS NOT DISTINCT FROM $2::uuid AND NOT ($3 AND ec.role='leader')`, classroomID, set, in.KeepLeaders); err != nil {
+				return err
+			}
+		}
+		var err error
+		if placed, err = placeLeft(ctx, tx, classroomID, set, most, in.Balance); err != nil {
+			return err
+		}
+		return audit.Log(ctx, tx, teacherID, "groups_shared_out", "classroom", classroomID, in)
+	})
+	return placed, err
 }
 
 // SettleGroupSets moves on every set whose time is up; with a classroom, only its own.
@@ -385,7 +564,7 @@ func (s *Service) groupSets(ctx context.Context, classroomID string) ([]GroupSet
 	return out, err
 }
 
-// GroupSets lists the groups a course made for assessments, newest first.
+// GroupSets lists a course's purposes, newest first.
 func (s *Service) GroupSets(ctx context.Context, teacherID, classroomID string) ([]GroupSet, error) {
 	if _, err := s.GetClassroom(ctx, teacherID, classroomID); err != nil {
 		return nil, err
@@ -437,6 +616,44 @@ func (s *Service) StepGroupSet(ctx context.Context, teacherID, id string, in Gro
 			return err
 		}
 		return audit.Log(ctx, tx, teacherID, "group_set_step", "group_set", id, in)
+	})
+	if err != nil {
+		return g, err
+	}
+	return s.ownedGroupSet(ctx, teacherID, id)
+}
+
+// GroupSetChange renames a purpose, or changes the topics it is attached to
+// (D-192); what is left out stays.
+type GroupSetChange struct {
+	Name     *string   `json:"name"`
+	TopicIDs *[]string `json:"topic_ids"`
+}
+
+func (s *Service) UpdateGroupSet(ctx context.Context, teacherID, id string, in GroupSetChange) (GroupSet, error) {
+	g, err := s.ownedGroupSet(ctx, teacherID, id)
+	if err != nil {
+		return g, err
+	}
+	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		if in.Name != nil {
+			name := strings.Join(strings.Fields(*in.Name), " ")
+			if n := utf8.RuneCountInString(name); n < 1 || n > 50 {
+				return httpx.Invalid(map[string]string{"name": "1 to 50 characters"})
+			}
+			if err := freePurpose(ctx, tx, g.ClassroomID, name, id); err != nil {
+				return err
+			}
+			if _, err := tx.Exec(ctx, `UPDATE content.group_sets SET name=$2 WHERE id=$1`, id, name); err != nil {
+				return err
+			}
+		}
+		if in.TopicIDs != nil {
+			if err := attachTopics(ctx, tx, id, g.ClassroomID, *in.TopicIDs); err != nil {
+				return err
+			}
+		}
+		return audit.Log(ctx, tx, teacherID, "group_set_changed", "group_set", id, in)
 	})
 	if err != nil {
 		return g, err
@@ -645,12 +862,36 @@ func (s *Service) groupSetRoutes(r chi.Router) {
 		httpx.JSON(w, http.StatusCreated, g)
 		return nil
 	}))
+	r.Method("POST", "/classrooms/{id}/groups/share", httpx.Handler(func(w http.ResponseWriter, r *http.Request) error {
+		var in ShareOutInput
+		if err := httpx.Decode(w, r, &in); err != nil {
+			return err
+		}
+		n, err := s.ShareOut(r.Context(), uid(r), chi.URLParam(r, "id"), in)
+		if err != nil {
+			return err
+		}
+		httpx.JSON(w, http.StatusOK, map[string]int{"placed": n})
+		return nil
+	}))
 	r.Method("POST", "/group-sets/{id}/step", httpx.Handler(func(w http.ResponseWriter, r *http.Request) error {
 		var in GroupSetStep
 		if err := httpx.Decode(w, r, &in); err != nil {
 			return err
 		}
 		g, err := s.StepGroupSet(r.Context(), uid(r), chi.URLParam(r, "id"), in)
+		if err != nil {
+			return err
+		}
+		httpx.JSON(w, http.StatusOK, g)
+		return nil
+	}))
+	r.Method("PATCH", "/group-sets/{id}", httpx.Handler(func(w http.ResponseWriter, r *http.Request) error {
+		var in GroupSetChange
+		if err := httpx.Decode(w, r, &in); err != nil {
+			return err
+		}
+		g, err := s.UpdateGroupSet(r.Context(), uid(r), chi.URLParam(r, "id"), in)
 		if err != nil {
 			return err
 		}

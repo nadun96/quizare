@@ -27,7 +27,7 @@
 
 	const mine = $derived((view?.groups ?? []).filter((g) => g.mine));
 	const others = $derived((view?.groups ?? []).filter((g) => !g.mine && !g.set_id));
-	// Groups being made for an assessment (D-187), and their names for the rest.
+	// Groups being made (D-187), and what the rest are for (D-192).
 	const making = $derived((view?.sets ?? []).filter((s) => s.phase !== 'done'));
 	const setName = (id?: string) => view?.sets?.find((s) => s.id === id)?.name ?? '';
 	const phase = $derived(view ? policyState(view.policy) : 'off');
@@ -72,7 +72,7 @@
 		{#if mine.length}
 			<div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
 				{#each mine as g (g.id)}
-					<div class="card card-border bg-base-100 p-3 vstack gap-1">
+					<div class="card card-border bg-base-100 p-3 m-0 vstack gap-1">
 						<div class="flex items-center gap-2">
 							<span class="dot" style:background="var(--cat-{g.color})" aria-hidden="true"></span>
 							<span class="font-semibold grow min-w-0 break-words">{g.name}</span>

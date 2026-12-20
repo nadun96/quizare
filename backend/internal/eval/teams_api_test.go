@@ -129,3 +129,32 @@ func TestTeamStandings(t *testing.T) {
 		t.Fatalf("teams off: %s", got)
 	}
 }
+
+// D-195: a session's teams made from course groups give those groups' marks.
+func TestCategoryScores(t *testing.T) {
+	f := teamSetup(t, rules("all", "average"))
+	var red, blue live.TeamInfo
+	f.teacher.Call("POST", "/api/teacher/sessions/"+f.sess.ID+"/teams", map[string]any{"name": "Red"}, 201, &red)
+	f.teacher.Call("POST", "/api/teacher/sessions/"+f.sess.ID+"/teams", map[string]any{"name": "Blue"}, 201, &blue)
+	for _, x := range []live.TeamInfo{red, blue} {
+		var c content.Category
+		f.teacher.Call("POST", "/api/teacher/classrooms/"+f.sess.ClassroomID+"/categories", map[string]any{"name": x.Name}, 201, &c)
+		if _, err := f.e.Pool.Exec(t.Context(), `UPDATE live.teams SET category_id=$2 WHERE id=$1`, x.ID, c.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f.takeIn(t, red.ID, "Paris", "Rome")
+	f.evaluate(t)
+	var v struct {
+		Items []struct {
+			Kind  string
+			Live  bool
+			Marks []struct{ Score, Max, Pct float64 }
+		}
+	}
+	f.teacher.Call("GET", "/api/teacher/classrooms/"+f.sess.ClassroomID+"/group-standings", nil, 200, &v)
+	// Blue has nobody marked, so it isn't listed as 0.
+	if len(v.Items) != 1 || v.Items[0].Kind != "session" || !v.Items[0].Live || len(v.Items[0].Marks) != 1 || v.Items[0].Marks[0].Score != 2 || v.Items[0].Marks[0].Max != 3 || v.Items[0].Marks[0].Pct != 66.67 {
+		t.Fatalf("standings = %+v", v)
+	}
+}

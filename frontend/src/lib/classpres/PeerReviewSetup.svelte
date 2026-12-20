@@ -20,8 +20,21 @@
 		cfg = r.config;
 		results = r.results;
 	}
+	// The page reads its task again every few seconds, which makes taskId look
+	// new with the same value; the derived lets only another task through.
+	// Otherwise criteria being written would go back to what was saved.
+	const task = $derived(taskId);
 	$effect(() => {
-		if (taskId) load().catch(() => {});
+		if (task) load().catch(() => {});
+	});
+	// Reviews keep coming in while groups present; the form is left alone.
+	$effect(() => {
+		const timer = setInterval(async () => {
+			if (document.hidden || busy || !cfg.criteria.length) return;
+			const r = await api.get<{ results: PeerResult[] }>(url).catch(() => null);
+			if (r) results = r.results;
+		}, 8000);
+		return () => clearInterval(timer);
 	});
 	async function save(extra: Partial<PeerConfig> = {}, done = tr("Saved")) {
 		busy = true;

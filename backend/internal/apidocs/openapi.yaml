@@ -1837,7 +1837,7 @@ paths:
       summary: 'For the tutoring service only: a classroom''s categories and their active students, for breakout groups (TS-FR-50, D-79)'
       description: Same protection as /internal/tutoring/access. Only for the classroom's own teacher; otherwise 404.
       security: []
-      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [classroom_id, teacher_id], properties: { classroom_id: { type: string, format: uuid }, teacher_id: { type: string, format: uuid } } } } } }
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [classroom_id, teacher_id], properties: { classroom_id: { type: string, format: uuid }, teacher_id: { type: string, format: uuid }, set_id: { type: string, description: 'The purpose whose groups to list (D-192); none: the general ones' } } } } } }
       responses: { '200': { description: 'OK', content: { application/json: { schema: { type: object, properties: { categories: { type: array, items: { type: object, properties: { name: { type: string }, color: { type: integer }, user_ids: { type: array, items: { type: string, format: uuid } } } } } } } } } }, '404': { $ref: '#/components/responses/NotFound' } }
   /internal/tutoring/topic:
     post:
@@ -2213,6 +2213,15 @@ paths:
       description: Replaces the setup. Weight 0 keeps an item in the report but out of the total. Any teacher of the classroom.
       requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { items: { type: array, items: { $ref: '#/components/schemas/ClassReportItemSetup' } }, exceptions: { type: array, items: { $ref: '#/components/schemas/ResultException' } } } } } } }
       responses: { '200': { description: 'The report', content: { application/json: { schema: { $ref: '#/components/schemas/ClassReport' } } } }, '404': { $ref: '#/components/responses/NotFound' }, '422': { $ref: '#/components/responses/Invalid' } }
+  /api/teacher/classrooms/{id}/group-standings:
+    parameters: [{ $ref: '#/components/parameters/id' }]
+    get:
+      operationId: getTeacherClassroomGroupStandings
+      tags: [classrooms]
+      summary: What a purpose's groups have in each group assessment, for presenting their ranks live (D-195)
+      description: Group assignments, presentations, peer reviews, quiz sessions and scored polls that use these groups, oldest first. Groups with nothing marked in one are left out of its marks. live is true while a quiz or poll is running.
+      parameters: [{ name: set_id, in: query, schema: { type: string, format: uuid }, description: "The purpose (group set); empty: the general groups" }]
+      responses: { '200': { description: 'OK', content: { application/json: { schema: { type: object, properties: { classroom: { type: string }, purpose: { type: string }, groups: { type: array, items: { type: object, properties: { id: { type: string }, name: { type: string }, color: { type: integer }, members: { type: integer } } } }, items: { type: array, items: { type: object, properties: { kind: { type: string, enum: [offline, presentation, peer, session, poll] }, id: { type: string }, title: { type: string }, at: { type: string, format: date-time }, live: { type: boolean }, marks: { type: array, items: { type: object, properties: { group_id: { type: string }, score: { type: number }, max: { type: number }, pct: { type: number } } } } } } } } } } } }, '404': { $ref: '#/components/responses/NotFound' } }
   /api/teacher/classrooms/{id}/report-groups:
     put:
       operationId: putTeacherClassroomReportGroups
@@ -2358,7 +2367,7 @@ paths:
     patch:
       operationId: patchTeacherCategoriesById
       tags: [classrooms]
-      summary: Rename or recolour a category
+      summary: Rename or recolour a category, or move it under another purpose (D-192; 409 once it has marks or work in)
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CategoryInput' } } } }
       responses: { '200': { description: 'OK', content: { application/json: { schema: { $ref: '#/components/schemas/Category' } } } }, '409': { $ref: '#/components/responses/Conflict' } }
     delete:
@@ -2429,21 +2438,35 @@ paths:
       summary: "Make new groups and share the active students among them at random, evenly, each gender spread evenly if asked, at most so many a group (D-162)"
       requestBody: { required: true, content: { application/json: { schema: { type: object, required: [count], properties: { count: { type: integer, minimum: 2, maximum: 50 }, max: { type: integer, minimum: 0, maximum: 1000 }, balance: { type: boolean }, prefix: { type: string, maxLength: 50, description: 'Names are "<prefix> 1"...; empty: Group' } } } } } }
       responses: { '201': { description: 'Made', content: { application/json: { schema: { type: object, properties: { groups: { type: array, items: { type: string } }, placed: { type: integer }, left: { type: integer, description: "Students who didn't fit" } } } } } }, '422': { $ref: '#/components/responses/Invalid' } }
+  /api/teacher/classrooms/{id}/groups/share:
+    parameters: [{ $ref: '#/components/parameters/id' }]
+    post:
+      operationId: postTeacherClassroomGroupsShare
+      tags: [classrooms]
+      summary: Share students out at random over the groups a purpose has (D-192)
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [who], properties: { set_id: { type: string, description: 'The purpose; empty: the general groups' }, who: { type: string, enum: [all, ungrouped], description: 'all: everyone afresh; ungrouped: those in none of these groups' }, keep_leaders: { type: boolean, description: 'all: leaders stay in their groups' }, balance: { type: boolean, description: 'Spread each gender evenly' } } } } } }
+      responses: { '200': { description: 'Shared out', content: { application/json: { schema: { type: object, properties: { placed: { type: integer } } } } } }, '409': { $ref: '#/components/responses/Conflict' }, '422': { $ref: '#/components/responses/Invalid' } }
   /api/teacher/classrooms/{id}/group-sets:
     parameters: [{ $ref: '#/components/parameters/id' }]
     get:
       operationId: getTeacherClassroomGroupSets
       tags: [classrooms]
-      summary: The groups made for a course's assessments, newest first (D-187)
+      summary: A course's purposes, each with groups under it, newest first (D-187, D-192)
       responses: { '200': { description: 'OK', content: { application/json: { schema: { type: object, properties: { sets: { type: array, items: { $ref: '#/components/schemas/GroupSet' } } } } } } } }
     post:
       operationId: postTeacherClassroomGroupSet
       tags: [classrooms]
-      summary: "Make groups for an assessment: students join for a time or are spread at random, then each group gets a leader (D-187)"
-      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [name, count, forming, leaders], properties: { name: { type: string, maxLength: 50, description: 'Groups are "<name> 1"...' }, count: { type: integer, minimum: 2, maximum: 50 }, max_size: { type: integer, nullable: true, minimum: 1, maximum: 1000 }, forming: { type: string, enum: [join, random] }, balance: { type: boolean, description: 'Spread each gender evenly' }, join_minutes: { type: integer, nullable: true, minimum: 1, maximum: 43200, description: 'None: until the teacher closes it' }, leaders: { type: string, enum: [vote, teacher, random, none] }, lead_minutes: { type: integer, nullable: true, minimum: 1, maximum: 43200, description: 'Needed for a vote; for the teacher, chance decides afterwards' } } } } } }
+      summary: "Make a purpose with its groups: students join for a time or are spread at random, then each group gets a leader (D-187); or filled by hand, or copied from another purpose (D-192)"
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [name, forming], properties: { name: { type: string, maxLength: 50, description: 'What the groups are for, one of a kind in the course; they are "<name> 1"...' }, count: { type: integer, minimum: 0, maximum: 50, description: 'At least 2, except by hand; not used when copying' }, max_size: { type: integer, nullable: true, minimum: 1, maximum: 1000 }, forming: { type: string, enum: [join, random, manual, copy] }, copy_of: { type: string, description: 'copy: the purpose whose groups are copied with their members; empty: the general groups' }, topic_ids: { type: array, items: { type: string, format: uuid }, description: 'Topics to attach it to' }, balance: { type: boolean, description: 'Spread each gender evenly' }, join_minutes: { type: integer, nullable: true, minimum: 1, maximum: 43200, description: 'None: until the teacher closes it' }, leaders: { type: string, enum: [vote, teacher, random, none], description: 'Needed for join and random' }, lead_minutes: { type: integer, nullable: true, minimum: 1, maximum: 43200, description: 'Needed for a vote; for the teacher, chance decides afterwards' } } } } } }
       responses: { '201': { description: 'Made', content: { application/json: { schema: { $ref: '#/components/schemas/GroupSet' } } } }, '409': { $ref: '#/components/responses/Conflict' }, '422': { $ref: '#/components/responses/Invalid' } }
   /api/teacher/group-sets/{id}:
     parameters: [{ $ref: '#/components/parameters/id' }]
+    patch:
+      operationId: patchTeacherGroupSet
+      tags: [classrooms]
+      summary: Rename a purpose, or change the topics it is attached to (D-192); what is left out stays
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { name: { type: string, maxLength: 50 }, topic_ids: { type: array, items: { type: string, format: uuid } } } } } } }
+      responses: { '200': { description: 'OK', content: { application/json: { schema: { $ref: '#/components/schemas/GroupSet' } } } }, '404': { $ref: '#/components/responses/NotFound' }, '422': { $ref: '#/components/responses/Invalid' } }
     delete:
       operationId: deleteTeacherGroupSet
       tags: [classrooms]
@@ -2984,7 +3007,7 @@ paths:
     get:
       operationId: getTeacherLLMLocal
       tags: [llm-keys]
-      summary: The school's local models a teacher can pick (D-115) - on, the models, the default, and whether teachers without a key use it
+      summary: The school's local models a teacher can pick (D-115; off for a teacher the admin hasn't chosen, D-194) - on, the models, the default, and whether teachers without a key use it
       responses: { '200': { description: 'OK', content: { application/json: { schema: { type: object, properties: { enabled: { type: boolean }, models: { type: array, items: { type: string } }, default_model: { type: string }, for_everyone: { type: boolean } } } } } } }
   /api/admin/ai/local:
     get:
@@ -2996,7 +3019,7 @@ paths:
       operationId: putAdminAILocal
       tags: [admin, llm-keys]
       summary: Save the school's Ollama settings (D-115)
-      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { enabled: { type: boolean }, base_url: { type: string, example: 'http://127.0.0.1:11434' }, models: { type: array, items: { type: string } }, default_model: { type: string }, for_everyone: { type: boolean } } } } } }
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { enabled: { type: boolean }, base_url: { type: string, example: 'http://127.0.0.1:11434' }, models: { type: array, items: { type: string } }, default_model: { type: string }, for_everyone: { type: boolean }, selected_only: { type: boolean, description: 'Only the teachers chosen may use it (D-194)' }, teacher_ids: { type: array, items: { type: string, format: uuid }, description: 'The teachers chosen; left out: as they are' } } } } } }
       responses: { '200': { description: 'Saved', content: { application/json: { schema: { $ref: '#/components/schemas/LocalAI' } } } }, '422': { $ref: '#/components/responses/Invalid' } }
   /api/admin/ai/local/test:
     post:
@@ -3178,7 +3201,7 @@ paths:
       operationId: getMyGroups
       tags: [student]
       summary: "The groups I'm in, in every course, with who else is in them (D-185)"
-      responses: { '200': { description: 'OK', content: { application/json: { schema: { type: object, properties: { groups: { type: array, items: { type: object, properties: { id: { type: string }, name: { type: string }, color: { type: integer }, role: { type: string }, classroom_id: { type: string }, classroom: { type: string }, members: { type: array, items: { type: object, properties: { user_id: { type: string }, name: { type: string }, role: { type: string } } } } } } } } } } } } }
+      responses: { '200': { description: 'OK', content: { application/json: { schema: { type: object, properties: { groups: { type: array, items: { type: object, properties: { id: { type: string }, name: { type: string }, color: { type: integer }, role: { type: string }, classroom_id: { type: string }, classroom: { type: string }, purpose: { type: string, description: 'What the group is for (D-192); empty: the course in general' }, members: { type: array, items: { type: object, properties: { user_id: { type: string }, name: { type: string }, role: { type: string } } } } } } } } } } } } }
   /api/my/groups/{id}:
     parameters: [{ $ref: '#/components/parameters/id' }]
     post: { operationId: postMyGroup, tags: [student], summary: 'Join a group while the teacher lets students choose, within the limits (D-158)', responses: { '204': { description: 'Joined' }, '409': { $ref: '#/components/responses/Conflict' } } }
@@ -4641,6 +4664,8 @@ components:
         models: { type: array, items: { type: string } }
         default_model: { type: string }
         for_everyone: { type: boolean }
+        selected_only: { type: boolean, description: 'Only the teachers chosen may use it (D-194)' }
+        teachers: { type: array, description: 'The teachers chosen', items: { type: object, properties: { id: { type: string, format: uuid }, name: { type: string }, email: { type: string } } } }
         updated_at: { type: string, format: date-time }
         reachable: { type: boolean }
         error: { type: string }
@@ -4826,12 +4851,12 @@ components:
         updated_at: { type: string, format: date-time }
     GroupSet:
       type: object
-      description: Groups made for an assessment (D-187)
+      description: A purpose and its groups (D-187, D-192)
       properties:
         id: { type: string, format: uuid }
         classroom_id: { type: string, format: uuid }
         name: { type: string }
-        forming: { type: string, enum: [join, random] }
+        forming: { type: string, enum: [join, random, manual] }
         max_size: { type: integer, nullable: true }
         join_until: { type: string, format: date-time, nullable: true }
         leaders: { type: string, enum: [vote, teacher, random, none] }
@@ -4841,6 +4866,8 @@ components:
         waiting: { type: integer, description: 'Students with no group in it' }
         votes: { type: integer }
         created_at: { type: string, format: date-time }
+        topics: { type: array, description: 'Attached to', items: { type: object, properties: { id: { type: string, format: uuid }, name: { type: string } } } }
+        uses: { type: integer, description: 'Offline assignments and presentation tasks using it' }
     User:
       type: object
       properties:
@@ -5072,6 +5099,8 @@ components:
         position: { type: integer }
         members: { type: integer, description: 'Active students in the category' }
         public_name: { type: string, nullable: true, description: "The name its leader chose for everyone to see (D-158)" }
+        set_id: { type: string, format: uuid, description: "The purpose it is under (D-192); left out: the general groups" }
+        purpose: { type: string, description: "That purpose's name, in a course's list" }
     OfflineAssignment:
       type: object
       properties:
@@ -5128,6 +5157,7 @@ components:
       properties:
         name: { type: string, maxLength: 60 }
         color: { type: integer, minimum: 1, maximum: 8 }
+        set_id: { type: string, description: 'The purpose it goes under (D-192); empty: the general groups' }
     ClassroomPreview:
       type: object
       properties:

@@ -859,3 +859,45 @@ func (s *Service) groupLeaderboard(ctx context.Context, p *Poll) ([]GroupRank, e
 	}
 	return out, nil
 }
+
+// CategoryScore is what a course group has in a poll (D-195).
+type CategoryScore struct {
+	CategoryID string
+	Score, Max float64
+}
+
+// CategoryScores is each course group's points in a scored poll whose groups
+// were made from them, out of the points its questions carry; groups with no
+// answer yet are left out.
+func (s *Service) CategoryScores(ctx context.Context, pollID string) ([]CategoryScore, error) {
+	p, err := s.pollByID(ctx, pollID)
+	if err != nil {
+		return nil, err
+	}
+	ranks, err := s.groupLeaderboard(ctx, p)
+	if err != nil {
+		return nil, err
+	}
+	var points float64
+	for _, q := range p.Questions {
+		if q.Key != nil {
+			points += float64(q.Points)
+		}
+	}
+	rows, err := s.pool.Query(ctx, `SELECT id::text, category_id::text FROM poll.groups WHERE poll_id=$1 AND category_id IS NOT NULL`, pollID)
+	if err != nil {
+		return nil, err
+	}
+	of := map[string]string{}
+	var id, cat string
+	if _, err := pgx.ForEachRow(rows, []any{&id, &cat}, func() error { of[id] = cat; return nil }); err != nil {
+		return nil, err
+	}
+	out := []CategoryScore{}
+	for _, g := range ranks {
+		if c := of[g.ID]; c != "" && g.Answered > 0 {
+			out = append(out, CategoryScore{CategoryID: c, Score: g.Score, Max: points * float64(groupscore.MaxFactor(p.GroupAcceptance, p.GroupCalc, g.Members))})
+		}
+	}
+	return out, nil
+}

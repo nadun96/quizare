@@ -6,6 +6,8 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/nadun96/quizplatform/internal/live"
 	"github.com/nadun96/quizplatform/internal/platform/groupscore"
 	"github.com/nadun96/quizplatform/internal/settings"
@@ -259,4 +261,35 @@ func (s *Service) PublicRanking(ctx context.Context, sessionID string, studentID
 		out = out[:limit]
 	}
 	return out, joined, ranked, nil
+}
+
+// CategoryScore is what a course group has in a session or poll (D-195).
+type CategoryScore struct {
+	CategoryID string
+	Score, Max float64
+}
+
+// CategoryScores is each course group's result in a session whose teams were
+// made from them; groups with nobody marked yet are left out.
+func (s *Service) CategoryScores(ctx context.Context, sessionID string) ([]CategoryScore, error) {
+	list, err := s.PublicTeamStandings(ctx, sessionID)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.pool.Query(ctx, `SELECT id, category_id::text FROM live.teams WHERE session_id=$1 AND category_id IS NOT NULL`, sessionID)
+	if err != nil {
+		return nil, err
+	}
+	of := map[string]string{}
+	var id, cat string
+	if _, err := pgx.ForEachRow(rows, []any{&id, &cat}, func() error { of[id] = cat; return nil }); err != nil {
+		return nil, err
+	}
+	out := []CategoryScore{}
+	for _, t := range list {
+		if c := of[t.ID]; c != "" && t.Finished > 0 {
+			out = append(out, CategoryScore{CategoryID: c, Score: t.Score, Max: t.MaxScore})
+		}
+	}
+	return out, nil
 }

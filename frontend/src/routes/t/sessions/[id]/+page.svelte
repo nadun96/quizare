@@ -321,7 +321,7 @@
 						</tbody>
 					</table>
 				</div>
-				{#if teamsOn}<SessionTeams sessionId={id} classroomId={d?.session.classroom_id} {version} {ended} />{/if}
+				{#if teamsOn}<SessionTeams sessionId={id} classroomId={d?.session.classroom_id} quizId={d?.session.quiz_id} {version} {ended} />{/if}
 				<div class="card card-border bg-base-100 shadow-sm p-4 sm:p-6"><LiveLinks scope="live_session" targetId={id} teams={teamsOn} /></div>
 			</section>
 		</div>

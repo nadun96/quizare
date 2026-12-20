@@ -114,6 +114,7 @@ type FormInput struct {
 	// classroom's), choose (Count empty groups students pick from) or
 	// manual (Groups as given).
 	Mode   string `json:"mode"`
+	SetID  string `json:"set_id,omitempty"` // categories: the purpose whose groups to use (D-192)
 	Count  int    `json:"count,omitempty"`
 	Size   int    `json:"size,omitempty"`
 	Groups []struct {
@@ -167,7 +168,7 @@ func (s *Service) Form(ctx context.Context, p authn.Person, id string, in FormIn
 			}
 		}
 	case "categories":
-		cats, err := s.platform.Categories(ctx, sess.ClassroomID, sess.TeacherID)
+		cats, err := s.platform.Categories(ctx, sess.ClassroomID, sess.TeacherID, in.SetID)
 		if err != nil {
 			return nil, err
 		}

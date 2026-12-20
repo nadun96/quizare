@@ -26,7 +26,7 @@ export type MyGroup = {
 	self_joined?: boolean;
 	full: boolean;
 	members?: GroupPerson[];
-	set_id?: string; // made for an assessment (D-187)
+	set_id?: string; // the purpose it is under (D-187, D-192)
 };
 
 export type MyGroupsView = { groups: MyGroup[]; policy: GroupPolicy; chosen: number; sets?: MySet[] };
@@ -100,29 +100,6 @@ export function pastedStudents<T extends Named>(students: T[], text: string): { 
 export function ungrouped(students: GroupPerson[], groups: ClassGroup[]): GroupPerson[] {
 	const placed = new Set(groups.flatMap((g) => g.people.map((p) => p.user_id)));
 	return students.filter((s) => !placed.has(s.user_id));
-}
-
-/**
- * Shares students out among groups, each to the smallest group at the time
- * (ties to the first), in a random order, so the groups end up even. Returns
- * group id → the students to add.
- */
-export function shareOut(groups: { id: string; size: number }[], students: string[], random: () => number = Math.random): Map<string, string[]> {
-	const out = new Map<string, string[]>(groups.map((g) => [g.id, []]));
-	if (!groups.length) return out;
-	const sizes = groups.map((g) => g.size);
-	const order = [...students];
-	for (let i = order.length - 1; i > 0; i--) {
-		const j = Math.floor(random() * (i + 1));
-		[order[i], order[j]] = [order[j], order[i]];
-	}
-	for (const s of order) {
-		let at = 0;
-		for (let i = 1; i < sizes.length; i++) if (sizes[i] < sizes[at]) at = i;
-		sizes[at]++;
-		out.get(groups[at].id)!.push(s);
-	}
-	return out;
 }
 
 /** What students are told about choosing: whether they may now, and until when. */

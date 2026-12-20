@@ -31,7 +31,7 @@ import (
 type Platform interface {
 	Access(ctx context.Context, classroomID, userID string) (platform.Access, error)
 	Teacher(ctx context.Context, email string) (platform.Person, error)
-	Categories(ctx context.Context, classroomID, teacherID string) ([]platform.Category, error)
+	Categories(ctx context.Context, classroomID, teacherID, setID string) ([]platform.Category, error)
 	TopicClassroom(ctx context.Context, topicID string) (string, error)
 	// Scheduling (D-84): someone's classrooms, and emails to a classroom's people.
 	Classrooms(ctx context.Context, userID string) ([]platform.Classroom, error)

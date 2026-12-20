@@ -19,6 +19,8 @@ import (
 type Service struct {
 	pool    *pgxpool.Pool
 	convert SlideConverter // PowerPoint through Drive, for group presentations (D-166)
+	// What groups have in quiz sessions and polls, for the standings (D-195).
+	sessionScores, pollScores TeamScores
 }
 
 func NewService(pool *pgxpool.Pool) *Service { return &Service{pool: pool} }

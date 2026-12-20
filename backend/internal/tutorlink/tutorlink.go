@@ -324,6 +324,7 @@ func (s *Service) handleCategories(w http.ResponseWriter, r *http.Request) error
 	var in struct {
 		ClassroomID string `json:"classroom_id"`
 		TeacherID   string `json:"teacher_id"`
+		SetID       string `json:"set_id"` // the purpose whose groups to use (D-192); "": the general ones
 	}
 	if err := httpx.Decode(w, r, &in); err != nil {
 		return err
@@ -335,8 +336,8 @@ func (s *Service) handleCategories(w http.ResponseWriter, r *http.Request) error
 	out := []CategoryGroup{}
 	idx := map[string]int{}
 	for _, m := range members {
-		if m.SetID != nil {
-			continue // made for an assessment (D-187): tutoring uses the course's own
+		if (m.SetID == nil && in.SetID != "") || (m.SetID != nil && *m.SetID != in.SetID) {
+			continue // another purpose's
 		}
 		i, ok := idx[m.CategoryID]
 		if !ok {

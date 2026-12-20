@@ -241,6 +241,10 @@ func (s *Service) PeerResults(ctx context.Context, teacherID, taskID string) ([]
 	if err != nil {
 		return nil, err
 	}
+	return s.peerResults(ctx, c, taskID)
+}
+
+func (s *Service) peerResults(ctx context.Context, c PeerConfig, taskID string) ([]PeerResult, error) {
 	rows, err := s.pool.Query(ctx, `SELECT `+groupPresCols+groupPresFrom+` WHERE x.task_id::text = $1 ORDER BY c.position, lower(c.name)`, taskID)
 	if err != nil {
 		return nil, err
