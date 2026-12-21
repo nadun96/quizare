@@ -54,6 +54,7 @@ type LiveTeam struct {
 	Rank   int     `json:"rank"`
 	Name   string  `json:"name"`
 	Color  int     `json:"color"`
+	Figure string  `json:"figure,omitempty"` // the group's avatar (D-203)
 	Score  float64 `json:"score"`
 	Detail string  `json:"detail,omitempty"`
 }
@@ -174,7 +175,7 @@ func (s *Service) livePoll(ctx context.Context, l ShareLink) (LiveView, error) {
 	if has(l.Views, "teams") && len(b.Groups) > 0 {
 		v.Teams = []LiveTeam{}
 		for _, g := range b.Groups {
-			v.Teams = append(v.Teams, LiveTeam{Rank: g.Rank, Name: g.Name, Color: g.Color, Score: g.Score, Detail: plural(g.Members, "member")})
+			v.Teams = append(v.Teams, LiveTeam{Rank: g.Rank, Name: g.Name, Color: g.Color, Figure: g.Figure, Score: g.Score, Detail: plural(g.Members, "member")})
 		}
 	}
 	return v, nil
@@ -214,7 +215,7 @@ func (s *Service) liveSession(ctx context.Context, l ShareLink) (LiveView, error
 	if has(l.Views, "teams") && len(teams) > 0 {
 		v.Teams = []LiveTeam{}
 		for _, t := range teams {
-			v.Teams = append(v.Teams, LiveTeam{Rank: t.Rank, Name: t.Name, Color: t.Color, Score: t.Pct, Detail: fmt.Sprintf("%d/%d done", t.Finished, t.Members)})
+			v.Teams = append(v.Teams, LiveTeam{Rank: t.Rank, Name: t.Name, Color: t.Color, Figure: t.Figure, Score: t.Pct, Detail: fmt.Sprintf("%d/%d done", t.Finished, t.Members)})
 		}
 	}
 	return v, nil

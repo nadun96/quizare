@@ -138,13 +138,16 @@ func TestCategoryScores(t *testing.T) {
 	f.teacher.Call("POST", "/api/teacher/sessions/"+f.sess.ID+"/teams", map[string]any{"name": "Blue"}, 201, &blue)
 	for _, x := range []live.TeamInfo{red, blue} {
 		var c content.Category
-		f.teacher.Call("POST", "/api/teacher/classrooms/"+f.sess.ClassroomID+"/categories", map[string]any{"name": x.Name}, 201, &c)
+		f.teacher.Call("POST", "/api/teacher/classrooms/"+f.sess.ClassroomID+"/categories", map[string]any{"name": x.Name, "figure": "🐢"}, 201, &c)
 		if _, err := f.e.Pool.Exec(t.Context(), `UPDATE live.teams SET category_id=$2 WHERE id=$1`, x.ID, c.ID); err != nil {
 			t.Fatal(err)
 		}
 	}
 	f.takeIn(t, red.ID, "Paris", "Rome")
 	f.evaluate(t)
+	if ts, err := f.e.App.Eval.TeamStandings(t.Context(), f.teacher.User.ID, f.sess.ID); err != nil || len(ts) != 2 || ts[0].Figure != "🐢" {
+		t.Fatalf("team standings with avatars = %+v, %v", ts, err)
+	}
 	var v struct {
 		Items []struct {
 			Kind  string

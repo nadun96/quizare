@@ -143,6 +143,45 @@ func TestClassGroups(t *testing.T) {
 	students[0].Call("PUT", "/api/my/groups/"+red.ID+"/name", map[string]string{"name": "Comets"}, 403, nil)
 	students[1].Call("PUT", "/api/my/groups/"+red.ID+"/name", map[string]string{"name": "blue"}, 422, nil)
 	students[1].Call("PUT", "/api/my/groups/"+red.ID+"/name", map[string]string{"name": "  The   Comets "}, 204, nil)
+	// The leader picks its avatar too, and the teacher any group's (D-203).
+	figure := "/api/my/groups/" + red.ID + "/figure"
+	students[0].Call("PUT", figure, map[string]string{"figure": "🦊"}, 403, nil)
+	outsider.Call("PUT", figure, map[string]string{"figure": "🦊"}, 404, nil)
+	students[1].Call("PUT", figure, map[string]string{"figure": "<b>"}, 422, nil)
+	students[1].Call("PUT", figure, map[string]string{"figure": "🦊"}, 204, nil)
+	teacher.Call("PATCH", "/api/teacher/categories/"+blue.ID, map[string]string{"figure": "rocket"}, 422, nil)
+	other.Call("PATCH", "/api/teacher/categories/"+blue.ID, map[string]string{"figure": "🐳"}, 404, nil)
+	var painted content.Category
+	teacher.Call("PATCH", "/api/teacher/categories/"+blue.ID, map[string]string{"figure": "🐳"}, 200, &painted)
+	if painted.Figure != "🐳" || painted.Name != "Blue" {
+		t.Fatalf("painted = %+v", painted)
+	}
+	// Renaming keeps it; "" takes it away.
+	teacher.Call("PATCH", "/api/teacher/categories/"+red.ID, map[string]any{"name": "Red", "color": 2}, 200, &painted)
+	if painted.Figure != "🦊" {
+		t.Fatalf("renamed = %+v", painted)
+	}
+	painted = content.Category{}
+	teacher.Call("PATCH", "/api/teacher/categories/"+blue.ID, map[string]string{"figure": ""}, 200, &painted)
+	if painted.Figure != "" {
+		t.Fatalf("taken away = %+v", painted)
+	}
+	var everywhere struct{ Groups []content.GroupOfMine }
+	students[1].Call("GET", "/api/my/groups", nil, 200, &everywhere)
+	found := false
+	for _, g := range everywhere.Groups {
+		found = found || (g.ID == red.ID && g.Figure == "🦊")
+	}
+	var seen content.MyGroupsView
+	students[0].Call("GET", "/api/my/classrooms/"+c.ID+"/groups", nil, 200, &seen)
+	for _, g := range seen.Groups {
+		if (g.ID == red.ID && g.Figure != "🦊") || (g.ID == blue.ID && g.Figure != "") {
+			t.Fatalf("a student sees %+v", g)
+		}
+	}
+	if !found {
+		t.Fatalf("my groups = %+v", everywhere)
+	}
 	var cats struct{ Categories []content.Category }
 	teacher.Call("GET", base+"/categories", nil, 200, &cats)
 	for _, cat := range cats.Categories {

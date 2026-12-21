@@ -302,6 +302,7 @@ type OfflineGroup struct {
 	ID      string   `json:"id"`
 	Name    string   `json:"name"`
 	Color   int      `json:"color"`
+	Figure  string   `json:"figure"`  // its avatar (D-203)
 	Members []string `json:"members"` // names
 	Score   *float64 `json:"score"`
 	Comment string   `json:"comment"`
@@ -360,7 +361,7 @@ func (s *Service) Sheet(ctx context.Context, teacherID, id string) (OfflineSheet
 	}); err != nil {
 		return sh, err
 	}
-	rows, err = s.pool.Query(ctx, `SELECT c.id::text, coalesce(c.public_name, c.name), c.color,
+	rows, err = s.pool.Query(ctx, `SELECT c.id::text, coalesce(c.public_name, c.name), c.color, coalesce(c.figure, ''),
 			coalesce((SELECT array_agg(coalesce(u.name, '') ORDER BY lower(u.name)) FROM content.enrolment_categories ec
 				JOIN content.enrolments e ON e.id = ec.enrolment_id AND e.status = 'active' LEFT JOIN auth.users u ON u.id = e.user_id
 				WHERE ec.category_id = c.id), '{}'),
@@ -372,7 +373,7 @@ func (s *Service) Sheet(ctx context.Context, teacherID, id string) (OfflineSheet
 	}
 	sh.Groups, err = pgx.CollectRows(rows, func(r pgx.CollectableRow) (OfflineGroup, error) {
 		var g OfflineGroup
-		return g, r.Scan(&g.ID, &g.Name, &g.Color, &g.Members, &g.Score, &g.Comment)
+		return g, r.Scan(&g.ID, &g.Name, &g.Color, &g.Figure, &g.Members, &g.Score, &g.Comment)
 	})
 	return sh, err
 }

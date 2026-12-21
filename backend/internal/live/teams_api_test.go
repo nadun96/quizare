@@ -119,7 +119,7 @@ func TestSelfChosenAndCategoryTeams(t *testing.T) {
 
 	// Categories: one team per category; students follow their category.
 	var cat content.Category
-	f.teacher.Call("POST", "/api/teacher/classrooms/"+f.sess.ClassroomID+"/categories", map[string]any{"name": "Seniors", "color": 7}, 201, &cat)
+	f.teacher.Call("POST", "/api/teacher/classrooms/"+f.sess.ClassroomID+"/categories", map[string]any{"name": "Seniors", "color": 7, "figure": "🐘"}, 201, &cat)
 	var list struct{ Enrolments []content.Enrolment }
 	f.teacher.Call("GET", "/api/teacher/classrooms/"+f.sess.ClassroomID+"/enrolments", nil, 200, &list)
 	f.teacher.Call("POST", "/api/teacher/categories/"+cat.ID+"/members", map[string]any{"enrolment_ids": []string{list.Enrolments[0].ID}, "assigned": true}, 200, nil)
@@ -131,7 +131,7 @@ func TestSelfChosenAndCategoryTeams(t *testing.T) {
 	}
 	var gv live.TeamsView
 	f.teacher.Call("POST", "/api/teacher/sessions/"+f.sess.ID+"/teams/generate", map[string]any{"from": "categories", "reassign": true}, 200, &gv)
-	if len(gv.Teams) != 2 || gv.Teams[1].Name != "Elders" || gv.Teams[1].Color != 7 || len(gv.Teams[1].List) != 1 || len(gv.Teams[0].List) != 0 || !gv.Teams[1].List[0].Captain {
+	if len(gv.Teams) != 2 || gv.Teams[1].Name != "Elders" || gv.Teams[1].Color != 7 || gv.Teams[1].Figure != "🐘" || gv.Teams[0].Figure != "" || len(gv.Teams[1].List) != 1 || len(gv.Teams[0].List) != 0 || !gv.Teams[1].List[0].Captain {
 		t.Fatalf("category teams: %+v", gv.Teams)
 	}
 }

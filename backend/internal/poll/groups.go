@@ -34,6 +34,7 @@ type Group struct {
 	Color      int      `json:"color"`
 	Position   int      `json:"position"`
 	CategoryID *string  `json:"category_id,omitempty"`
+	Figure     string   `json:"figure,omitempty"`  // the course group's avatar (D-203)
 	Members    []Member `json:"members,omitempty"` // teacher view
 }
 
@@ -54,6 +55,7 @@ type GroupInfo struct {
 	ID      string `json:"id"`
 	Name    string `json:"name"`
 	Color   int    `json:"color"`
+	Figure  string `json:"figure,omitempty"`
 	Members int    `json:"members"`
 }
 
@@ -63,6 +65,7 @@ type GroupRank struct {
 	ID       string  `json:"id"`
 	Name     string  `json:"name"`
 	Color    int     `json:"color"`
+	Figure   string  `json:"figure,omitempty"`
 	Members  int     `json:"members"`
 	Score    float64 `json:"score"`
 	Answered int     `json:"answered"` // questions with a counted answer
@@ -161,14 +164,18 @@ func isUnique(err error) bool {
 	return errors.As(err, &pe) && pe.Code == "23505"
 }
 
+// groupFigure is the avatar of the course group a poll's group came from
+// (D-203). It is read, not copied, so a new avatar shows everywhere at once.
+const groupFigure = `coalesce((SELECT c.figure FROM content.categories c WHERE c.id=category_id), '')`
+
 func (s *Service) listGroups(ctx context.Context, pollID string) ([]Group, error) {
-	rows, err := s.pool.Query(ctx, `SELECT id, poll_id, name, color, position, category_id FROM poll.groups WHERE poll_id=$1 ORDER BY position, created_at`, pollID)
+	rows, err := s.pool.Query(ctx, `SELECT id, poll_id, name, color, position, category_id, `+groupFigure+` FROM poll.groups WHERE poll_id=$1 ORDER BY position, created_at`, pollID)
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (Group, error) {
 		var g Group
-		err := r.Scan(&g.ID, &g.PollID, &g.Name, &g.Color, &g.Position, &g.CategoryID)
+		err := r.Scan(&g.ID, &g.PollID, &g.Name, &g.Color, &g.Position, &g.CategoryID, &g.Figure)
 		return g, err
 	})
 }
@@ -257,8 +264,8 @@ func (s *Service) insertGroup(ctx context.Context, pollID, name string, color *i
 	for try := 2; ; try++ {
 		var g Group
 		err := s.pool.QueryRow(ctx, `INSERT INTO poll.groups (poll_id, name, color, position, category_id) VALUES ($1,$2,$3,$4,$5)
-			RETURNING id, poll_id, name, color, position, category_id`, pollID, name, c, n, category).
-			Scan(&g.ID, &g.PollID, &g.Name, &g.Color, &g.Position, &g.CategoryID)
+			RETURNING id, poll_id, name, color, position, category_id, `+groupFigure, pollID, name, c, n, category).
+			Scan(&g.ID, &g.PollID, &g.Name, &g.Color, &g.Position, &g.CategoryID, &g.Figure)
 		if isUnique(err) && (auto || category != nil) && try < 100 {
 			if auto {
 				name = fmt.Sprintf("Group %d", n+try)
@@ -276,8 +283,8 @@ func (s *Service) insertGroup(ctx context.Context, pollID, name string, color *i
 
 func (s *Service) ownedGroup(ctx context.Context, teacherID, groupID string) (*Poll, Group, error) {
 	var g Group
-	err := s.pool.QueryRow(ctx, `SELECT id, poll_id, name, color, position, category_id FROM poll.groups WHERE id=$1`, groupID).
-		Scan(&g.ID, &g.PollID, &g.Name, &g.Color, &g.Position, &g.CategoryID)
+	err := s.pool.QueryRow(ctx, `SELECT id, poll_id, name, color, position, category_id, `+groupFigure+` FROM poll.groups WHERE id=$1`, groupID).
+		Scan(&g.ID, &g.PollID, &g.Name, &g.Color, &g.Position, &g.CategoryID, &g.Figure)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, g, httpx.ErrNotFound
 	}
@@ -786,7 +793,7 @@ func (s *Service) groupAnswers(ctx context.Context, p *Poll, pid string) (map[st
 // ---------- scoring ----------
 
 func (s *Service) groupInfos(ctx context.Context, pollID string) ([]GroupInfo, error) {
-	rows, err := s.pool.Query(ctx, `SELECT g.id, g.name, g.color, count(pa.id) FROM poll.groups g
+	rows, err := s.pool.Query(ctx, `SELECT g.id, g.name, g.color, count(pa.id), coalesce((SELECT c.figure FROM content.categories c WHERE c.id=g.category_id), '') FROM poll.groups g
 		LEFT JOIN poll.participants pa ON pa.group_id=g.id WHERE g.poll_id=$1
 		GROUP BY g.id ORDER BY g.position, g.created_at`, pollID)
 	if err != nil {
@@ -794,7 +801,7 @@ func (s *Service) groupInfos(ctx context.Context, pollID string) ([]GroupInfo, e
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (GroupInfo, error) {
 		var g GroupInfo
-		err := r.Scan(&g.ID, &g.Name, &g.Color, &g.Members)
+		err := r.Scan(&g.ID, &g.Name, &g.Color, &g.Members, &g.Figure)
 		return g, err
 	})
 }
@@ -844,7 +851,7 @@ func (s *Service) groupLeaderboard(ctx context.Context, p *Poll) ([]GroupRank, e
 	out := make([]GroupRank, len(infos))
 	pos := map[string]int{}
 	for i, g := range infos {
-		out[i] = GroupRank{ID: g.ID, Name: g.Name, Color: g.Color, Members: g.Members}
+		out[i] = GroupRank{ID: g.ID, Name: g.Name, Color: g.Color, Figure: g.Figure, Members: g.Members}
 		pos[g.ID] = i
 	}
 	for k, list := range scores {

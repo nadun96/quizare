@@ -79,7 +79,7 @@ func TestGroupPurposes(t *testing.T) {
 	set(map[string]any{"name": "X", "forming": "copy"}, 422) // nothing to copy yet
 
 	// Names are unique within a purpose only.
-	lions := category(map[string]any{"name": "Lions"}, 201)
+	lions := category(map[string]any{"name": "Lions", "figure": "🦁"}, 201)
 	labLions := category(map[string]any{"name": "Lions", "set_id": lab.ID}, 201)
 	category(map[string]any{"name": "LIONS", "set_id": lab.ID}, 409)
 	category(map[string]any{"name": "Y", "set_id": foreign.ID}, 422)
@@ -92,7 +92,7 @@ func TestGroupPurposes(t *testing.T) {
 	// Copied: the same people and leaders, their own groups from then on.
 	trip := set(map[string]any{"name": "Trip", "forming": "copy", "copy_of": ""}, 201)
 	gs := groups()
-	if len(gs[trip.ID]) != 1 || gs[trip.ID][0].Name != "Lions" || len(gs[trip.ID][0].People) != 2 || gs[trip.ID][0].People[0].Role != content.RoleLeader || trip.Waiting != 0 {
+	if len(gs[trip.ID]) != 1 || gs[trip.ID][0].Name != "Lions" || gs[trip.ID][0].Figure != "🦁" || len(gs[trip.ID][0].People) != 2 || gs[trip.ID][0].People[0].Role != content.RoleLeader || trip.Waiting != 0 {
 		t.Fatalf("copied = %+v", gs[trip.ID])
 	}
 	teacher.Call("POST", "/api/teacher/categories/"+gs[trip.ID][0].ID+"/members", map[string]any{"enrolment_ids": enrol[:1], "assigned": false}, 200, nil)

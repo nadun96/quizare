@@ -169,10 +169,10 @@ export type DashboardRow = {
 export type Dashboard = { type: 'dashboard'; server_time: number; session: Session; counts: Record<string, number>; rows: DashboardRow[]; team_mode?: string; teams?: TeamInfo[]; start_mode?: 'countdown' | 'teacher' };
 
 // Teams in live sessions (D-44).
-export type TeamInfo = { id: string; name: string; color: number; position: number; category_id?: string; members: number };
+export type TeamInfo = { id: string; name: string; color: number; position: number; category_id?: string; figure?: string; members: number };
 export type TeamMember = { attempt_id: string; name: string; student_number: string | null; state: string; captain: boolean; team_id?: string; user_id?: string; avatar?: string };
 export type TeamsView = { mode: string; acceptance: 'all' | 'first' | 'captain' | 'best'; calc: 'sum' | 'average' | 'max' | 'min'; teams: (TeamInfo & { member_list: TeamMember[] })[]; unassigned: TeamMember[] };
-export type TeamStanding = { rank: number; id: string; name: string; color: number; members: number; finished: number; score: number; max_score: number; pct: number; complete: boolean };
+export type TeamStanding = { rank: number; id: string; name: string; color: number; figure?: string; members: number; finished: number; score: number; max_score: number; pct: number; complete: boolean };
 
 /** Words shown for attempt states (FR-SS-10). */
 export const STATE_LABEL: Record<string, string> = {

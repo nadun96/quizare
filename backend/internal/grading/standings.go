@@ -36,6 +36,7 @@ type StandingGroup struct {
 	ID      string `json:"id"`
 	Name    string `json:"name"`
 	Color   int    `json:"color"`
+	Figure  string `json:"figure"` // its avatar (D-203)
 	Members int    `json:"members"`
 }
 
@@ -93,7 +94,7 @@ func (s *Service) GroupStandings(ctx context.Context, teacherID, classroomID, se
 	if err != nil {
 		return out, err
 	}
-	rows, err := s.pool.Query(ctx, `SELECT c.id::text, coalesce(c.public_name, c.name), c.color,
+	rows, err := s.pool.Query(ctx, `SELECT c.id::text, coalesce(c.public_name, c.name), c.color, coalesce(c.figure, ''),
 			(SELECT count(*)::int FROM content.enrolment_categories ec JOIN content.enrolments e ON e.id = ec.enrolment_id WHERE ec.category_id = c.id AND e.status = 'active')
 		FROM content.categories c WHERE c.classroom_id = $1 AND c.set_id::text IS NOT DISTINCT FROM $2 ORDER BY c.position, lower(c.name)`, classroomID, set)
 	if err != nil {

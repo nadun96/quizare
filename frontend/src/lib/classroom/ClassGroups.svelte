@@ -20,6 +20,8 @@
 	import { presentUrl } from './standings';
 	import StudentPicker from './StudentPicker.svelte';
 	import { byRole, policyState, ROLES, ungrouped, type ClassGroup, type GroupPerson, type GroupsView, type Role } from './groups';
+	import GroupAvatar from './GroupAvatar.svelte';
+	import GroupBadge from './GroupBadge.svelte';
 
 	let { classroomId, purpose = '' }: { classroomId: string; purpose?: string } = $props();
 	let view = $state<GroupsView | null>(null);
@@ -130,6 +132,13 @@
 	function recolor(g: ClassGroup, color: number) {
 		run(() => api.patch(`/api/teacher/categories/${g.id}`, { name: g.name, color }));
 	}
+	let figuring = $state<string | null>(null); // the group whose avatar is being picked (D-203)
+	function setFigure(g: ClassGroup, figure: string) {
+		run(async () => {
+			await api.patch(`/api/teacher/categories/${g.id}`, { figure });
+			figuring = null;
+		}, figure ? tr("Avatar saved") : tr("Avatar removed"));
+	}
 	async function remove(g: ClassGroup) {
 		const ok = await confirmDialog({ title: tr("Delete “{0}”?", [g.name]), body: tr("Its students stay in the classroom and in their other groups."), confirm: tr("Delete group"), danger: true });
 		if (ok) run(() => api.del(`/api/teacher/categories/${g.id}`), tr("Deleted"));
@@ -176,7 +185,7 @@
 	{@const out = (view?.students ?? []).filter((s) => !g.people.some((p) => p.user_id === s.user_id))}
 	<section class="card card-border bg-base-100 p-4 vstack gap-2 m-0 self-start" aria-label={g.name}>
 		<div class="flex items-start gap-2">
-			<span class="dot mt-1.5" style:background="var(--cat-{g.color})" aria-hidden="true"></span>
+			<span class={g.figure ? '' : 'mt-0.5'}><GroupBadge color={g.color} figure={g.figure} size={34} dot={12} /></span>
 			<div class="grow min-w-0">
 				<h3 class="m-0 text-base break-words">{g.public_name ?? g.name}</h3>
 				{#if g.public_name}<p class="m-0 text-xs muted">{tr("Named by its leader · yours: {0}", [g.name])} <button class="link text-xs" onclick={() => clearName(g)}>{tr("Use yours")}</button></p>{/if}
@@ -198,11 +207,15 @@
 				<button class="btn btn-ghost btn-sm" onclick={() => (moving = null)}>{tr("Cancel")}</button>
 			</div>
 		{/if}
+		<div class="flex flex-wrap items-center gap-2">
 		<div class="flex gap-1" role="radiogroup" aria-label={tr("Colour of {0}", [g.name])}>
 			{#each [1, 2, 3, 4, 5, 6, 7, 8] as c (c)}
 				<button class="swatch" class:on={c === g.color} style:background="var(--cat-{c})" role="radio" aria-checked={c === g.color} aria-label={tr("Colour {0}", [c])} disabled={busy} onclick={() => c !== g.color && recolor(g, c)}></button>
 			{/each}
 		</div>
+		<button class="btn btn-xs" aria-expanded={figuring === g.id} aria-label={g.figure ? tr("Change the avatar of {0}", [g.name]) : tr("Pick an avatar for {0}", [g.name])} onclick={() => (figuring = figuring === g.id ? null : g.id)}>{g.figure ? tr("Change avatar") : tr("Pick an avatar")}</button>
+		</div>
+		{#if figuring === g.id}<GroupAvatar group={g} {busy} onpick={(f) => setFigure(g, f)} />{/if}
 		{#if g.people.length}
 			<ul class="m-0 p-0 list-none vstack gap-1 members">
 				{#each byRole(g.people) as p (p.user_id)}
@@ -321,12 +334,6 @@
 {/if}
 
 <style>
-	.dot {
-		width: 0.75rem;
-		height: 0.75rem;
-		border-radius: 999px;
-		flex: none;
-	}
 	.members { max-height: 22rem; overflow-y: auto; }
 	.role { height: 1.75rem; min-height: 1.75rem; font-size: 0.8rem; padding-inline: 0.5rem 1.6rem; }
 	.swatch {

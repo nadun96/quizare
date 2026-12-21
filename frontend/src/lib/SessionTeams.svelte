@@ -12,6 +12,7 @@
 	import { flyIn } from './ui/motion';
 	import { toast } from './ui/toast.svelte';
 	import type { TeamMember, TeamStanding, TeamsView } from './types';
+	import GroupBadge from '$lib/classroom/GroupBadge.svelte';
 
 	let { sessionId, classroomId = null, quizId = '', version = 0, ended = false }: { sessionId: string; classroomId?: string | null; quizId?: string; version?: number; ended?: boolean } = $props();
 
@@ -150,7 +151,7 @@
 			{#each view.teams as t (t.id)}
 				<div class="team" aria-label={t.name}>
 					<div class="flex items-center gap-2">
-						<span class="dot" style:background="var(--cat-{t.color})" aria-hidden="true"></span>
+						<GroupBadge color={t.color} figure={t.figure} dot={13} />
 						<strong class="min-w-0 flex-1 truncate">{t.name}</strong>
 						<span class="badge badge-soft badge-sm tabular">{t.member_list.length}</span>
 						{#if !ended}
@@ -175,7 +176,6 @@
 <style>
 	.teams { display: grid; gap: 0.75rem; grid-template-columns: repeat(auto-fill, minmax(min(15rem, 100%), 1fr)); }
 	.team { padding: 0.65rem 0.75rem; border-radius: var(--radius-box); border: 1px solid var(--color-base-300); }
-	.dot { width: 0.8rem; height: 0.8rem; border-radius: 999px; flex: none; display: inline-block; }
 	.members { list-style: none; margin: 0.4rem 0 0; padding: 0; }
 	.member { display: flex; align-items: center; gap: 0.4rem; padding: 0.2rem 0; border-top: 1px solid var(--color-base-200); }
 	.standings { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.35rem; }

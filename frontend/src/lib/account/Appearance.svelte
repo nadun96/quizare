@@ -6,6 +6,7 @@
 	import { ApiError } from '../api';
 	import { auth } from '../session.svelte';
 	import Avatar from '../ui/Avatar.svelte';
+	import FigurePicker from '../ui/FigurePicker.svelte';
 	import { toast } from '../ui/toast.svelte';
 	import { loadPersona, persona, savePersona } from './persona.svelte';
 
@@ -60,20 +61,10 @@
 		</form>
 		<fieldset class="m-0 border-0 p-0 vstack gap-2" aria-describedby="ap-fig-h">
 			<legend class="font-semibold mb-1 px-0">{tr("Avatar")}</legend>
-			<div class="flex flex-wrap gap-1.5" role="radiogroup" aria-label={tr("Avatar")}>
-				<button type="button" role="radio" aria-checked={!persona.v.figure} class="fig" class:on={!persona.v.figure} disabled={busy} onclick={() => save({ figure: '' }, tr("Avatar removed"))} title={tr("No avatar")} aria-label={tr("No avatar")}><Avatar id="" name={auth.user.name} size={32} /></button>
-				{#each persona.v.figures as f (f)}
-					<button type="button" role="radio" aria-checked={persona.v.figure === f} class="fig" class:on={persona.v.figure === f} disabled={busy} onclick={() => save({ figure: f }, tr("Avatar saved"))} aria-label={f}><span aria-hidden="true">{f}</span></button>
-				{/each}
-			</div>
+			<FigurePicker figures={persona.v.figures} value={persona.v.figure} label={tr("Avatar")} noneLabel={tr("No avatar")} {busy} onpick={(f) => save({ figure: f }, f ? tr("Avatar saved") : tr("Avatar removed"))}>
+				{#snippet none()}<Avatar id="" name={auth.user?.name ?? ''} size={32} />{/snippet}
+			</FigurePicker>
 			<p id="ap-fig-h" class="m-0 small muted">{tr("Shown on leaderboards, in live dashboards and in your groups. Your profile picture, if you have one, is shown to your teachers instead.")}</p>
 		</fieldset>
 	</section>
 {/if}
-
-<style>
-	.fig { width: 2.75rem; height: 2.75rem; display: grid; place-items: center; font-size: 1.5rem; line-height: 1; border: 2px solid transparent; border-radius: 999px; background: var(--color-base-200); cursor: pointer; }
-	.fig:hover { border-color: var(--color-base-300); }
-	.fig.on { border-color: var(--color-primary); background: color-mix(in oklab, var(--color-primary) 12%, var(--color-base-100)); }
-	.fig:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
-</style>
