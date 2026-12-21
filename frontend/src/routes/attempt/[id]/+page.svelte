@@ -23,6 +23,7 @@
 	import { confirmDialog } from '$lib/ui/dialog.svelte';
 	import { flyIn, scaleIn } from '$lib/ui/motion';
 	import { prefs } from '$lib/ui/prefs.svelte';
+	import GroupBadge from '$lib/classroom/GroupBadge.svelte';
 
 	const id = $derived(page.params.id ?? '');
 	let st = $state<StudentState | null>(null);
@@ -260,7 +261,7 @@
 			<strong class="title">{st?.quiz_title ?? tr("Quiz")}</strong>
 			<span class="spacer"></span>
 			{#if st?.team}
-				<span class="tooltip tooltip-bottom" data-tip={tr("Your team")}><span class="badge badge-soft gap-1 max-w-40"><span class="tdot" style:background="var(--cat-{st.team.color})" aria-hidden="true"></span><span class="truncate">{st.team.name}</span>{#if st.captain}<Icon name="star" size={12} /><span class="sr-only">{tr("(captain)")}</span>{/if}</span></span>
+				<span class="tooltip tooltip-bottom" data-tip={tr("Your team")}><span class="badge badge-soft gap-1 max-w-40"><GroupBadge color={st.team.color} figure={st.team.figure} size={18} dot={10} /><span class="truncate">{st.team.name}</span>{#if st.captain}<Icon name="star" size={12} /><span class="sr-only">{tr("(captain)")}</span>{/if}</span></span>
 			{/if}
 			{#if !online}
 				<span class="badge badge-soft badge-warning gap-1" role="status"><Icon name="wifi-off" size={14} />{tr("Offline · answers will sync")}</span>
@@ -506,5 +507,4 @@
 
 	.quiz :global(*) { -webkit-user-select: none; user-select: none; }
 	.quiz :global(textarea), .quiz :global(input) { -webkit-user-select: text; user-select: text; }
-	.tdot { width: 0.6rem; height: 0.6rem; border-radius: 999px; display: inline-block; flex: none; }
 </style>

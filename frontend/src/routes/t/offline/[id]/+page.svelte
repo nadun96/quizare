@@ -15,6 +15,7 @@
 	import Icon from '$lib/ui/Icon.svelte';
 	import Skeleton from '$lib/ui/Skeleton.svelte';
 	import { toast } from '$lib/ui/toast.svelte';
+	import GroupBadge from '$lib/classroom/GroupBadge.svelte';
 
 	const ready = requireRole('teacher');
 	const id = $derived(page.params.id ?? '');
@@ -247,7 +248,7 @@
 							<tbody>
 								{#each sh.groups as g (g.id)}
 									<tr>
-										<td class="whitespace-nowrap"><span class="dot" style:background="var(--cat-{g.color})" aria-hidden="true"></span> {g.name}</td>
+										<td class="whitespace-nowrap"><GroupBadge color={g.color} figure={g.figure} /> {g.name}</td>
 										<td class="small muted min-w-40">{g.members.join(', ') || '—'}</td>
 										<td>
 											<input class="input input-sm w-20 tabular" class:input-error={!!grp.errors[g.id]} inputmode="decimal" bind:value={groups[g.id].mark} aria-label={tr("Mark for {0}", [g.name])} />
@@ -308,7 +309,6 @@
 </div>
 
 <style>
-	.dot { display: inline-block; width: 0.7rem; height: 0.7rem; border-radius: 999px; vertical-align: middle; }
 	.savebar { position: sticky; bottom: calc(4.75rem + env(safe-area-inset-bottom)); z-index: 5; box-shadow: 0 4px 16px rgb(0 0 0 / 0.08); }
 	@media (min-width: 640px) { .savebar { bottom: 0.75rem; } }
 </style>

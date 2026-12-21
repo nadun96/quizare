@@ -6,8 +6,9 @@
 	import { page } from '$app/state';
 	import { api, ApiError } from '$lib/api';
 	import { auth, loginUrl } from '$lib/session.svelte';
+	import GroupBadge from '$lib/classroom/GroupBadge.svelte';
 
-	type Team = { id: string; name: string; color: number; members: number };
+	type Team = { id: string; name: string; color: number; figure?: string; members: number };
 	type Preview = { session_id: string; title: string; quiz_title: string; status: string; student_id_required: boolean; attempt: { id: string } | null; team_mode: string; teams?: Team[] };
 
 	const code = $derived(page.params.code ?? '');
@@ -83,7 +84,7 @@
 							{#each preview.teams ?? [] as t (t.id)}
 								<label class="topt" class:on={teamId === t.id}>
 									<input type="radio" class="sr-only" name="team" value={t.id} bind:group={teamId} required />
-									<span class="tdot" style:background="var(--cat-{t.color})" aria-hidden="true"></span>
+									<GroupBadge color={t.color} figure={t.figure} dot={14} />
 									<span class="min-w-0"><span class="block truncate font-semibold">{t.name}</span><span class="small muted">{t.members} {t.members === 1 ? 'member' : 'members'}</span></span>
 								</label>
 							{/each}
@@ -105,5 +106,4 @@
 	.topt { display: flex; gap: 0.6rem; align-items: center; margin: 0; padding: 0.7rem 0.8rem; border-radius: var(--radius-box); border: 1.5px solid var(--color-base-300); cursor: pointer; font-weight: 400; min-height: 3.5rem; }
 	.topt.on { border-color: var(--color-primary); background: color-mix(in oklab, var(--color-primary) 7%, var(--color-base-100)); }
 	.topt:has(input:focus-visible) { outline: 3px solid var(--color-primary); outline-offset: 2px; }
-	.tdot { width: 0.9rem; height: 0.9rem; border-radius: 999px; flex: none; }
 </style>

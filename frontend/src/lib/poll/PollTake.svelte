@@ -29,6 +29,7 @@
 	import Skeleton from '$lib/ui/Skeleton.svelte';
 	import { flyIn, scaleIn } from '$lib/ui/motion';
 	import { toast } from '$lib/ui/toast.svelte';
+	import GroupBadge from '$lib/classroom/GroupBadge.svelte';
 
 	let { code: rawCode, compact = false }: { code: string; compact?: boolean } = $props();
 	const code = $derived((rawCode ?? '').toUpperCase());
@@ -283,7 +284,7 @@
 							{#each v.groups as g (g.id)}
 								<label class="gopt" class:on={chosenGroup === g.id}>
 									<input type="radio" class="sr-only" name="group" value={g.id} bind:group={chosenGroup} />
-									<span class="gdot" style:background="var(--cat-{g.color})" aria-hidden="true"></span>
+									<GroupBadge color={g.color} figure={g.figure} dot={14} />
 									<span class="min-w-0"><span class="block truncate font-semibold">{g.name}</span><span class="small muted">{g.members} {g.members === 1 ? 'member' : 'members'}</span></span>
 								</label>
 							{/each}
@@ -322,7 +323,7 @@
 					<span class="badge badge-soft badge-primary gap-1 tabular" aria-live="polite"><Icon name="trophy" size={13} />{tr("{0} pts", [fmtPoints(v.me?.score ?? myPoints)])}{#if v.me}{' · '}{ordinal(v.me.rank)}{/if}</span>
 				{/if}
 				{#if myGroup}
-					<span class="badge badge-soft gap-1 max-w-40"><span class="gdot sm" style:background="var(--cat-{myGroup.color})" aria-hidden="true"></span><span class="truncate">{myGroup.name}</span>{#if v.captain}<Icon name="star" size={12} /><span class="sr-only">{tr("(captain)")}</span>{/if}</span>
+					<span class="badge badge-soft gap-1 max-w-40"><GroupBadge color={myGroup.color} figure={myGroup.figure} size={18} /><span class="truncate">{myGroup.name}</span>{#if v.captain}<Icon name="star" size={12} /><span class="sr-only">{tr("(captain)")}</span>{/if}</span>
 				{/if}
 				<span class="badge badge-soft gap-1" title={v.identified ? tr("Named") : tr("Anonymous")}>{#if v.identified}<Icon name="user" size={13} /><span class="bar-label">{tr("Named")}</span>{:else}<Icon name="eye-off" size={13} /><span class="bar-label">{tr("Anonymous")}</span>{/if}</span>
 				{#if v.pacing === 'self' && v.total > 0}<span class="badge badge-soft tabular">{answeredCount} / {v.total}</span>{/if}
@@ -442,8 +443,6 @@
 	.gopt { display: flex; gap: 0.6rem; align-items: center; margin: 0; padding: 0.7rem 0.8rem; border-radius: var(--radius-box); border: 1.5px solid var(--color-base-300); cursor: pointer; font-weight: 400; min-height: 3.5rem; }
 	.gopt.on { border-color: var(--color-primary); background: color-mix(in oklab, var(--color-primary) 7%, var(--color-base-100)); }
 	.gopt:has(input:focus-visible) { outline: 3px solid var(--color-primary); outline-offset: 2px; }
-	.gdot { width: 0.9rem; height: 0.9rem; border-radius: 999px; flex: none; display: inline-block; }
-	.gdot.sm { width: 0.6rem; height: 0.6rem; }
 	.team-note { display: flex; gap: 0.4rem; align-items: center; padding: 0.4rem 0.65rem; border-radius: var(--radius-box); background: var(--color-base-200); }
 	.timer { display: inline-flex; align-items: center; gap: 0.25rem; font-weight: 700; padding: 0.1rem 0.5rem; border-radius: 999px; background: var(--color-base-200); }
 	.timer.low { background: color-mix(in oklab, var(--color-error) 15%, transparent); color: var(--color-error); }

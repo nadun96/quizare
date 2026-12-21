@@ -18,9 +18,10 @@
 	import ListSearch from './ui/ListSearch.svelte';
 	import Pager from './ui/Pager.svelte';
 	import SortHeader from './ui/SortHeader.svelte';
+	import GroupBadge from '$lib/classroom/GroupBadge.svelte';
 
 	export type Enrolment = { gender?: string; number_bad?: boolean; id: string; user_id?: string; student_name: string; student_email: string; student_avatar?: string; student_username?: string; student_number: string | null; status: string; created_at: string; categories?: string[] };
-	export type Category = { id: string; classroom_id: string; name: string; color: number; position: number; members: number; purpose?: string };
+	export type Category = { id: string; classroom_id: string; name: string; color: number; figure?: string; position: number; members: number; purpose?: string };
 
 	let {
 		classroomId,
@@ -203,7 +204,7 @@
 			{#each categories as c (c.id)}
 				<span class="chip-wrap" animate:flip={{ duration: flipMs() }}>
 					<button class="chip btn btn-sm rounded-full" class:btn-primary={filter === c.id} class:btn-soft={filter === c.id} aria-pressed={filter === c.id} onclick={() => setFilter(filter === c.id ? null : c.id)}>
-						<span class="dot" style:background="var(--cat-{c.color})" aria-hidden="true"></span>{c.name}{#if c.purpose}<span class="muted font-normal">· {c.purpose}</span>{/if} <span class="muted tabular">{c.members}</span>
+						<GroupBadge color={c.color} figure={c.figure} size={20} dot={10} />{c.name}{#if c.purpose}<span class="muted font-normal">· {c.purpose}</span>{/if} <span class="muted tabular">{c.members}</span>
 					</button>
 					<IconBtn icon="pencil" label={tr("Edit")} hint={tr("Edit {0}", [c.name])} class="btn-ghost btn-xs" size={13} onclick={() => (editing = { ...c })} />
 				</span>
@@ -303,7 +304,7 @@
 									{#each en.categories ?? [] as cid (cid)}
 										{@const c = byId[cid]}
 										{#if c}
-											<span class="badge badge-soft gap-1 pr-0.5"><span class="dot" style:background="var(--cat-{c.color})" aria-hidden="true"></span>{c.name}{#if c.purpose}<span class="muted">· {c.purpose}</span>{/if}<button class="btn btn-ghost btn-xs btn-circle" aria-label={tr("Remove {0} from {1}", [en.student_name, c.name])} onclick={() => untag(en, c)}><Icon name="x" size={11} /></button></span>
+											<span class="badge badge-soft gap-1 pr-0.5"><GroupBadge color={c.color} figure={c.figure} size={20} dot={10} />{c.name}{#if c.purpose}<span class="muted">· {c.purpose}</span>{/if}<button class="btn btn-ghost btn-xs btn-circle" aria-label={tr("Remove {0} from {1}", [en.student_name, c.name])} onclick={() => untag(en, c)}><Icon name="x" size={11} /></button></span>
 										{/if}
 									{/each}
 								</div>
@@ -327,7 +328,6 @@
 
 <style>
 	.chip-wrap { display: inline-flex; align-items: center; }
-	.dot { width: 0.6rem; height: 0.6rem; border-radius: 999px; flex: none; }
 	.swatch { width: 1.6rem; height: 1.6rem; border-radius: 999px; border: 2px solid var(--color-base-100); box-shadow: 0 0 0 1px var(--color-base-300); cursor: pointer; }
 	.swatch.on { box-shadow: 0 0 0 2px var(--color-base-content); }
 	tr.sel { background: color-mix(in oklab, var(--color-primary) 7%, transparent); }

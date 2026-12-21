@@ -21,6 +21,7 @@
 	import IconBtn from '$lib/ui/IconBtn.svelte';
 	import { flyIn } from '$lib/ui/motion';
 	import Skeleton from '$lib/ui/Skeleton.svelte';
+	import GroupBadge from '$lib/classroom/GroupBadge.svelte';
 
 	const ready = requireRole('teacher');
 	const id = $derived(page.params.id ?? '');
@@ -185,7 +186,7 @@
 							{#each all as r (r.key)}
 								<tr>
 									<td class="tabular font-bold">{r.rank}</td>
-									<td class="font-semibold"><span class="gdot" style:background="var(--cat-{r.color})" aria-hidden="true"></span>{r.name}</td>
+									<td class="font-semibold"><span class="mr-2"><GroupBadge color={r.color ?? 1} figure={r.figure} /></span>{r.name}</td>
 									{#each chosen as i (itemKey(i))}{@const m = pctOf(r.key, i)}<td class="text-right tabular" title={m ? `${fmtPoints(m.score)} / ${fmtPoints(m.max)}` : tr("No mark yet")}>{m ? fmtPoints(m.pct) + '%' : '–'}</td>{/each}
 									<td class="text-right tabular font-bold">{fmtPoints(r.score)}%</td>
 								</tr>
@@ -227,7 +228,6 @@
 	.main { flex: 1; width: 100%; max-width: 78rem; margin: 0 auto; padding: 1.5rem 1.25rem 1rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; align-content: start; }
 	.head { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; padding: 0.9rem 1.25rem; }
 	.title { font-size: clamp(1.5rem, 1rem + 2vw, 2.5rem); line-height: 1.2; }
-	.gdot { display: inline-block; width: 0.7rem; height: 0.7rem; border-radius: 999px; margin-right: 0.5rem; }
 	.pulse { width: 0.65rem; height: 0.65rem; border-radius: 999px; background: var(--color-error); animation: beat 1.4s ease-in-out infinite; }
 	@keyframes beat { 50% { opacity: 0.25; } }
 	@media (prefers-reduced-motion: reduce) { .pulse { animation: none; } }

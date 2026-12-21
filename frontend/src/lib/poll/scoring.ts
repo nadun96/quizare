@@ -22,7 +22,7 @@ export function settingsOf(p: Poll): PollSettings {
 
 /** Group leaderboard rows in the shape the Leaderboard component draws. */
 export const groupRanks = (gs: GroupRank[] | undefined): Rank[] =>
-	(gs ?? []).map((g) => ({ rank: g.rank, key: g.id, name: g.name, score: g.score, correct: 0, answered: g.answered, color: g.color, members: g.members }));
+	(gs ?? []).map((g) => ({ rank: g.rank, key: g.id, name: g.name, score: g.score, correct: 0, answered: g.answered, color: g.color, figure: g.figure, members: g.members }));
 
 /** A ranking's key is the order its items are listed in, as the editor says: moving one changes the key (D-178). */
 export function listedOrder(type: PollType, body: PollBody, k: PollKey): PollKey {

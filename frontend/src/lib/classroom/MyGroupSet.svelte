@@ -5,6 +5,7 @@
 	import { api } from '$lib/api';
 	import type { MyGroup } from './groups';
 	import type { MySet } from './groupsets';
+	import GroupBadge from '$lib/classroom/GroupBadge.svelte';
 
 	let { set, groups, busy, run }: { set: MySet; groups: MyGroup[]; busy: string; run: (id: string, act: () => Promise<unknown>, done: string) => void } = $props();
 	const mine = $derived(groups.find((g) => g.mine));
@@ -26,7 +27,7 @@
 		<ul class="m-0 p-0 list-none rows">
 			{#each groups as g (g.id)}
 				<li class:on={g.mine}>
-					<span class="dot" style:background="var(--cat-{g.color})" aria-hidden="true"></span>
+					<GroupBadge color={g.color} figure={g.figure} />
 					<span class="min-w-0 grow break-words">{g.name} <span class="text-xs muted tabular">{g.size}{#if set.max_size}/{set.max_size}{/if}</span></span>
 					{#if g.mine}<span class="badge badge-success badge-soft badge-sm">{tr("Yours")}</span><button class="btn btn-ghost btn-xs" disabled={busy === g.id} onclick={() => leave(g)}>{tr("Leave")}</button>
 					{:else if g.full}<span class="small muted">{tr("Full")}</span>
@@ -49,7 +50,6 @@
 {/if}
 
 <style>
-	.dot { width: 0.7rem; height: 0.7rem; border-radius: 999px; flex: none; }
 	.rows li { display: flex; align-items: center; gap: 0.6rem; padding: 0.45rem 0.6rem; border-radius: var(--radius-field); }
 	.rows li.on { background: color-mix(in oklab, var(--color-success) 10%, transparent); }
 </style>

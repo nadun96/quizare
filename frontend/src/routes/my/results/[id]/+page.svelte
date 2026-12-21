@@ -12,9 +12,10 @@
 	import RichText from '$lib/richtext/RichText.svelte';
 	import Celebration from '$lib/progress/Celebration.svelte';
 	import { news, progress, quizXP, type Badge } from '$lib/progress/progress.svelte';
+	import GroupBadge from '$lib/classroom/GroupBadge.svelte';
 
 	type Q = { question: StudentQuestion; response?: Response; correct_answer?: Key; score: number | null; max_score: number; status: string; correct: boolean | null; feedback?: string; ai_feedback?: string; ai_marked: boolean; criteria?: CriterionMark[]; feedback_resources?: Resource[] };
-	type Team = { name: string; color: number; rank: number; of: number; pct: number; members: number; finished: number; complete: boolean };
+	type Team = { name: string; color: number; figure?: string; rank: number; of: number; pct: number; members: number; finished: number; complete: boolean };
 	type Result = { review?: Review; session_title: string; score: number; max_score: number; pct: number; pass_mark_pct: number; passed: boolean; complete: boolean; state: string; questions: Q[]; team?: Team };
 	let res = $state<Result | null>(null);
 	let error = $state('');
@@ -49,7 +50,7 @@
 		</div>
 		{#if res.team}
 			<div class="card card-border bg-base-100 shadow-sm p-4 sm:p-6 row" aria-label={tr("Your team")}>
-				<span class="team-dot" style:background="var(--cat-{res.team.color})" aria-hidden="true"></span>
+				<GroupBadge color={res.team.color} figure={res.team.figure} size={36} dot={18} />
 				<div><div class="muted small">{tr("Your team")}</div><strong style="font-size:1.25rem">{res.team.name}</strong></div>
 				<span class="spacer"></span>
 				<div class="text-right"><div class="muted small">{tr("Team place")}</div><strong style="font-size:1.25rem">{tr("{0} of {1}", [res.team.rank, res.team.of])}</strong><div class="small muted">{res.team.pct}%{res.team.finished < res.team.members || !res.team.complete ? tr(" so far") : ''}</div></div>
@@ -79,7 +80,6 @@
 </div>
 
 <style>
-	.team-dot { width: 1.1rem; height: 1.1rem; border-radius: 999px; flex: none; }
 	.xp-gain { display: inline-flex; align-items: center; padding: 0.2rem 0.65rem; border-radius: 9999px; font-weight: 700; font-size: 0.85rem; text-decoration: none;
 		background: var(--color-accent); color: var(--color-accent-content); }
 </style>
