@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { byRole, findStudents, joinBlock, pastedStudents, policyState, ungrouped, type ClassGroup, type GroupPolicy, type MyGroup, type MyGroupsView } from './groups';
 
 const person = (user_id: string, name: string, role: 'member' | 'leader' | 'assistant' = 'member') => ({ user_id, name, role });
-const group = (id: string, ...people: ReturnType<typeof person>[]): ClassGroup => ({ id, classroom_id: 'c', name: id, color: 1, position: 0, members: people.length, public_name: null, people });
+const group = (id: string, ...people: ReturnType<typeof person>[]): ClassGroup => ({ id, classroom_id: 'c', name: id, color: 1, figure: '', position: 0, members: people.length, public_name: null, people });
 const policy = (p: Partial<GroupPolicy> = {}): GroupPolicy => ({ self_join: true, opens_at: null, closes_at: null, max_per_student: 1, max_size: null, open: true, ...p });
 
 describe('classroom groups (D-158)', () => {
@@ -47,7 +47,7 @@ describe('classroom groups (D-158)', () => {
 	});
 
 	it('says why a student can’t choose a group', () => {
-		const g = (x: Partial<MyGroup> = {}): MyGroup => ({ id: 'g', name: 'G', teacher_name: 'G', public_name: null, color: 1, size: 0, mine: false, full: false, ...x });
+		const g = (x: Partial<MyGroup> = {}): MyGroup => ({ id: 'g', name: 'G', teacher_name: 'G', public_name: null, color: 1, figure: '', size: 0, mine: false, full: false, ...x });
 		const v = (p: Partial<GroupPolicy> = {}, chosen = 0): MyGroupsView => ({ groups: [], policy: policy(p), chosen });
 		expect(joinBlock(g(), v())).toBe('');
 		expect(joinBlock(g({ mine: true }), v())).toBe('in');

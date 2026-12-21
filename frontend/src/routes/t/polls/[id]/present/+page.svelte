@@ -31,6 +31,7 @@
 	import { step, type Stage } from '$lib/poll/present';
 	import { flyIn, reduced } from '$lib/ui/motion';
 	import { toast } from '$lib/ui/toast.svelte';
+	import GroupBadge from '$lib/classroom/GroupBadge.svelte';
 
 	const ready = requireRole('teacher');
 	const id = $derived(page.params.id ?? '');
@@ -327,7 +328,7 @@
 							{#if !people}<span class="loading loading-dots loading-sm"></span>
 							{:else}
 								{#each people.groups as g (g.id)}
-									<label class="badge badge-outline badge-lg m-0 cursor-pointer gap-1.5 font-normal"><input type="checkbox" class="checkbox checkbox-xs" checked={access.groups.includes(g.id)} onchange={() => saveAccess({ groups: toggleIn(access.groups, g.id) })} /><span class="gdot" style:background="var(--cat-{g.color})" aria-hidden="true"></span>{g.name}</label>
+									<label class="badge badge-outline badge-lg m-0 cursor-pointer gap-1.5 font-normal"><input type="checkbox" class="checkbox checkbox-xs" checked={access.groups.includes(g.id)} onchange={() => saveAccess({ groups: toggleIn(access.groups, g.id) })} /><GroupBadge color={g.color} figure={g.figure} size={20} dot={10} />{g.name}</label>
 								{/each}
 								{#each [...people.groups.flatMap((g) => g.members ?? []), ...people.ungrouped] as m (m.participant_id)}
 									<label class="badge badge-outline badge-lg m-0 cursor-pointer gap-1.5 font-normal"><input type="checkbox" class="checkbox checkbox-xs" checked={access.participants.includes(m.participant_id)} onchange={() => saveAccess({ participants: toggleIn(access.participants, m.participant_id) })} />{m.name}</label>
@@ -466,7 +467,6 @@
 	.board-view { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.75rem; }
 	.board-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; }
 	.pick { display: flex; flex-wrap: wrap; gap: 0.35rem; align-items: center; }
-	.gdot { width: 0.6rem; height: 0.6rem; border-radius: 999px; display: inline-block; }
 	.add-box { width: min(72rem, calc(100vw - 2rem)); max-width: none; max-height: calc(100dvh - 2rem); }
 	.timer { display: inline-flex; align-items: center; gap: 0.4rem; font-size: 1.6rem; font-weight: 800; padding: 0.2rem 0.9rem; border-radius: 999px; background: #ffc72e; border: var(--toon-line); }
 	.timer.low { background: #ff8177; color: var(--toon-ink); }

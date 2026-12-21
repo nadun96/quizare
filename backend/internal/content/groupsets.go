@@ -284,7 +284,7 @@ func attachTopics(ctx context.Context, tx pgx.Tx, setID, classroomID string, top
 }
 
 // copyGroups copies the groups under a purpose (nil: the general ones) with
-// their active members, roles and public names.
+// their active members, roles, public names and avatars.
 func copyGroups(ctx context.Context, tx pgx.Tx, classroomID string, from *string, to string) error {
 	rows, err := tx.Query(ctx, `SELECT id::text FROM content.categories WHERE classroom_id=$1 AND set_id IS NOT DISTINCT FROM $2::uuid ORDER BY position, lower(name)`, classroomID, from)
 	if err != nil {
@@ -296,8 +296,8 @@ func copyGroups(ctx context.Context, tx pgx.Tx, classroomID string, from *string
 	}
 	for i, old := range ids {
 		if _, err := tx.Exec(ctx, `WITH made AS (
-				INSERT INTO content.categories (classroom_id, name, color, position, set_id, public_name)
-				SELECT classroom_id, name, color, $3, $2, public_name FROM content.categories WHERE id=$1 RETURNING id)
+				INSERT INTO content.categories (classroom_id, name, color, position, set_id, public_name, figure)
+				SELECT classroom_id, name, color, $3, $2, public_name, figure FROM content.categories WHERE id=$1 RETURNING id)
 			INSERT INTO content.enrolment_categories (enrolment_id, category_id, role)
 			SELECT ec.enrolment_id, made.id, ec.role FROM made, content.enrolment_categories ec
 			JOIN content.enrolments e ON e.id=ec.enrolment_id AND e.status='active' WHERE ec.category_id=$1`, old, to, setPosition(&to)+i); err != nil {

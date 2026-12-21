@@ -8,7 +8,7 @@ export type Role = 'member' | 'leader' | 'assistant';
 
 export type GroupPerson = { enrolment_id?: string; user_id: string; name: string; avatar?: string; student_number?: string | null; role: Role; self_joined?: boolean; gender?: string };
 
-export type ClassGroup = { id: string; classroom_id: string; name: string; color: number; position: number; members: number; public_name: string | null; people: GroupPerson[]; set_id?: string };
+export type ClassGroup = { id: string; classroom_id: string; name: string; color: number; figure: string; position: number; members: number; public_name: string | null; people: GroupPerson[]; set_id?: string };
 
 export type GroupPolicy = { self_join: boolean; opens_at: string | null; closes_at: string | null; max_per_student: number; max_size: number | null; open: boolean };
 
@@ -20,6 +20,7 @@ export type MyGroup = {
 	teacher_name: string;
 	public_name: string | null;
 	color: number;
+	figure: string; // its avatar (D-203); "": none
 	size: number;
 	mine: boolean;
 	role?: Role;

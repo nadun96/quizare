@@ -7,8 +7,9 @@
 	import Icon from '$lib/ui/Icon.svelte';
 	import type { GroupPerson, Role } from './groups';
 	import { todo, type MySet } from './groupsets';
+	import GroupBadge from '$lib/classroom/GroupBadge.svelte';
 
-	type Mine = { id: string; name: string; color: number; role: Role; classroom_id: string; classroom: string; purpose?: string; members: GroupPerson[] };
+	type Mine = { id: string; name: string; color: number; figure: string; role: Role; classroom_id: string; classroom: string; purpose?: string; members: GroupPerson[] };
 	/** `todo`: only what waits for the student (D-197). `full`: also says when there is nothing. */
 	let { show = 'groups' }: { show?: 'todo' | 'groups' | 'full' } = $props();
 	let loaded = $state(false);
@@ -32,7 +33,7 @@
 		{#if show !== 'todo'}<ul class="groups">
 			{#each groups as g (g.id)}
 				<li>
-					<p class="m-0 flex flex-wrap items-center gap-2"><span class="dot" style:background="var(--cat-{g.color})" aria-hidden="true"></span><strong class="break-words">{g.name}</strong>
+					<p class="m-0 flex flex-wrap items-center gap-2"><GroupBadge color={g.color} figure={g.figure} /><strong class="break-words">{g.name}</strong>
 						{#if g.role === 'leader'}<span class="badge badge-primary badge-soft badge-sm">{tr("Leader")}</span>{:else if g.role === 'assistant'}<span class="badge badge-primary badge-soft badge-sm">{tr("Assistant leader")}</span>{/if}</p>
 					<p class="m-0 small"><a href={'/my/classrooms/' + g.classroom_id}>{g.classroom}</a>{#if g.purpose} · {g.purpose}{/if}</p>
 					<GroupFaces members={g.members} />
@@ -47,5 +48,4 @@
 <style>
 	.groups { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.5rem; grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr)); }
 	.groups li { padding: 0.65rem 0.8rem; border-radius: var(--radius-field); background: var(--color-base-200); min-width: 0; }
-	.dot { width: 0.7rem; height: 0.7rem; border-radius: 999px; flex: none; }
 </style>

@@ -16,6 +16,7 @@ func TestGroupStandings(t *testing.T) {
 	f.classGroup(t, "Lions", amaya)
 	f.classGroup(t, "Tigers", ben)
 	lions, tigers := f.groupID(t, "Lions"), f.groupID(t, "Tigers")
+	f.teacher.Call("PATCH", "/api/teacher/categories/"+lions, map[string]string{"figure": "🦁"}, 200, nil)
 	url := "/api/teacher/classrooms/" + f.class.ID + "/group-standings"
 	get := func() grading.Standings {
 		t.Helper()
@@ -23,7 +24,7 @@ func TestGroupStandings(t *testing.T) {
 		f.teacher.Call("GET", url, nil, 200, &v)
 		return v
 	}
-	if v := get(); len(v.Groups) != 2 || v.Groups[0].Name != "Lions" || v.Groups[0].Members != 1 || len(v.Items) != 0 || v.Purpose != "" || v.Classroom == "" {
+	if v := get(); len(v.Groups) != 2 || v.Groups[0].Name != "Lions" || v.Groups[0].Members != 1 || v.Groups[0].Figure != "🦁" || len(v.Items) != 0 || v.Purpose != "" || v.Classroom == "" {
 		t.Fatalf("no assessments yet: %+v", v)
 	}
 

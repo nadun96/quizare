@@ -34,7 +34,7 @@ export type OfflineStudent = {
 	comment: string;
 };
 
-export type OfflineGroup = { id: string; name: string; color: number; members: string[]; score: number | null; comment: string };
+export type OfflineGroup = { id: string; name: string; color: number; figure?: string; members: string[]; score: number | null; comment: string };
 
 // students is the list here, not the count: it shadows Offline's.
 export type OfflineSheet = Omit<Offline, 'students'> & { classroom: string; topic: string; module: string; students: OfflineStudent[]; groups: OfflineGroup[] };
