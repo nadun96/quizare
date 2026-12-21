@@ -49,7 +49,7 @@ func sides(u auth.User) (me, other string, err error) {
 
 // conversationCols needs $1 = me, with c and o (the other person) joined.
 func conversationCols(me string) string {
-	return `SELECT c.id, o.id, o.name, coalesce(o.avatar_version, ''),
+	return `SELECT c.id, o.id, o.name, coalesce(o.avatar_version, 'e:' || o.figure, ''),
 		coalesce((SELECT m.body FROM inbox.messages m WHERE m.conversation_id = c.id ORDER BY m.created_at DESC, m.id DESC LIMIT 1), ''),
 		coalesce((SELECT m.sender_id = $1 FROM inbox.messages m WHERE m.conversation_id = c.id ORDER BY m.created_at DESC, m.id DESC LIMIT 1), false),
 		c.last_at,
@@ -237,7 +237,7 @@ func (s *Service) Contacts(ctx context.Context, u auth.User, classroomID string,
 	if err := s.pool.QueryRow(ctx, `SELECT count(DISTINCT o.id)`+from, u.ID, classroomID, p.Like()).Scan(&total); err != nil {
 		return nil, 0, err
 	}
-	rows, err := s.pool.Query(ctx, `SELECT o.id, o.name, coalesce(o.avatar_version, ''), string_agg(DISTINCT k.name, ', ')`+from+
+	rows, err := s.pool.Query(ctx, `SELECT o.id, o.name, coalesce(o.avatar_version, 'e:' || o.figure, ''), string_agg(DISTINCT k.name, ', ')`+from+
 		` GROUP BY o.id ORDER BY lower(o.name), o.id`+p.Limit(), u.ID, classroomID, p.Like())
 	if err != nil {
 		return nil, 0, err

@@ -95,7 +95,7 @@
 			<thead><tr><th>{tr("Meeting")}</th><th>{tr("Status")}</th><th>{tr("Created")}</th></tr></thead>
 			<tbody>
 				{#each meetings as m (m.id)}
-					<tr><td>{#if m.status === 'open'}<a href={'/m/' + m.code}>{m.title}</a>{:else}{m.title}{/if}</td><td>{m.status}</td><td class="whitespace-nowrap">{when(m.created_at)}</td></tr>
+					<tr><td>{#if m.status === 'open'}<a href={'/m/' + m.code}>{m.title}</a>{:else}<a href={'/t/meetings/' + m.id}>{m.title}</a>{/if}</td><td>{m.status}</td><td class="whitespace-nowrap">{when(m.created_at)}</td></tr>
 				{/each}
 			</tbody>
 		</table>
@@ -115,7 +115,7 @@
 				<thead><tr><th>{tr("Session")}</th><th>{tr("Status")}</th><th>{tr("When")}</th></tr></thead>
 				<tbody>
 					{#each sessions as s (s.id)}
-						<tr><td>{#if s.status === 'ended' || s.status === 'cancelled'}{s.title}{:else}<a href={'/tutor/' + s.join_code}>{s.title}</a>{/if}</td><td>{s.status}</td><td class="whitespace-nowrap">{when(s.scheduled_at ?? s.created_at)}</td></tr>
+						<tr><td>{#if s.status === 'ended' || s.status === 'cancelled'}<a href={'/t/tutoring/' + s.id}>{s.title}</a>{:else}<a href={'/tutor/' + s.join_code}>{s.title}</a>{/if}</td><td>{s.status}</td><td class="whitespace-nowrap">{when(s.scheduled_at ?? s.created_at)}</td></tr>
 					{/each}
 				</tbody>
 			</table>

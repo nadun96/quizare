@@ -18,6 +18,7 @@
 	import Toaster from '$lib/ui/Toaster.svelte';
 	import UpdateNotice from '$lib/ui/UpdateNotice.svelte';
 	import DialogHost from '$lib/ui/DialogHost.svelte';
+	import { searchSelects } from '$lib/ui/selectsearch';
 	import { tutoringConfig } from '$lib/tutoring/client';
 	import LevelRing from '$lib/progress/LevelRing.svelte';
 	import { levelFraction, progress } from '$lib/progress/progress.svelte';
@@ -32,6 +33,7 @@
 	onMount(() => {
 		i18n.apply();
 		auth.load();
+		return searchSelects(); // a search box in every drop-down (D-196)
 	});
 	$effect(() => {
 		if (auth.user?.role === 'teacher') tutoringConfig().then((c) => (tutoring = c.enabled));

@@ -53,6 +53,9 @@ export type TutoringSession = {
 	poll_id?: string;
 	poll_code?: string;
 	poll_title?: string;
+	/** Students who came and recordings left to watch (D-199): lists and the summary only. */
+	people?: number;
+	recordings?: number;
 };
 
 /** How a schedule repeats (D-84): once, daily or weekly, until a date or a number of times. */

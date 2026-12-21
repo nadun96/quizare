@@ -9,8 +9,9 @@
 	import { requireRole } from '$lib/guard.svelte';
 	import { fmtBytes } from '$lib/staff';
 	import { driveStatus, pickFiles } from '$lib/drive';
+	import NoteField from '$lib/presentation/NoteField.svelte';
 	import PresentationAnalysis from '$lib/presentation/Analysis.svelte';
-	import { ACCEPT, countPages, deckToPdf, drivePdf, fileKind, MAX_PDF_BYTES, slideAlt, uploadPdf, type Presentation, type Slide } from '$lib/presentation/presentation';
+	import { ACCEPT, countPages, deckToPdf, drivePdf, fileKind, MAX_PDF_BYTES, slideAlt, uploadPdf, type Note, type Presentation, type Slide } from '$lib/presentation/presentation';
 	import { duration, fromLocalInput, toLocalInput } from '$lib/tutorial/tutorial';
 	import { confirmDialog } from '$lib/ui/dialog.svelte';
 	import Icon from '$lib/ui/Icon.svelte';
@@ -32,11 +33,14 @@
 	let tab = $state<'slides' | 'activities' | 'settings' | 'students' | 'analysis'>('slides');
 	let errors = $state<Record<string, string>>({});
 
+	let notes = $state<Record<number, string>>({});
+	const leftNotes = $derived(Object.keys(notes).map(Number).filter((n) => n > slides.length && notes[n]));
 	let liveNow = $state(false);
 	async function load() {
 		p = await api.get<Presentation>('/api/teacher/presentations/' + id);
 		liveNow = await api.get(`/api/teacher/presentations/${id}/live`).then(() => true, () => false);
 		slides = (await api.get<{ slides: Slide[] }>(`/api/teacher/presentations/${id}/slides`)).slides;
+		notes = Object.fromEntries((await api.get<{ notes: Note[] }>(`/api/teacher/presentations/${id}/notes`)).notes.map((x) => [x.n, x.text]));
 	}
 	$effect(() => {
 		if (ready() && id) load();
@@ -106,6 +110,15 @@
 			fail(err, 'Could not read that PDF');
 		} finally {
 			uploading = null;
+		}
+	}
+
+	async function clearNote(n: number) {
+		try {
+			await api.put(`/api/teacher/presentations/${id}/notes/${n}`, { text: '' });
+			delete notes[n];
+		} catch (e) {
+			fail(e, 'Could not clear it');
 		}
 	}
 
@@ -192,7 +205,7 @@
 							<span class="flex-1 min-w-0"><Icon name="book" size={16} /> <strong>{p.file_name}</strong> <span class="small muted">· {count(p.slide_count, 'slide')} · {fmtBytes(p.file_bytes)}</span></span>
 							<a class="btn btn-sm btn-ghost" href={`/api/teacher/presentations/${id}/pdf`} download><Icon name="download" size={14} />{tr("PDF")}</a>
 						{:else}
-							<span class="flex-1">{tr("Upload a PDF{0}. Each page becomes a slide.", [drive ? tr(" or PowerPoint file, or choose one in Google Drive") : ''])}</span>
+							<span class="flex-1">{#if p.version}<strong>{tr("An administrator deleted these slides to free space.")}</strong> {tr("Your notes and the viewing records are still here.")}{' '}{/if}{tr("Upload a PDF{0}. Each page becomes a slide.", [drive ? tr(" or PowerPoint file, or choose one in Google Drive") : ''])}</span>
 						{/if}
 						<label class="btn btn-sm" class:btn-primary={!p.slide_count}><Icon name="upload" size={14} />{p.slide_count ? tr("Replace") : tr("Upload")}
 							<input class="sr-only" type="file" accept={drive ? ACCEPT : '.pdf,application/pdf'} onchange={choose} aria-label={tr("Choose a presentation file")} /></label>
@@ -205,14 +218,26 @@
 				{/if}
 			</div>
 			{#if slides.length}
+				<p class="small muted m-0"><Icon name="eye-off" size={14} /> {tr("Presenter notes are for you: you see them while presenting, and students never do. They save as you type.")}</p>
 				<ol class="thumbs" aria-label={tr("Slides")}>
 					{#each slides as s (s.n)}
 						<li>
 							<img src={thumb(s.n)} alt={slideAlt(s, slides.length)} width={s.width} height={s.height} loading="lazy" />
 							<span class="small"><strong>{s.n}</strong>{#if s.text}<span class="muted">{' · '}{s.text.slice(0, 60)}</span>{/if}</span>
+							{#key p.version}<NoteField presentationId={id} n={s.n} text={notes[s.n] ?? ''} onsaved={(n, t) => (notes[n] = t)} />{/key}
 						</li>
 					{/each}
 				</ol>
+				{#if leftNotes.length}
+					<section class="card card-border bg-base-100 p-4 vstack gap-3" aria-labelledby="left-notes">
+						<div><h2 id="left-notes" class="m-0 text-base">{tr("Notes without a slide")}</h2>
+							<p class="small muted m-0">{tr("The file you uploaded has fewer slides than the one these were written for. Copy what you need to another slide, then clear them.")}</p></div>
+						{#each leftNotes as n (n)}
+							<div class="flex flex-wrap items-start gap-3"><span class="badge badge-soft">{tr("Slide {0}", [n])}</span><p class="m-0 grow basis-60 small whitespace-pre-wrap break-words">{notes[n]}</p>
+								<button class="btn btn-sm" onclick={() => clearNote(n)}>{tr("Clear")}</button></div>
+						{/each}
+					</section>
+				{/if}
 			{/if}
 		{:else if tab === 'settings' && form}
 			<form class="card card-border bg-base-100 shadow-sm p-4 sm:p-6 vstack" onsubmit={saveSettings}>
@@ -296,8 +321,8 @@
 </div>
 
 <style>
-	.thumbs { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr)); gap: 0.75rem; }
+	.thumbs { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); gap: 1rem; }
 	.thumbs li { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.35rem; min-width: 0; }
 	.thumbs img { width: 100%; height: auto; border-radius: 0.5rem; border: 1px solid var(--color-base-300); background: #fff; }
-	.thumbs span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+	.thumbs li > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 </style>

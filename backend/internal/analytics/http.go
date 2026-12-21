@@ -23,6 +23,14 @@ func (s *Service) TeacherRoutes(r chi.Router) {
 		httpx.JSON(w, 200, st)
 		return nil
 	}))
+	r.Method("GET", "/sessions/{id}/progress", httpx.Handler(func(w http.ResponseWriter, r *http.Request) error {
+		v, err := s.Progress(r.Context(), uid(r), chi.URLParam(r, "id"))
+		if err != nil {
+			return err
+		}
+		httpx.JSON(w, 200, v)
+		return nil
+	}))
 	r.Method("GET", "/quizzes/{id}/analytics", httpx.Handler(func(w http.ResponseWriter, r *http.Request) error {
 		st, err := s.QuizStats(r.Context(), uid(r), chi.URLParam(r, "id"))
 		if err != nil {

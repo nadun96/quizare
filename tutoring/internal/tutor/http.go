@@ -24,6 +24,7 @@ func (s *Service) Routes(keys authn.Keys) func(chi.Router) {
 		r.Method("POST", "/join/{code}", h(s.hJoin))
 		r.Route("/sessions/{id}", func(r chi.Router) {
 			r.Method("GET", "/", h(s.hView))
+			r.Method("GET", "/summary", h(s.hSummary))
 			r.Method("POST", "/media-token", h(s.hMediaToken))
 			r.Method("POST", "/start", h(s.hStart))
 			r.Method("POST", "/end", h(s.simple(s.End)))
@@ -179,6 +180,15 @@ func (s *Service) hJoin(w http.ResponseWriter, r *http.Request) error {
 
 func (s *Service) hView(w http.ResponseWriter, r *http.Request) error {
 	v, err := s.View(r.Context(), me(r), id(r))
+	if err != nil {
+		return err
+	}
+	web.JSON(w, http.StatusOK, v)
+	return nil
+}
+
+func (s *Service) hSummary(w http.ResponseWriter, r *http.Request) error {
+	v, err := s.Summary(r.Context(), me(r), id(r))
 	if err != nil {
 		return err
 	}

@@ -19,7 +19,7 @@
 	import Pager from './ui/Pager.svelte';
 	import SortHeader from './ui/SortHeader.svelte';
 
-	export type Enrolment = { gender?: string; number_bad?: boolean; id: string; user_id?: string; student_name: string; student_email: string; student_avatar?: string; student_number: string | null; status: string; created_at: string; categories?: string[] };
+	export type Enrolment = { gender?: string; number_bad?: boolean; id: string; user_id?: string; student_name: string; student_email: string; student_avatar?: string; student_username?: string; student_number: string | null; status: string; created_at: string; categories?: string[] };
 	export type Category = { id: string; classroom_id: string; name: string; color: number; position: number; members: number; purpose?: string };
 
 	let {
@@ -291,7 +291,7 @@
 					{#each shown as en (en.id)}
 						<tr class:sel={selected.has(en.id)}>
 							<td><input type="checkbox" class="checkbox checkbox-sm" checked={selected.has(en.id)} onchange={() => toggle(en.id)} aria-label={tr("Select {0}", [en.student_name])} /></td>
-							<td><span class="flex items-center gap-2"><Avatar id={en.user_id ?? ''} name={en.student_name} avatar={en.student_avatar} size={30} /><span class="min-w-0">{en.student_name}<br /><span class="small muted">{en.student_email}</span></span></span></td>
+							<td><span class="flex items-center gap-2"><Avatar id={en.user_id ?? ''} name={en.student_name} avatar={en.student_avatar} size={30} /><span class="min-w-0">{en.student_name}<br /><span class="small muted">{en.student_email}{#if en.student_username}{' '}· @{en.student_username}{/if}</span></span></span></td>
 							<td class="whitespace-nowrap">{en.student_number ?? '—'}{#if en.number_bad} <span class="badge badge-warning badge-soft badge-sm" title={tr("Doesn’t match the classroom’s student ID format")}>{tr("check")}</span>{/if} <button class="btn btn-ghost btn-xs" onclick={() => editNumber(en)}>{tr("Edit")}</button></td>
 							<td>
 								<select class="select select-xs w-auto" value={en.gender ?? ''} onchange={(e) => setGender(en, e.currentTarget.value)} aria-label={tr("Gender of {0}", [en.student_name])}>

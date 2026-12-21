@@ -72,6 +72,7 @@ export const si: Record<Key, string> = {
 	'auth.loggingIn': 'ඇතුළු වෙමින්…',
 	'auth.signInWith': '{name} සමඟ ඇතුළු වන්න',
 	'auth.orPassword': 'නැතහොත් මුරපදයකින්',
+	'auth.emailOrUsername': 'විද්‍යුත් තැපෑල හෝ පරිශීලක නාමය',
 	'auth.emailOrSchool': 'විද්‍යුත් තැපෑල හෝ පාසල් පරිශීලක නාමය',
 	'auth.schoolHint': 'සිසුන් සහ ගුරුවරුන්: පාසල් පරිගණකවලට ඇතුළු වන පාසල් ගිණුම භාවිතා කරන්න.',
 	'auth.forgot': 'මුරපදය අමතකද?',

@@ -69,7 +69,7 @@
 		}
 	}
 	const shows = (l: Link) => [l.views.includes('leaderboard') ? 'leaderboard' : '', l.views.includes('teams') ? 'teams' : ''].filter(Boolean).join(' + ');
-	const who = (l: Link) => (l.identify === 'nickname' ? 'nicknames' : l.identify === 'student_id' ? 'student IDs' : poll ? '"Participant N"' : '"Student N"');
+	const who = (l: Link) => (l.identify === 'nickname' ? 'nicknames' : l.identify === 'student_id' ? 'student IDs' : l.identify === 'alias' ? 'aliases' : poll ? '"Participant N"' : '"Student N"');
 </script>
 
 <section class="vstack" aria-labelledby="ll-h">
@@ -90,6 +90,7 @@
 						<label class="m-0 flex items-center gap-2 font-normal"><input type="radio" class="radio radio-sm" name="ll-id" value="nickname" bind:group={identify} />{tr("Their nicknames")}</label>
 					{:else}
 						<label class="m-0 flex items-center gap-2 font-normal"><input type="radio" class="radio radio-sm" name="ll-id" value="student_id" bind:group={identify} />{tr("Classroom student IDs")}</label>
+						<label class="m-0 flex items-center gap-2 font-normal"><input type="radio" class="radio radio-sm" name="ll-id" value="alias" bind:group={identify} />{tr("Their aliases and avatars")}</label>
 					{/if}
 					<label class="m-0 flex items-center gap-2 font-normal"><input type="radio" class="radio radio-sm" name="ll-id" value="anonymous" bind:group={identify} />{poll ? tr("\"Participant 1, 2…\"") : tr("\"Student 1, 2…\"")}</label>
 				</div>

@@ -11,7 +11,7 @@
 	import Icon from '$lib/ui/Icon.svelte';
 	import Skeleton from '$lib/ui/Skeleton.svelte';
 
-	type Person = { key: string; rank: number; label: string; score: number; detail?: string; team?: string; color?: number };
+	type Person = { key: string; rank: number; label: string; score: number; detail?: string; team?: string; color?: number; figure?: string };
 	type Team = { rank: number; name: string; color: number; score: number; detail?: string };
 	type View = {
 		kind: 'poll' | 'session'; title: string; subtitle?: string; status: string; unit: 'points' | 'percent'; views: string[];
@@ -54,7 +54,7 @@
 	});
 	onDestroy(() => timer && clearTimeout(timer));
 
-	const people = $derived<Rank[]>((v?.people ?? []).map((p) => ({ rank: p.rank, key: p.key, name: p.team ? `${p.label}` : p.label, score: p.score, correct: 0, answered: 0, color: p.color, detail: [p.team, p.detail].filter(Boolean).join(' · ') })));
+	const people = $derived<Rank[]>((v?.people ?? []).map((p) => ({ rank: p.rank, key: p.key, name: p.team ? `${p.label}` : p.label, score: p.score, correct: 0, answered: 0, color: p.color, figure: p.figure, detail: [p.team, p.detail].filter(Boolean).join(' · ') })));
 	const teams = $derived<Rank[]>((v?.teams ?? []).map((t) => ({ rank: t.rank, key: t.name, name: t.name, score: t.score, correct: 0, answered: 0, color: t.color, detail: t.detail })));
 	const both = $derived(people.length > 0 && teams.length > 0);
 	const STATUS: Record<string, string> = { open: 'Live', live: 'Live', closed: 'Finished', ended: 'Finished', draft: 'Not started' };

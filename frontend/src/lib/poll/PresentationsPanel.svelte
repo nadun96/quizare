@@ -123,8 +123,8 @@
 							<tr class:bg-primary-50={onStage(x)}>
 								<td class="whitespace-nowrap"><strong>{x.owner.name || '—'}</strong><br /><span class="text-xs muted">{tr("by {0}", [x.uploaded_by || '—'])}</span></td>
 								<td class="min-w-48">
-									<button class="link text-left" onclick={() => (preview = { id: x.id, n: 1, slides: x.slides, title: x.title })}>{x.title}</button><br />
-									<span class="text-xs muted">{x.slides} {x.slides === 1 ? tr("slide") : tr("slides")}{#if !x.ready} · <span class="text-warning">{tr("uploading")}</span>{/if}{#if x.presented_at} · {tr("presented")}{/if}</span>
+									{#if x.slides}<button class="link text-left" onclick={() => (preview = { id: x.id, n: 1, slides: x.slides, title: x.title })}>{x.title}</button>{:else}{x.title}{/if}<br />
+									<span class="text-xs muted">{#if !x.slides}{tr("slides deleted to free space")}{:else}{x.slides} {x.slides === 1 ? tr("slide") : tr("slides")}{#if !x.ready} · <span class="text-warning">{tr("uploading")}</span>{/if}{/if}{#if x.presented_at} · {tr("presented")}{/if}</span>
 								</td>
 								<td class="small whitespace-nowrap">{ratingText(x) || '—'}</td>
 								{#if v.settings.out_of}

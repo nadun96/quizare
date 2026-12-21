@@ -68,7 +68,7 @@ export type PollKey = {
 	case_sensitive?: boolean;
 };
 export type PollScore = { points: number; correct: boolean };
-export type Rank = { rank: number; key: string; name: string; score: number; correct: number; answered: number; participant_id?: string; real_name?: string; nickname?: string; color?: number; members?: number; detail?: string; move?: number };
+export type Rank = { rank: number; key: string; name: string; score: number; correct: number; answered: number; participant_id?: string; real_name?: string; nickname?: string; color?: number; members?: number; detail?: string; move?: number; /** The avatar they picked (D-201). */ figure?: string };
 
 // Groups (D-43).
 export type GroupMode = 'off' | 'manual' | 'random' | 'categories' | 'self';
@@ -76,7 +76,7 @@ export type GroupAcceptance = 'all' | 'first' | 'captain' | 'best';
 export type GroupCalc = 'sum' | 'average' | 'max' | 'min';
 export type GroupInfo = { id: string; name: string; color: number; members: number };
 export type GroupRank = { rank: number; id: string; name: string; color: number; members: number; score: number; answered: number };
-export type GroupMember = { participant_id: string; name: string; nickname?: string; real_name?: string; captain: boolean; group_id?: string };
+export type GroupMember = { participant_id: string; name: string; nickname?: string; real_name?: string; captain: boolean; group_id?: string; user_id?: string; avatar?: string };
 export type PollGroup = { id: string; poll_id: string; name: string; color: number; position: number; category_id?: string; members?: GroupMember[] };
 export type GroupsView = { groups: PollGroup[]; ungrouped: GroupMember[] };
 export type GroupAnswer = { by: string; value: PollAnswer };

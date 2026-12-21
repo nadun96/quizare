@@ -8,6 +8,7 @@
 	import { fmtBytes } from '../staff';
 	import { confirmDialog } from '../ui/dialog.svelte';
 	import { toast } from '../ui/toast.svelte';
+	import SlidesPanel from './SlidesPanel.svelte';
 	import GrowthChart from './GrowthChart.svelte';
 
 	type Overview = {
@@ -221,6 +222,7 @@
 			</div>
 			{#if cleanError}<p class="field-error m-0">{cleanError}</p>{/if}
 		</div>
+		<SlidesPanel ondeleted={() => canStorage && load(true)} />
 	{/if}
 </div>
 

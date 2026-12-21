@@ -63,7 +63,7 @@
 				<p class="small muted m-0 mt-1" id="school-hint">{t('auth.schoolHint')}</p>
 			</div>
 		{:else}
-			<div><label for="email">{t('common.email')}</label><input class="input w-full" id="email" type="email" autocomplete="email" bind:value={email} required /></div>
+			<div><label for="email">{t('auth.emailOrUsername')}</label><input class="input w-full" id="email" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" bind:value={email} required /></div>
 		{/if}
 		<div><label for="pw">{t('common.password')}</label><input class="input w-full" id="pw" type="password" autocomplete="current-password" bind:value={password} required /></div>
 		{#if error}<p class="alert alert-soft alert-error" role="alert">{error}</p>{/if}

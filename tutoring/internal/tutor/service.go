@@ -137,6 +137,22 @@ type Session struct {
 	PollTitle *string `json:"poll_title,omitempty"`
 	// Look: cartoon or classic (D-169).
 	Look string `json:"look"`
+	// People is how many students came, and Recordings how many can still be
+	// watched (D-199): in the teacher's list and a session's summary only.
+	People     *int `json:"people,omitempty"`
+	Recordings *int `json:"recordings,omitempty"`
+}
+
+// countCols are People and Recordings, after sessionCols.
+const countCols = `, (SELECT count(DISTINCT v.user_id) FROM tutoring.visits v JOIN tutoring.participants pa ON pa.session_id = v.session_id AND pa.user_id = v.user_id
+		WHERE v.session_id = sessions.id AND pa.role = 'student')::int,
+	(SELECT count(*) FROM tutoring.recordings r WHERE r.session_id = sessions.id AND r.status = 'stopped')::int`
+
+func scanCounted(row pgx.Row) (Session, error) {
+	var people, recordings int
+	s, err := scanSessionWith(row, &people, &recordings)
+	s.People, s.Recordings = &people, &recordings
+	return s, err
 }
 
 const sessionCols = `id, teacher_id, teacher_name, classroom_id, classroom_name, title, join_code, status, admit_mode, locked, chat_mode,
@@ -354,9 +370,34 @@ func (s *Service) List(ctx context.Context, p authn.Person, f SessionFilter, pg 
 	if err := s.pool.QueryRow(ctx, `SELECT count(*)`+where, args...).Scan(&total); err != nil {
 		return nil, 0, err
 	}
-	rows, _ := s.pool.Query(ctx, `SELECT `+sessionCols+where+pg.OrderBy(sessionSorts, "id")+pg.Limit(), args...)
-	list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (Session, error) { return scanSession(r) })
+	rows, _ := s.pool.Query(ctx, `SELECT `+sessionCols+countCols+where+pg.OrderBy(sessionSorts, "id")+pg.Limit(), args...)
+	list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (Session, error) { return scanCounted(r) })
 	return list, total, err
+}
+
+// Summary is one of the caller's sessions with its counts, also long after it ended (D-199).
+func (s *Service) Summary(ctx context.Context, p authn.Person, id string) (Session, error) {
+	if _, err := s.readable(ctx, p, id); err != nil {
+		return Session{}, err
+	}
+	return scanCounted(s.pool.QueryRow(ctx, `SELECT `+sessionCols+countCols+` FROM tutoring.sessions WHERE id=$1`, id))
+}
+
+// readable returns a session whose record the caller may read: they lead or
+// co-teach it, whether or not they went in.
+func (s *Service) readable(ctx context.Context, p authn.Person, id string) (Session, error) {
+	sess, err := s.staffed(ctx, p, id)
+	if !errors.Is(err, web.ErrNotFound) {
+		return sess, err
+	}
+	var co bool
+	if err := s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM tutoring.coteachers WHERE session_id::text=$1 AND user_id=$2)`, id, p.ID).Scan(&co); err != nil {
+		return sess, err
+	}
+	if !co {
+		return Session{}, web.ErrNotFound
+	}
+	return s.session(ctx, id)
 }
 
 func (s *Service) session(ctx context.Context, id string) (Session, error) {

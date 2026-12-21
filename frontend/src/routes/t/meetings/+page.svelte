@@ -152,7 +152,7 @@
 					<div class="flex flex-wrap items-start gap-3">
 						<span class="grid size-10 flex-none place-items-center rounded-xl bg-primary/10 text-primary" aria-hidden="true"><Icon name={m.status === 'open' ? 'video' : 'video-off'} size={20} /></span>
 						<div class="min-w-0 flex-1">
-							<h3 class="m-0 truncate">{m.title}</h3>
+							<h3 class="m-0 truncate">{#if m.status === 'open'}{m.title}{:else}<a href={'/t/meetings/' + m.id}>{m.title}</a>{/if}</h3>
 							<p class="small muted m-0 mt-1">
 								{#if m.status === 'open'}<span class="badge badge-soft badge-sm ok">{tr("Open")}</span>{:else}<span class="badge badge-soft badge-sm">{tr("Ended")}</span>{/if}
 								{' · '}{m.classroom_id ? roomName(m.classroom_id) : tr("Anyone with the code")}

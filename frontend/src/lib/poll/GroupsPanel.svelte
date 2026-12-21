@@ -5,6 +5,7 @@
 	import { api, ApiError } from '../api';
 	import { suggested, type GroupSet } from '../classroom/groupsets';
 	import SetOptions from '../classroom/SetOptions.svelte';
+	import Avatar from '../ui/Avatar.svelte';
 	import Icon from '../ui/Icon.svelte';
 	import IconBtn from '../ui/IconBtn.svelte';
 	import { confirmDialog, promptDialog } from '../ui/dialog.svelte';
@@ -88,6 +89,7 @@
 {#snippet member(m: GroupMember, groupId: string)}
 	<li class="member">
 		<input type="checkbox" class="checkbox checkbox-xs" aria-label={tr("Select {0}", [m.name])} checked={selected.has(m.participant_id)} onchange={(e) => toggle(m.participant_id, e.currentTarget.checked)} />
+		<Avatar id={m.user_id ?? ''} name={m.real_name || m.name} avatar={m.avatar} size={26} />
 		<span class="min-w-0 flex-1">
 			<span class="block truncate">{m.name}</span>
 			{#if m.real_name && m.real_name !== m.name}<span class="small muted block truncate">{m.real_name}</span>{/if}
