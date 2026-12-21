@@ -5,6 +5,7 @@
 	// group they lead.
 	import { api, ApiError } from '$lib/api';
 	import { promptDialog } from '$lib/ui/dialog.svelte';
+	import GroupFaces from './GroupFaces.svelte';
 	import Icon from '$lib/ui/Icon.svelte';
 	import { toast } from '$lib/ui/toast.svelte';
 	import MyGroupSet from './MyGroupSet.svelte';
@@ -79,7 +80,7 @@
 							{#if g.role && g.role !== 'member'}<span class="badge badge-primary badge-soft badge-sm">{roleText(g.role)}</span>{/if}
 						</div>
 						{#if setName(g.set_id)}<p class="m-0 text-xs muted">{tr("For {0}", [setName(g.set_id)])}</p>{/if}
-						{#if g.members?.length}<p class="m-0 small muted">{byRole(g.members).map((m) => (m.role === 'leader' ? `${m.name} ★` : m.name)).join(', ')}</p>{/if}
+						{#if g.members?.length}<GroupFaces members={byRole(g.members)} />{/if}
 						<div class="flex flex-wrap gap-1">
 							{#if g.role === 'leader'}<button class="btn btn-xs" disabled={busy === g.id} onclick={() => name(g)}><Icon name="pencil" size={13} />{tr("Name the group")}</button>{/if}
 							{#if g.self_joined && view.policy.open && !g.set_id}<button class="btn btn-xs btn-ghost" disabled={busy === g.id} onclick={() => leave(g)}>{tr("Leave")}</button>{/if}

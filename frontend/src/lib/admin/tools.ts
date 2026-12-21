@@ -30,7 +30,7 @@ export const TOOLS: Record<ConsoleTab, Tool> = {
 	signin: { key: 'signin', label: 'Sign-in', icon: 'key', blurb: 'School accounts: OpenID Connect and LDAP', group: 'settings' },
 	ai: { key: 'ai', label: 'AI models', icon: 'sparkles', blurb: 'The school’s own Ollama models for marking', group: 'settings' },
 	drive: { key: 'drive', label: 'Google Drive', icon: 'cloud', blurb: 'The Google app teachers connect through', group: 'settings' },
-	storage: { key: 'storage', label: 'Storage', icon: 'hard-drive', blurb: 'Disk space and clean-ups', group: 'system' },
+	storage: { key: 'storage', label: 'Storage', icon: 'hard-drive', blurb: 'Disk space, presentations and clean-ups', group: 'system' },
 	backups: { key: 'backups', label: 'Backups', icon: 'database', blurb: 'Database backups, made and restored', group: 'system' },
 	audit: { key: 'audit', label: 'Audit log', icon: 'list', blurb: 'Who changed what, and when', group: 'system' },
 	capacity: { key: 'capacity', label: 'Capacity test', icon: 'trophy', blurb: 'How many students this server handles at once, with a report', group: 'system' }

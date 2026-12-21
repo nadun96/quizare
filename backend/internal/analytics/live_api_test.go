@@ -71,6 +71,17 @@ func TestLiveSessionLink(t *testing.T) {
 	if code, _ := f.e.Client().Do("GET", "/api/public/results/"+anon.Token, nil); code != 404 {
 		t.Fatalf("live token on the results page: %d", code)
 	}
+	// By alias (D-201): who has none is numbered, two may share one, and no name goes out.
+	if _, err := f.e.Pool.Exec(t.Context(), `UPDATE auth.users SET alias = 'Night Owl', figure = '🦉' WHERE name = 'Alice Perera'`); err != nil {
+		t.Fatal(err)
+	}
+	byAlias := f.link(t, map[string]any{"scope": "live_session", "target_id": sess.ID, "identify": "alias"})
+	if _, v, raw := liveView(t, f, byAlias.Token); v.People[0].Label != "Night Owl" || v.People[0].Figure != "🦉" || v.People[0].Key == "Night Owl" || v.People[1].Label != "Student 2" || strings.Contains(raw, "Alice") {
+		t.Fatalf("by alias: %s", raw)
+	}
+	if _, v, _ := liveView(t, f, anon.Token); v.People[0].Figure != "" {
+		t.Fatalf("a numbered board shows an avatar: %+v", v.People)
+	}
 	// Bad requests and someone else's session.
 	for _, bad := range []map[string]any{
 		{"scope": "live_session", "target_id": sess.ID, "views": []string{"pass_rate"}},
@@ -127,6 +138,9 @@ func TestLivePollLink(t *testing.T) {
 	anon := f.link(t, map[string]any{"scope": "live_poll", "target_id": p.ID, "identify": "anonymous"})
 	if _, v, raw := liveView(t, f, anon.Token); v.People[0].Label != "Participant 1" || strings.Contains(raw, "Ada") {
 		t.Fatalf("anonymous poll link: %s", raw)
+	}
+	if code, _ := f.teacher.Do("POST", "/api/teacher/share-links", map[string]any{"scope": "live_poll", "target_id": p.ID, "identify": "alias"}); code != 422 {
+		t.Fatalf("aliases on a poll come with nicknames: %d", code)
 	}
 	if code, _ := f.teacher.Do("POST", "/api/teacher/share-links", map[string]any{"scope": "live_poll", "target_id": p.ID, "identify": "student_id"}); code != 422 {
 		t.Fatalf("student ids on a poll: %d", code)

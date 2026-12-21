@@ -149,6 +149,19 @@ func (s *Service) TeacherRoutes(r chi.Router) {
 		sendJPEG(w, data, v > 0)
 		return nil
 	}))
+	r.Method("GET", "/presentations/{id}/notes", reply(200, func(w http.ResponseWriter, r *http.Request) (any, error) {
+		list, err := s.Notes(r.Context(), uid(r), chi.URLParam(r, "id"))
+		return map[string]any{"notes": list}, err
+	}))
+	r.Method("PUT", "/presentations/{id}/notes/{n}", reply(200, func(w http.ResponseWriter, r *http.Request) (Note, error) {
+		var in struct {
+			Text string `json:"text"`
+		}
+		if err := httpx.Decode(w, r, &in); err != nil {
+			return Note{}, err
+		}
+		return s.SetNote(r.Context(), uid(r), chi.URLParam(r, "id"), intParam(r, "n"), in.Text)
+	}))
 	r.Method("GET", "/presentations/{id}/pdf", httpx.Handler(func(w http.ResponseWriter, r *http.Request) error {
 		f, err := s.TeacherPDF(r.Context(), uid(r), chi.URLParam(r, "id"))
 		if err != nil {

@@ -3,6 +3,7 @@
 	// The dashboard's results (D-185): choose a course, see them by lesson,
 	// topic or module.
 	import { api } from '$lib/api';
+	import EmptyState from '$lib/ui/EmptyState.svelte';
 	import Skeleton from '$lib/ui/Skeleton.svelte';
 	import ResultsByPart from './ResultsByPart.svelte';
 	import type { ClassroomWork } from './classroomWork';
@@ -42,4 +43,6 @@
 		{:else if !work}<Skeleton card={false} lines={3} />
 		{:else}<ResultsByPart completed={work.completed} course={work.name} />{/if}
 	</section>
+{:else if courses}
+	<div class="card card-border bg-base-100"><EmptyState icon="chart" title={tr("No results yet")}>{tr("Join a course first. Your marks show here once your teacher releases them.")}</EmptyState></div>
 {/if}

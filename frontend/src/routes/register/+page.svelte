@@ -8,6 +8,7 @@
 
 	let name = $state('');
 	let email = $state('');
+	let username = $state('');
 	let password = $state('');
 	let role = $state<'student' | 'teacher'>('student');
 	let errors = $state<Record<string, string>>({});
@@ -21,7 +22,7 @@
 		errors = {};
 		message = '';
 		try {
-			const u = await withBusyRetry(() => api.post<User>('/api/auth/register', { name, email, password, role }));
+			const u = await withBusyRetry(() => api.post<User>('/api/auth/register', { name, email, username, password, role }));
 			if (u.status === 'pending_approval') {
 				message = t('auth.pendingTeacher');
 				return;
@@ -50,7 +51,13 @@
 		</fieldset>
 		<div>
 			<label for="name">{t('auth.fullName')}</label><input class="input w-full" id="name" autocomplete="name" bind:value={name} required />
+			<p class="small muted m-0">{tr("The name on your result sheets.")}</p>
 			{#if errors.name}<p class="field-error">{errors.name}</p>{/if}
+		</div>
+		<div>
+			<label for="username">{tr("Username")} <span class="muted font-normal">{tr("(optional)")}</span></label><input class="input w-full" id="username" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="30" bind:value={username} aria-describedby="username-h" />
+			<p class="small muted m-0" id="username-h">{tr("Yours alone, to log in with instead of your email. Leave it empty to get one from your name.")}</p>
+			{#if errors.username}<p class="field-error">{errors.username}</p>{/if}
 		</div>
 		<div>
 			<label for="email">{t('common.email')}</label><input class="input w-full" id="email" type="email" autocomplete="email" bind:value={email} required />

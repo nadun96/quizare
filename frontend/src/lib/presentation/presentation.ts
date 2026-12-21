@@ -22,6 +22,8 @@ export type Presentation = {
 	updated_at: string;
 };
 
+/** What the teacher wants to say on a slide; for teachers only (D-200). */
+export type Note = { n: number; text: string };
 export type Slide = { n: number; width: number; height: number; text: string };
 
 export type View = {

@@ -74,6 +74,7 @@ export const en = {
 	'auth.loggingIn': 'Logging in…',
 	'auth.signInWith': 'Sign in with {name}',
 	'auth.orPassword': 'or with a password',
+	'auth.emailOrUsername': 'Email or username',
 	'auth.emailOrSchool': 'Email or school username',
 	'auth.schoolHint': 'Students and teachers: use your school account, the one you sign in to school computers with.',
 	'auth.forgot': 'Forgot your password?',

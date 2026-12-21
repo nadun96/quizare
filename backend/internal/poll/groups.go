@@ -45,6 +45,8 @@ type Member struct {
 	RealName      string `json:"real_name,omitempty"`
 	Captain       bool   `json:"captain"`
 	GroupID       string `json:"group_id,omitempty"`
+	UserID        string `json:"user_id,omitempty"`
+	Avatar        string `json:"avatar,omitempty"`
 }
 
 // GroupInfo is what participants see of a group.
@@ -85,6 +87,7 @@ type pname struct {
 	n        int
 	userID   *string
 	nickname string
+	avatar   string // with the account's name, so for the teacher only
 	real     string
 	groupID  *string
 	captain  bool
@@ -104,8 +107,9 @@ func displayName(p *Poll, real, nickname string, n int) string {
 // participantNames numbers participants by join order (for "Participant N")
 // and, when wanted, resolves account names.
 func (s *Service) participantNames(ctx context.Context, p *Poll, withReal bool) (map[string]*pname, []string, error) {
-	rows, err := s.pool.Query(ctx, `SELECT id, user_id, coalesce(nickname, ''), group_id, captain, created_at,
-		row_number() OVER (ORDER BY created_at, id) FROM poll.participants WHERE poll_id=$1 ORDER BY created_at, id`, p.ID)
+	rows, err := s.pool.Query(ctx, `SELECT pa.id, pa.user_id, `+shownAs+`, coalesce(u.avatar_version, 'e:' || u.figure, ''), pa.group_id, pa.captain, pa.created_at,
+		row_number() OVER (ORDER BY pa.created_at, pa.id) FROM poll.participants pa LEFT JOIN auth.users u ON u.id = pa.user_id
+		WHERE pa.poll_id=$1 ORDER BY pa.created_at, pa.id`, p.ID)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -114,7 +118,7 @@ func (s *Service) participantNames(ctx context.Context, p *Poll, withReal bool) 
 	for rows.Next() {
 		var id string
 		x := &pname{}
-		if err := rows.Scan(&id, &x.userID, &x.nickname, &x.groupID, &x.captain, &x.joined, &x.n); err != nil {
+		if err := rows.Scan(&id, &x.userID, &x.nickname, &x.avatar, &x.groupID, &x.captain, &x.joined, &x.n); err != nil {
 			rows.Close()
 			return nil, nil, err
 		}
@@ -196,7 +200,7 @@ func (s *Service) Groups(ctx context.Context, teacherID, pollID string) (GroupsV
 	v := GroupsView{Groups: gs, Ungrouped: []Member{}}
 	for _, id := range order {
 		x := names[id]
-		m := Member{ParticipantID: id, Name: displayName(p, x.real, x.nickname, x.n), Nickname: x.nickname, RealName: x.real, Captain: x.captain}
+		m := Member{ParticipantID: id, Name: displayName(p, x.real, x.nickname, x.n), Nickname: x.nickname, RealName: x.real, Captain: x.captain, UserID: deref(x.userID), Avatar: x.avatar}
 		if x.groupID != nil {
 			if i, ok := idx[*x.groupID]; ok {
 				m.GroupID = *x.groupID
