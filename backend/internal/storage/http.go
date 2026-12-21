@@ -32,6 +32,21 @@ func (s *Service) AdminRoutes(r chi.Router, a *auth.Service) {
 			httpx.JSON(w, 200, map[string]any{"areas": s.areas})
 			return nil
 		}))
+		r.Method("GET", "/storage/presentations", httpx.Handler(s.handleSlideSets)) // D-202
+		r.Method("POST", "/storage/presentations/delete", httpx.Handler(func(w http.ResponseWriter, r *http.Request) error {
+			var in struct {
+				IDs []string `json:"ids"`
+			}
+			if err := httpx.Decode(w, r, &in); err != nil {
+				return err
+			}
+			f, skipped, err := s.DeleteSlides(r.Context(), auth.MustUser(r.Context()).ID, in.IDs)
+			if err != nil {
+				return err
+			}
+			httpx.JSON(w, 200, map[string]any{"items": f.Items, "bytes": f.Bytes, "skipped": skipped})
+			return nil
+		}))
 		r.Method("POST", "/storage/cleanup/preview", httpx.Handler(s.handleCleanup(true)))
 		r.Method("POST", "/storage/cleanup", httpx.Handler(s.handleCleanup(false)))
 	})

@@ -9,6 +9,7 @@
 	import { fromLocalInput, toLocalInput } from '$lib/tutorial/tutorial';
 	import { confirmDialog, promptDialog } from '$lib/ui/dialog.svelte';
 	import EmptyState from '$lib/ui/EmptyState.svelte';
+	import Avatar from '../ui/Avatar.svelte';
 	import Icon from '$lib/ui/Icon.svelte';
 	import RowMenu from '$lib/ui/RowMenu.svelte';
 	import Skeleton from '$lib/ui/Skeleton.svelte';
@@ -206,6 +207,7 @@
 			<ul class="m-0 p-0 list-none vstack gap-1 members">
 				{#each byRole(g.people) as p (p.user_id)}
 					<li class="flex items-center gap-2">
+						<Avatar id={p.user_id} name={p.name} avatar={p.avatar} size={24} />
 						<span class="grow min-w-0 truncate small">{p.name}{#if p.self_joined}<span class="text-xs muted">{' · '}{tr("chose it")}</span>{/if}</span>
 						<select class="select select-xs w-auto role" value={p.role} aria-label={tr("Role of {0}", [p.name])} disabled={busy} onchange={(e) => setRole(g, p, e.currentTarget.value as Role)}>
 							{#each ROLES as r (r.v)}<option value={r.v}>{roleLabel(r.v)}</option>{/each}

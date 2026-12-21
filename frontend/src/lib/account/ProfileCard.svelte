@@ -99,6 +99,7 @@
 				{#if errors.name}<p class="small text-error m-0">{errors.name}</p>{/if}
 			</div>
 			<button class="btn" disabled={name.trim() === auth.user?.name}>{tr("Save name")}</button>
+			<p class="m-0 small muted w-full">{auth.user?.role === 'student' ? tr("Your real name: it goes on your result sheets, and your teachers see it.") : tr("Your students see this name.")}</p>
 		</form>
 	{/if}
 	{#if auth.user?.role === 'student'}

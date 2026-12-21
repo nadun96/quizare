@@ -257,6 +257,18 @@ paths:
       summary: Set my gender; empty is "prefer not to say"
       requestBody: { required: true, content: { application/json: { schema: { type: object, required: [gender], properties: { gender: { type: string, enum: [female, male, ''] } } } } } }
       responses: { '200': { description: 'Saved' }, '422': { $ref: '#/components/responses/Invalid' } }
+  /api/auth/me/identity:
+    get:
+      operationId: getMyIdentity
+      tags: [auth]
+      summary: "My username, alias and avatar (D-201)"
+      responses: { '200': { description: 'OK', content: { application/json: { schema: { $ref: '#/components/schemas/Persona' } } } } }
+    put:
+      operationId: putMyIdentity
+      tags: [auth]
+      summary: Change my username, alias or avatar; parts left out stay as they are
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { username: { type: string, minLength: 3, maxLength: 30 }, alias: { type: string, maxLength: 30, description: 'Empty: none' }, figure: { type: string, description: 'One of figures; empty: none' } } } } } }
+      responses: { '200': { description: 'Saved', content: { application/json: { schema: { $ref: '#/components/schemas/Persona' } } } }, '422': { $ref: '#/components/responses/Invalid' } }
   /api/auth/me/profile:
     put:
       operationId: putMyProfile
@@ -1096,6 +1108,22 @@ paths:
       summary: Delete an area's data from before a date; audited
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CleanupInput' } } } }
       responses: { '200': { description: 'What was deleted', content: { application/json: { schema: { $ref: '#/components/schemas/Freed' } } } }, '422': { $ref: '#/components/responses/Invalid' } }
+  /api/admin/storage/presentations:
+    get:
+      operationId: getAdminStoragePresentations
+      tags: [admin, storage]
+      summary: Presentations whose slides are on the server, largest first (D-202; "Clean-up" feature)
+      parameters:
+        - { name: kind, in: query, schema: { type: string, enum: [lecture, group, poll, meeting, tutoring] } }
+        - { $ref: '#/components/parameters/page' }
+      responses: { '200': { description: 'OK', content: { application/json: { schema: { type: object, properties: { presentations: { type: array, items: { $ref: '#/components/schemas/SlideSet' } }, total: { type: integer }, bytes: { type: integer, description: 'Space all the matching ones take' }, page: { type: integer }, size: { type: integer } } } } } } }
+  /api/admin/storage/presentations/delete:
+    post:
+      operationId: postAdminStoragePresentationsDelete
+      tags: [admin, storage]
+      summary: Delete presentations' files and slides, keeping marks, notes and viewing records; audited. Those on a screen now are skipped
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [ids], properties: { ids: { type: array, minItems: 1, maxItems: 200, items: { type: string, format: uuid } } } } } } }
+      responses: { '200': { description: 'What was deleted', content: { application/json: { schema: { type: object, properties: { items: { type: integer }, bytes: { type: integer }, skipped: { type: integer } } } } } } }
   /api/admin/storage/cleanup/preview:
     post:
       operationId: postAdminStorageCleanupPreview
@@ -1568,6 +1596,22 @@ paths:
       summary: A slide's image, of the file in use or an upload
       parameters: [{ $ref: '#/components/parameters/id' }, { name: n, in: path, required: true, schema: { type: integer, minimum: 1 } }, { name: v, in: query, schema: { type: integer }, description: 'The file version; with it the image may be kept a day' }]
       responses: { '200': { description: 'JPEG', content: { image/jpeg: { schema: { type: string, format: binary } } } }, '404': { $ref: '#/components/responses/NotFound' } }
+  /api/teacher/presentations/{id}/notes:
+    get:
+      operationId: getTeacherPresentationNotes
+      tags: [presentations]
+      summary: Your presenter notes, by slide; students never get them (D-200)
+      description: After a new file, notes follow their slides where the slide's text shows where it went, and keep their number otherwise. A number past the last slide is a note kept from a longer file.
+      parameters: [{ $ref: '#/components/parameters/id' }]
+      responses: { '200': { description: 'OK', content: { application/json: { schema: { type: object, properties: { notes: { type: array, items: { $ref: '#/components/schemas/PresenterNote' } } } } } } }, '404': { $ref: '#/components/responses/NotFound' } }
+  /api/teacher/presentations/{id}/notes/{n}:
+    put:
+      operationId: putTeacherPresentationNote
+      tags: [presentations]
+      summary: Write a slide's presenter note; an empty one deletes it
+      parameters: [{ $ref: '#/components/parameters/id' }, { name: n, in: path, required: true, schema: { type: integer, minimum: 1 } }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { text: { type: string, maxLength: 5000 } } } } } }
+      responses: { '200': { description: 'Saved', content: { application/json: { schema: { $ref: '#/components/schemas/PresenterNote' } } } }, '404': { $ref: '#/components/responses/NotFound' } }
   /api/teacher/presentations/{id}/pdf:
     get:
       operationId: getTeacherPresentationPdf
@@ -1797,7 +1841,7 @@ paths:
       tags: [meetings]
       summary: Who came to a meeting, when, how often, and who is in it now (D-69)
       parameters: [{ $ref: '#/components/parameters/id' }]
-      responses: { '200': { description: 'OK', content: { application/json: { schema: { type: object, properties: { attendance: { type: array, items: { $ref: '#/components/schemas/MeetingAttendance' } } } } } } }, '404': { $ref: '#/components/responses/NotFound' } }
+      responses: { '200': { description: 'OK', content: { application/json: { schema: { type: object, properties: { meeting: { $ref: '#/components/schemas/Meeting' }, attendance: { type: array, items: { $ref: '#/components/schemas/MeetingAttendance' } } } } } } }, '404': { $ref: '#/components/responses/NotFound' } }
   /api/meetings/{code}:
     get:
       operationId: getMeetingsByCode
@@ -3107,6 +3151,14 @@ paths:
       summary: Session analytics by class, question and student (FR-RS-03)
       parameters: [{ $ref: '#/components/parameters/id' }]
       responses: { '200': { description: 'OK', content: { application/json: { schema: { $ref: '#/components/schemas/SessionStats' } } } } }
+  /api/teacher/sessions/{id}/progress:
+    get:
+      operationId: getTeacherSessionsProgress
+      tags: [analytics]
+      summary: Live progress and results by question, from the answers saved so far (D-198)
+      description: Names nobody. At most two seconds old.
+      parameters: [{ $ref: '#/components/parameters/id' }]
+      responses: { '200': { description: 'OK', content: { application/json: { schema: { $ref: '#/components/schemas/SessionProgress' } } } } }
   /api/teacher/quizzes/{id}/analytics:
     get:
       operationId: getTeacherQuizzesAnalytics
@@ -4253,6 +4305,9 @@ components:
         width: { type: integer }
         height: { type: integer }
         text: { type: string, description: "The slide's text, for alt text" }
+    PresenterNote:
+      type: object
+      properties: { n: { type: integer }, text: { type: string } }
     PresentationLive:
       type: object
       properties:
@@ -4868,6 +4923,27 @@ components:
         created_at: { type: string, format: date-time }
         topics: { type: array, description: 'Attached to', items: { type: object, properties: { id: { type: string, format: uuid }, name: { type: string } } } }
         uses: { type: integer, description: 'Offline assignments and presentation tasks using it' }
+    Persona:
+      type: object
+      properties:
+        username: { type: string, description: 'Nobody else has it; also logs in' }
+        alias: { type: string, description: 'Shown instead of the name where names are off' }
+        figure: { type: string, description: 'The avatar picked, an emoji' }
+        avatar: { type: string, description: 'As User.avatar' }
+        figures: { type: array, items: { type: string }, description: 'The avatars to pick from' }
+    SlideSet:
+      type: object
+      properties:
+        kind: { type: string, enum: [lecture, group, poll, meeting, tutoring] }
+        id: { type: string, format: uuid }
+        title: { type: string }
+        in: { type: string, description: 'The group task, poll or meeting it is in' }
+        course: { type: string }
+        teacher: { type: string }
+        slides: { type: integer }
+        bytes: { type: integer }
+        at: { type: string, format: date-time }
+        live: { type: boolean, description: 'On a screen now, so it cannot be deleted' }
     User:
       type: object
       properties:
@@ -4877,7 +4953,7 @@ components:
         role: { type: string, enum: [student, teacher, manager, admin], description: '`manager` is a manager-only account; a teacher-manager is `teacher` with `manager` set' }
         status: { type: string, enum: [active, pending_approval, suspended, deleted] }
         email_verified: { type: boolean }
-        avatar: { type: string, description: 'Profile picture version; absent when there is none (D-49)' }
+        avatar: { type: string, description: 'Profile picture version, or e: and the avatar picked when there is no picture; absent when there is neither (D-49, D-201)' }
         directory: { type: boolean, description: 'Signs in with the school directory, not a password of its own (D-64)' }
         created_at: { type: string, format: date-time, description: 'Only in admin lists' }
         acting: { type: object, description: 'The admin seeing the platform as this teacher (D-186)', properties: { id: { type: string, format: uuid }, name: { type: string }, until: { type: string, format: date-time } } }
@@ -4965,10 +5041,11 @@ components:
         name: { type: string, maxLength: 100 }
         password: { type: string, minLength: 8, maxLength: 128 }
         role: { type: string, enum: [student, teacher] }
+        username: { type: string, minLength: 3, maxLength: 30, description: 'Optional: letters a-z, digits, dots, dashes and underscores; made from the name when left out (D-201)' }
     LoginInput:
       type: object
       required: [email, password]
-      properties: { email: { type: string, format: email }, password: { type: string } }
+      properties: { email: { type: string, description: 'Email address or username' }, password: { type: string } }
     TokenInput: { type: object, required: [token], properties: { token: { type: string } } }
     AuthPolicy: { type: object, properties: { require_teacher_approval: { type: boolean } } }
     Usage:
@@ -5088,6 +5165,7 @@ components:
         student_name: { type: string }
         student_email: { type: string }
         student_avatar: { type: string, description: Profile picture version }
+        student_username: { type: string }
         categories: { type: array, items: { type: string, format: uuid }, description: 'Category ids (teacher view)' }
     Category:
       type: object
@@ -5447,6 +5525,8 @@ components:
         state: { $ref: '#/components/schemas/AttemptState' }
         captain: { type: boolean }
         team_id: { type: string }
+        user_id: { type: string, format: uuid }
+        avatar: { type: string, description: 'As User.avatar' }
     TeamStanding:
       type: object
       properties:
@@ -5686,6 +5766,27 @@ components:
         questions: { type: array, items: { $ref: '#/components/schemas/QuestionStats' } }
         students: { type: array, items: { $ref: '#/components/schemas/StudentStats' } }
         computed_at: { type: string, format: date-time }
+    SessionProgress:
+      type: object
+      properties:
+        title: { type: string }
+        status: { type: string }
+        states: { type: object, description: Students by state, additionalProperties: { type: integer } }
+        questions:
+          type: array
+          items:
+            type: object
+            properties:
+              question: { $ref: '#/components/schemas/PollQuestion' }
+              code: { type: string }
+              key: { type: object, nullable: true, description: The right answer }
+              given: { type: integer, description: Students whose quiz has the question }
+              here: { type: integer, description: Students on it now }
+              answered: { type: integer }
+              right_pct: { type: number, nullable: true, description: Of those who answered; null without an answer key }
+              result: { $ref: '#/components/schemas/PollResult' }
+        refresh_ms: { type: integer }
+        updated_at: { type: integer }
     QuizStats:
       type: object
       properties:
@@ -5704,7 +5805,7 @@ components:
         scope: { type: string, enum: [session, quiz, live_session, live_poll], description: 'live_*: a live leaderboard page (target is a session or a poll)' }
         target_id: { type: string, format: uuid }
         views: { type: array, items: { type: string, enum: [individual, question_pct, pass_rate, leaderboard, teams] }, description: 'Defaults to the session''s results_view; live links use leaderboard and teams (both by default)' }
-        identify: { type: string, enum: [anonymous, student_id, nickname], default: anonymous, description: 'student_id for sessions; nickname (the default) for polls' }
+        identify: { type: string, enum: [anonymous, student_id, alias, nickname], default: anonymous, description: 'student_id or alias (D-201) for sessions; nickname (the default) for polls' }
         show_answers: { type: boolean, default: false }
         label: { type: string }
         expires_at: { type: [string, 'null'], format: date-time }
@@ -5906,6 +6007,7 @@ components:
       type: object
       properties:
         rank: { type: integer, description: 'Equal points and right answers share a rank' }
+        figure: { type: string, description: 'The avatar they picked (D-201)' }
         key: { type: string, description: 'Opaque; compare with me_key to find yourself' }
         name: { type: string }
         score: { type: number }

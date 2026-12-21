@@ -395,6 +395,10 @@ func (s *Service) mayWatch(ctx context.Context, p authn.Person, r Recording) (le
 		return true, nil
 	}
 	me, err := s.participant(ctx, r.SessionID, p.ID)
+	if errors.Is(err, web.ErrNotFound) { // a co-teacher who never went in (D-199)
+		_, err = s.readable(ctx, p, r.SessionID)
+		return false, err
+	}
 	if err != nil {
 		return false, web.ErrNotFound
 	}

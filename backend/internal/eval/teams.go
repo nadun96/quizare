@@ -189,10 +189,12 @@ func (s *Service) PublicTeamStandings(ctx context.Context, sessionID string) ([]
 
 // RankedStudent is one finished student on a public live leaderboard. Names
 // and emails never appear: students show as "Student N" (join order) or by
-// classroom student ID (BR-13, D-33).
+// classroom student ID (BR-13, D-33), or by the alias they chose (D-201).
 type RankedStudent struct {
 	Rank      int     `json:"rank"`
 	Label     string  `json:"label"`
+	Key       string  `json:"-"` // tells rows apart: aliases can repeat
+	Figure    string  `json:"figure,omitempty"`
 	Score     float64 `json:"score"`
 	MaxScore  float64 `json:"max_score"`
 	Pct       float64 `json:"pct"`
@@ -203,7 +205,7 @@ type RankedStudent struct {
 
 // PublicRanking ranks a session's marked, valid attempts by percentage.
 // It returns the top limit, how many joined and how many are ranked.
-func (s *Service) PublicRanking(ctx context.Context, sessionID string, studentIDs bool, limit int) ([]RankedStudent, int, int, error) {
+func (s *Service) PublicRanking(ctx context.Context, sessionID string, identify string, limit int) ([]RankedStudent, int, int, error) {
 	teams, err := s.attempts.TeamInfos(ctx, sessionID)
 	if err != nil {
 		return nil, 0, 0, err
@@ -212,9 +214,9 @@ func (s *Service) PublicRanking(ctx context.Context, sessionID string, studentID
 	for _, t := range teams {
 		byID[t.ID] = t
 	}
-	rows, err := s.pool.Query(ctx, `SELECT a.student_number, a.team_id, row_number() OVER (ORDER BY a.created_at, a.id),
+	rows, err := s.pool.Query(ctx, `SELECT a.student_number, coalesce(u.alias, ''), coalesce(u.figure, ''), a.team_id, row_number() OVER (ORDER BY a.created_at, a.id),
 		r.score::float8, r.max_score::float8, r.pct::float8, r.complete, r.invalidated
-		FROM live.attempts a LEFT JOIN eval.results r ON r.attempt_id=a.id
+		FROM live.attempts a LEFT JOIN eval.results r ON r.attempt_id=a.id LEFT JOIN auth.users u ON u.id=a.user_id
 		WHERE a.session_id=$1 ORDER BY a.created_at, a.id`, sessionID)
 	if err != nil {
 		return nil, 0, 0, err
@@ -224,10 +226,11 @@ func (s *Service) PublicRanking(ctx context.Context, sessionID string, studentID
 	joined := 0
 	for rows.Next() {
 		var number, team *string
+		var alias, figure string
 		var n int
 		var score, max, pct *float64
 		var complete, invalid *bool
-		if err := rows.Scan(&number, &team, &n, &score, &max, &pct, &complete, &invalid); err != nil {
+		if err := rows.Scan(&number, &alias, &figure, &team, &n, &score, &max, &pct, &complete, &invalid); err != nil {
 			return nil, 0, 0, err
 		}
 		joined++
@@ -235,8 +238,15 @@ func (s *Service) PublicRanking(ctx context.Context, sessionID string, studentID
 			continue // not finished, or invalidated (D-27)
 		}
 		x := RankedStudent{Label: fmt.Sprintf("Student %d", n), Score: *score, MaxScore: *max, Pct: *pct, Complete: complete != nil && *complete}
-		if studentIDs && number != nil && strings.TrimSpace(*number) != "" {
+		x.Key = x.Label
+		switch {
+		case identify == "student_id" && number != nil && strings.TrimSpace(*number) != "":
 			x.Label = *number
+		case identify == "alias":
+			x.Figure = figure
+			if alias != "" {
+				x.Label = alias
+			}
 		}
 		if team != nil {
 			if t, ok := byID[*team]; ok {

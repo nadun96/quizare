@@ -113,6 +113,7 @@
 		<td class="whitespace-nowrap">{when(started)}{#if ended !== started}<br /><span class="text-xs muted">{tr("ended {0}", [when(ended)])}</span>{/if}</td>
 		<td class="tabular">{people ?? '—'}</td>
 		<td class="whitespace-nowrap text-right">
+			{#if href}<a class="btn btn-sm" {href} aria-label={tr("Details of {0}", [title])}><Icon name="eye" size={15} />{tr("Details")}</a>{/if}
 			{#if view === 'past'}
 				<button class="btn btn-sm" disabled={busy === id} onclick={onarchive} aria-label={tr("Archive {0}", [title])}><Icon name="archive" size={15} />{tr("Archive")}</button>
 			{:else}

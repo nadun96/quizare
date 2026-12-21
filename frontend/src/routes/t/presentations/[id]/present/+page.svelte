@@ -8,7 +8,8 @@
 	import { page as appPage } from '$app/state';
 	import { api, ApiError } from '$lib/api';
 	import { requireRole } from '$lib/guard.svelte';
-	import { elapsed, personState, slideAlt, type Counts, type Live, type Person, type Presentation, type Slide } from '$lib/presentation/presentation';
+	import { elapsed, personState, slideAlt, type Counts, type Live, type Note, type Person, type Presentation, type Slide } from '$lib/presentation/presentation';
+	import PresenterNote from '$lib/presentation/PresenterNote.svelte';
 	import QrCode from '$lib/QrCode.svelte';
 	import { LiveSocket } from '$lib/socket';
 	import { confirmDialog } from '$lib/ui/dialog.svelte';
@@ -24,6 +25,7 @@
 	let people = $state<Person[]>([]);
 	let counts = $state<Counts>({ joined: 0, following: 0, looking_back: 0, away: 0 });
 	let connected = $state(false);
+	let notes = $state<Record<number, string>>({});
 	let showQr = $state(false);
 	let now = $state(Date.now());
 	let socket: LiveSocket | null = null;
@@ -33,6 +35,7 @@
 		(async () => {
 			p = await api.get<Presentation>('/api/teacher/presentations/' + id);
 			slides = (await api.get<{ slides: Slide[] }>(`/api/teacher/presentations/${id}/slides`)).slides;
+			notes = Object.fromEntries((await api.get<{ notes: Note[] }>(`/api/teacher/presentations/${id}/notes`)).notes.map((x) => [x.n, x.text]));
 			live = await api.post<Live>(`/api/teacher/presentations/${id}/live`); // starts it, or picks it up
 			socket = new LiveSocket('/ws/presentations/' + id);
 			socket.onStatus = (c) => (connected = c);
@@ -82,7 +85,9 @@
 		goto('/t/presentations/' + id);
 	}
 	function key(e: KeyboardEvent) {
-		if (!live || (e.target as HTMLElement)?.closest('input, select, textarea, button')) return;
+		const at = e.target as HTMLElement | null;
+		// On a button the space bar presses it; the arrows still move the slides.
+		if (!live || at?.closest('input, select, textarea') || (e.key === ' ' && at?.closest('button, a'))) return;
 		if (e.key === 'ArrowRight' || e.key === 'PageDown' || e.key === ' ') show(live.slide + 1);
 		else if (e.key === 'ArrowLeft' || e.key === 'PageUp') show(live.slide - 1);
 		else return;
@@ -127,6 +132,9 @@
 			</section>
 
 			<aside class="side">
+				{#key live.slide}
+					<PresenterNote presentationId={id} n={live.slide} text={notes[live.slide] ?? ''} onsaved={(n, t) => (notes[n] = t)} />
+				{/key}
 				<LecturePolls presentationId={id} compact />
 				{#if showQr}
 					<div class="card card-border bg-base-100 p-3 text-center vstack gap-1">

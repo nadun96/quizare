@@ -202,6 +202,30 @@ func signIn(t *testing.T, startTLS bool) {
 	}
 }
 
+// D-201: someone's username may be a pupil's school sign-in name; each still
+// gets into their own account with their own password.
+func TestDirectoryNameThatIsAUsername(t *testing.T) {
+	d := school(t, false)
+	e := apptest.New(t)
+	admin := e.NewUser(auth.RoleAdmin)
+	admin.Call("PUT", "/api/admin/directory", settings(d, false), 200, nil)
+	other := e.NewUser(auth.RoleStudent)
+	other.Call("PUT", "/api/auth/me/identity", map[string]string{"username": "bob"}, 200, nil)
+	if _, code, u, _ := login(e, "bob", "bob-pw"); code != 200 || u.Email != "bob@school.test" {
+		t.Fatalf("the school's bob: %d %+v", code, u)
+	}
+	if _, code, u, _ := login(e, "bob", "password123"); code != 200 || u.ID != other.User.ID {
+		t.Fatalf("whose username it is: %d %+v", code, u)
+	}
+	// An admin's username doesn't shut the school's pupil out either.
+	if _, err := e.Pool.Exec(context.Background(), `UPDATE auth.users SET username = CASE WHEN id = $1 THEN 'alice' ELSE username END`, admin.User.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, code, u, _ := login(e, "alice", "alice-pw"); code != 200 || u.Role != auth.RoleTeacher {
+		t.Fatalf("the school's alice: %d %+v", code, u)
+	}
+}
+
 func TestDirectorySettingsAndOutage(t *testing.T) {
 	e := apptest.New(t)
 	d := school(t, false)

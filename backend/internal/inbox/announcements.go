@@ -41,7 +41,7 @@ const studentAnnouncements = ` JOIN content.classrooms c ON c.id = a.classroom_i
 	JOIN content.enrolments e ON e.classroom_id = c.id AND e.user_id = $1 AND e.status = 'active'
 	WHERE a.created_at >= e.created_at - interval '30 days'`
 
-const announcementCols = `SELECT a.id, a.classroom_id, c.name, coalesce(w.name, ''), a.author_id, coalesce(w.avatar_version, ''), a.title, a.body, a.emailed, a.created_at, a.updated_at`
+const announcementCols = `SELECT a.id, a.classroom_id, c.name, coalesce(w.name, ''), a.author_id, coalesce(w.avatar_version, 'e:' || w.figure, ''), a.title, a.body, a.emailed, a.created_at, a.updated_at`
 
 // Announcements lists a person's announcements, newest first: a student's
 // from their classrooms, a teacher's in theirs. classroomID narrows it to one.

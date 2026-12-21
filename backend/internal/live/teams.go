@@ -41,6 +41,8 @@ type TeamMember struct {
 	State         string  `json:"state"`
 	Captain       bool    `json:"captain"`
 	TeamID        string  `json:"team_id,omitempty"`
+	UserID        string  `json:"user_id"`
+	Avatar        string  `json:"avatar,omitempty"`
 }
 
 type Team struct {
@@ -153,7 +155,7 @@ func (s *Service) Teams(ctx context.Context, teacherID, sessionID string) (Teams
 		idx[t.ID] = i
 	}
 	for _, x := range list {
-		x.m.Name = users[x.user].Name
+		x.m.Name, x.m.UserID, x.m.Avatar = users[x.user].Name, x.user, users[x.user].Avatar
 		if x.team != nil {
 			if i, ok := idx[*x.team]; ok {
 				x.m.TeamID = *x.team

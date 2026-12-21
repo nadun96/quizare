@@ -271,6 +271,7 @@
 						<div>
 							<label for="nick">{tr("Nickname for the leaderboard")} <span class="muted font-normal">{tr("(optional)")}</span></label>
 							<input id="nick" class="input w-full" maxlength="30" autocomplete="nickname" bind:value={nickname} placeholder={tr("e.g. Quiz Whiz")} />
+							{#if auth.user && v.identity !== 'anonymous'}<p class="small muted m-0">{tr("Left empty, the alias from your account is used, if you have one.")}</p>{/if}
 							<p class="small muted m-0 mt-1">{tr("Keep it friendly; the presenter can change it.")}</p>
 						</div>
 					{/if}

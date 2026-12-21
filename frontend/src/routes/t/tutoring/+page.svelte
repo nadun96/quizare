@@ -149,7 +149,7 @@
 							<td class="small" data-label={tr("Classroom")}>{s.classroom_name}</td>
 							<td data-label={tr("Status")}><span class="badge badge-soft {s.status === 'live' ? 'danger' : s.status === 'ended' || s.status === 'cancelled' ? '' : 'warn'}">{label[s.status]}</span></td>
 							<td class="small tabular" data-label={tr("When")}>{#if s.scheduled_at}{when(s.scheduled_at)}{#if s.series_id}{' '}<span class="badge badge-soft badge-xs">{tr("series")}</span>{/if}{:else}<span class="muted">{tr("created {0}", [when(s.created_at)])}</span>{/if}</td>
-							<td class="actions">{#if s.status === 'open' || s.status === 'live'}<a class="btn btn-sm" href={'/tutor/' + s.join_code}>{tr("Open")}</a>{/if}</td>
+							<td class="actions">{#if s.status === 'open' || s.status === 'live'}<a class="btn btn-sm" href={'/tutor/' + s.join_code}>{tr("Open")}</a>{:else}<a class="btn btn-sm" href={'/t/tutoring/' + s.id} aria-label={tr("Details of {0}", [s.title])}>{tr("Details")}</a>{/if}</td>
 						</tr>
 					{:else}
 						<tr><td colspan="5" class="muted">{list.loaded ? (list.error ? list.error : tr("No tutoring sessions yet.")) : tr("Loading…")}</td></tr>

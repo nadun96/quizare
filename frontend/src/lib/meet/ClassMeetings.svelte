@@ -108,7 +108,7 @@
 				{#each list.rows as m (m.id)}
 					{@const st = meetingState(m)}
 					<tr>
-						<td class="min-w-40">{#if m.status === 'open' && !m.archived_at}<a href={'/m/' + m.code}>{m.title}</a>{:else}{m.title}{/if}</td>
+						<td class="min-w-40">{#if m.status === 'open' && !m.archived_at}<a href={'/m/' + m.code}>{m.title}</a>{:else}<a href={'/t/meetings/' + m.id}>{m.title}</a>{/if}</td>
 						<td data-label={tr("Topic")}>{m.topic || '—'}</td>
 						<td class="whitespace-nowrap" data-label={tr("Host")}>{m.mine ? tr("You") : m.host_name}</td>
 						<td class="whitespace-nowrap small" data-label={tr("Started")}>{when(m.created_at)}</td>

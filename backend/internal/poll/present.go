@@ -208,7 +208,7 @@ func deref(s *string) string {
 
 // teacherNames maps participant ids to the names the teacher sees.
 func (s *Service) teacherNames(ctx context.Context, p *Poll, public bool) (map[string]string, error) {
-	rows, err := s.pool.Query(ctx, `SELECT pa.id::text, coalesce(u.name, ''), coalesce(pa.nickname, ''),
+	rows, err := s.pool.Query(ctx, `SELECT pa.id::text, coalesce(u.name, ''), `+shownAs+`,
 			row_number() OVER (ORDER BY pa.created_at, pa.id)::int
 		FROM poll.participants pa LEFT JOIN auth.users u ON u.id = pa.user_id WHERE pa.poll_id = $1`, p.ID)
 	if err != nil {

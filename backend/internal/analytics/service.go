@@ -38,7 +38,7 @@ type Sessions interface {
 type Results interface {
 	SessionResults(ctx context.Context, teacherID, sessionID string) ([]eval.AttemptResult, error)
 	PublicTeamStandings(ctx context.Context, sessionID string) ([]eval.TeamStanding, error)
-	PublicRanking(ctx context.Context, sessionID string, studentIDs bool, limit int) ([]eval.RankedStudent, int, int, error)
+	PublicRanking(ctx context.Context, sessionID string, identify string, limit int) ([]eval.RankedStudent, int, int, error)
 }
 
 type Users interface {
@@ -54,6 +54,8 @@ type Service struct {
 	now      func() time.Time
 	polls    Polls
 	live     liveCacheT
+	progress ProgressSource
+	kept     progressCache
 }
 
 func NewService(pool *pgxpool.Pool, s Sessions, r Results, u Users, inserter jobs.Inserter) *Service {
@@ -410,9 +412,9 @@ func (s *Service) CreateLink(ctx context.Context, teacherID string, in ShareInpu
 			in.Identify = "nickname"
 		}
 	}
-	allowed := map[string]bool{"anonymous": true, "student_id": in.Scope != "live_poll", "nickname": in.Scope == "live_poll"}
+	allowed := map[string]bool{"anonymous": true, "student_id": in.Scope != "live_poll", "nickname": in.Scope == "live_poll", "alias": in.Scope == "live_session"}
 	if !allowed[in.Identify] {
-		f["identify"] = "identify must be anonymous, or student_id for sessions and nickname for polls"
+		f["identify"] = "identify must be anonymous, or student_id or alias for sessions and nickname for polls"
 	}
 	if live {
 		in.ShowAnswers = false

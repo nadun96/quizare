@@ -5,6 +5,7 @@
 	// them. Changing the password signs out your other devices.
 	import { ApiError, api } from '../api';
 	import { auth } from '../session.svelte';
+	import { persona } from './persona.svelte';
 	import Avatar from '../ui/Avatar.svelte';
 	import Icon from '../ui/Icon.svelte';
 	import { confirmDialog } from '../ui/dialog.svelte';
@@ -42,9 +43,9 @@
 	}
 	async function removePicture() {
 		if (!auth.user) return;
-		if (!(await confirmDialog({ title: tr("Remove your picture?"), body: tr("Your initial is shown instead."), confirm: tr("Remove") }))) return;
+		if (!(await confirmDialog({ title: tr("Remove your picture?"), body: persona.v?.figure ? tr("Your avatar is shown instead.") : tr("Your initial is shown instead."), confirm: tr("Remove") }))) return;
 		await api.del('/api/auth/me/avatar');
-		auth.user = { ...auth.user, avatar: '' };
+		auth.user = { ...auth.user, avatar: persona.v?.figure ? `e:${persona.v.figure}` : '' };
 		toast(tr("Picture removed"));
 	}
 
@@ -75,6 +76,7 @@
 			saving = false;
 		}
 	}
+	const picture = $derived(!!auth.user?.avatar && !auth.user.avatar.startsWith('e:'));
 	const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1) + (/[.!?]$/.test(s) ? '' : '.');
 </script>
 
@@ -87,10 +89,10 @@
 				<div class="flex flex-wrap gap-2">
 					<label class="btn btn-sm m-0" class:btn-disabled={uploading}>
 						{#if uploading}<span class="loading loading-spinner loading-xs"></span>{:else}<Icon name="upload" size={15} />{/if}
-						{auth.user.avatar ? tr("Change picture") : tr("Upload a picture")}
+						{picture ? tr("Change picture") : tr("Upload a picture")}
 						<input bind:this={file} type="file" class="sr-only" accept={TYPES.join(',')} onchange={upload} disabled={uploading} />
 					</label>
-					{#if auth.user.avatar}<button type="button" class="btn btn-sm btn-ghost" onclick={removePicture}><Icon name="x" size={15} />{tr("Remove")}</button>{/if}
+					{#if picture}<button type="button" class="btn btn-sm btn-ghost" onclick={removePicture}><Icon name="x" size={15} />{tr("Remove")}</button>{/if}
 				</div>
 				<p class="small muted m-0">{tr("PNG, JPEG, WebP or GIF up to 512 KB. It's cropped to a square. Your teachers see it (and your students, if you teach); other students don't.")}</p>
 				{#if picError}<p class="alert alert-soft alert-error small m-0" role="alert"><Icon name="alert" size={15} />{picError}</p>{/if}

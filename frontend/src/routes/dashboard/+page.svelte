@@ -59,6 +59,11 @@
 			toast(err instanceof ApiError ? err.message : tr("Could not send the link"), 'error');
 		}
 	}
+	let tab = $state('');
+	const tabs = $derived(teacher
+		? [{ v: 'overview', label: tr("Overview") }, { v: 'progress', label: tr("How classes are doing") }, { v: 'courses', label: tr("Courses"), count: classes?.total }]
+		: [{ v: 'overview', label: tr("Overview") }, { v: 'progress', label: tr("My progress") }, { v: 'groups', label: tr("Groups") }, { v: 'results', label: tr("Results") }, { v: 'courses', label: tr("Courses"), count: classes?.total }]);
+	import PageTabs from '$lib/ui/PageTabs.svelte';
 	import ViewToggle from '$lib/ui/ViewToggle.svelte';
 	import { views } from '$lib/ui/views.svelte';
 </script>
@@ -67,6 +72,16 @@
 
 {#if auth.user}
 	<div class="page-container vstack">
+		<PageTabs {tabs} bind:value={tab} label={tr("Dashboard")} />
+		{#if tab !== 'overview'}<h1 class="sr-only">{tr("Dashboard")}</h1>{/if}
+		{#if !auth.user.email_verified && !auth.user.acting}
+			<div class="alert alert-soft alert-warning" role="status">
+				<Icon name="alert" size={18} />
+				<span class="flex-1">{t('dash.unverified')}</span>
+				<button class="btn btn-sm" onclick={resend}>{t('dash.sendAgain')}</button>
+			</div>
+		{/if}
+		{#if tab === 'overview'}
 		<header class="hello">
 			{#if !teacher && progress.current}
 				<a href="/my" class="no-underline" aria-label={tr("Your progress: level {0}", [progress.current.level])}>
@@ -84,14 +99,6 @@
 			{#if teacher}<a class="btn btn-primary" href="/t">{t('nav.classrooms')}</a>{:else}<a class="btn btn-primary" href="/join">{t('dash.joinCode')}</a>{/if}
 		</header>
 
-		{#if !auth.user.email_verified && !auth.user.acting}
-			<div class="alert alert-soft alert-warning" role="status">
-				<Icon name="alert" size={18} />
-				<span class="flex-1">{t('dash.unverified')}</span>
-				<button class="btn btn-sm" onclick={resend}>{t('dash.sendAgain')}</button>
-			</div>
-		{/if}
-
 		{#if summary}
 			<nav class="counts" aria-label={t('dash.summary')}>
 				{#each LISTS as l (l.id)}
@@ -102,11 +109,9 @@
 			</nav>
 		{/if}
 
-		<InsightsPanel {teacher} />
-
 		<UpcomingTutoring />
 
-		{#if !teacher}<AllMyGroups /><MyResults />{/if}
+		{#if !teacher}<AllMyGroups show="todo" />{/if}
 
 		<div class="flex items-center justify-end"><ViewToggle name="dashboard" usual="list" /></div>
 		<div class="grid-2" class:wide={views.of('dashboard', 'list') === 'cards'}>
@@ -114,7 +119,13 @@
 				<DashboardList name={l.id} title={t(teacher ? l.teacherTitle : l.title)} empty={t(teacher ? l.teacherEmpty : l.empty)} />
 			{/each}
 		</div>
-
+		{:else if tab === 'progress'}
+			<InsightsPanel {teacher} />
+		{:else if tab === 'groups'}
+			<AllMyGroups show="full" />
+		{:else if tab === 'results'}
+			<MyResults />
+		{:else if tab === 'courses'}
 		<section class="card card-border bg-base-100 shadow-sm p-4 sm:p-5 vstack gap-2" aria-labelledby="dash-classes">
 			<h2 id="dash-classes" class="m-0 text-lg">{teacher ? t('dash.yourClassrooms') : t('dash.yourClasses')}</h2>
 			{#if !classes || !classes.loaded}
@@ -134,6 +145,7 @@
 				<Pager list={classes} label={tr("Classes")} />
 			{/if}
 		</section>
+		{/if}
 	</div>
 {/if}
 

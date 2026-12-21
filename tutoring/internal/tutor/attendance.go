@@ -28,7 +28,7 @@ type Attendee struct {
 
 // Attendance returns everyone who was in the live session, by name.
 func (s *Service) Attendance(ctx context.Context, p authn.Person, id string) ([]Attendee, error) {
-	if _, err := s.staffed(ctx, p, id); err != nil {
+	if _, err := s.readable(ctx, p, id); err != nil {
 		return nil, err
 	}
 	now := s.now()

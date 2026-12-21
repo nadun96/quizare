@@ -118,7 +118,7 @@ const items = `
 	UNION ALL
 	SELECT 'meeting', m.id::text, m.title, '', m.classroom_id::text, coalesce(c.name, ''), m.created_at,
 		coalesce(m.ended_at, m.created_at), m.archived_at,
-		(SELECT count(*) FROM meet.attendance x WHERE x.meeting_id = m.id)::int, ''
+		(SELECT count(*) FROM meet.attendance x WHERE x.meeting_id = m.id)::int, '/t/meetings/' || m.id
 	FROM meet.meetings m LEFT JOIN content.classrooms c ON c.id = m.classroom_id
 	WHERE m.host_id = $1 AND m.status = 'ended'
 	UNION ALL

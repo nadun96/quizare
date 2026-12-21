@@ -27,7 +27,7 @@ type ParticipantRow struct {
 	ParticipantID string    `json:"participant_id"`
 	Number        int       `json:"number"`              // "Participant N", by join order
 	Name          string    `json:"name"`                // nickname, or "Participant N"
-	Nickname      string    `json:"nickname,omitempty"`  // as typed
+	Nickname      string    `json:"nickname,omitempty"`  // as typed, or their alias
 	RealName      string    `json:"real_name,omitempty"` // identified participants
 	Group         string    `json:"group,omitempty"`
 	Answered      int       `json:"answered"`
@@ -43,11 +43,11 @@ func (s *Service) Participants(ctx context.Context, teacherID, pollID string, p 
 	if err != nil {
 		return nil, 0, err
 	}
-	rows, err := s.pool.Query(ctx, `SELECT pa.id, row_number() OVER (ORDER BY pa.created_at, pa.id), coalesce(pa.nickname, ''),
+	rows, err := s.pool.Query(ctx, `SELECT pa.id, row_number() OVER (ORDER BY pa.created_at, pa.id), `+shownAs+`,
 		pa.user_id, coalesce(g.name, ''), pa.created_at,
 		(SELECT count(*) FROM poll.responses r WHERE r.participant_id = pa.id),
 		(SELECT coalesce(sum(r.score) FILTER (WHERE NOT r.hidden), 0) FROM poll.responses r WHERE r.participant_id = pa.id)
-		FROM poll.participants pa LEFT JOIN poll.groups g ON g.id = pa.group_id
+		FROM poll.participants pa LEFT JOIN auth.users u ON u.id = pa.user_id LEFT JOIN poll.groups g ON g.id = pa.group_id
 		WHERE pa.poll_id = $1`, pl.ID)
 	if err != nil {
 		return nil, 0, err
@@ -136,10 +136,11 @@ func (s *Service) Answers(ctx context.Context, teacherID, pollID, questionID, hi
 	if q.PollID != pollID {
 		return nil, 0, httpx.ErrNotFound
 	}
-	rows, err := s.pool.Query(ctx, `SELECT r.participant_id, pa.n, coalesce(pa.nickname, ''), pa.user_id, r.value, r.hidden, r.updated_at,
+	rows, err := s.pool.Query(ctx, `SELECT r.participant_id, pa.n, `+shownAs+`, pa.user_id, r.value, r.hidden, r.updated_at,
 			coalesce(f.status, ''), CASE WHEN f.status='failed' THEN f.error ELSE coalesce(f.text, '') END
 		FROM poll.responses r JOIN (SELECT id, nickname, user_id, row_number() OVER (ORDER BY created_at, id) AS n
 		      FROM poll.participants WHERE poll_id = $1) pa ON pa.id = r.participant_id
+		LEFT JOIN auth.users u ON u.id = pa.user_id
 		LEFT JOIN poll.feedback f ON f.participant_id = r.participant_id AND f.question_id = r.question_id
 		WHERE r.question_id = $2 AND ($3 = '' OR r.hidden = ($3 = 'true'))`, pollID, q.ID, hidden)
 	if err != nil {

@@ -45,7 +45,8 @@ type LivePerson struct {
 	Label  string  `json:"label"`
 	Score  float64 `json:"score"`
 	Detail string  `json:"detail,omitempty"`
-	Color  int     `json:"color,omitempty"` // team colour, sessions
+	Figure string  `json:"figure,omitempty"` // the avatar they picked (D-201)
+	Color  int     `json:"color,omitempty"`  // team colour, sessions
 	Team   string  `json:"team,omitempty"`
 }
 
@@ -167,7 +168,7 @@ func (s *Service) livePoll(ctx context.Context, l ShareLink) (LiveView, error) {
 	if has(l.Views, "leaderboard") {
 		v.People = []LivePerson{}
 		for _, r := range b.People {
-			v.People = append(v.People, LivePerson{Key: r.Key, Rank: r.Rank, Label: r.Name, Score: r.Score, Detail: fmt.Sprintf("%d right", r.Correct)})
+			v.People = append(v.People, LivePerson{Key: r.Key, Rank: r.Rank, Label: r.Name, Figure: r.Figure, Score: r.Score, Detail: fmt.Sprintf("%d right", r.Correct)})
 		}
 	}
 	if has(l.Views, "teams") && len(b.Groups) > 0 {
@@ -191,7 +192,7 @@ func (s *Service) liveSession(ctx context.Context, l ShareLink) (LiveView, error
 	if l.Label != "" {
 		v.Subtitle = l.Label
 	}
-	people, joined, finished, err := s.results.PublicRanking(ctx, l.TargetID, l.Identify == "student_id", liveLimit)
+	people, joined, finished, err := s.results.PublicRanking(ctx, l.TargetID, l.Identify, liveLimit)
 	if err != nil {
 		return v, err
 	}
@@ -203,7 +204,7 @@ func (s *Service) liveSession(ctx context.Context, l ShareLink) (LiveView, error
 			if !p.Complete {
 				detail += " · marking"
 			}
-			v.People = append(v.People, LivePerson{Key: p.Label, Rank: p.Rank, Label: p.Label, Score: p.Pct, Detail: detail, Color: p.TeamColor, Team: p.TeamName})
+			v.People = append(v.People, LivePerson{Key: p.Key, Rank: p.Rank, Label: p.Label, Figure: p.Figure, Score: p.Pct, Detail: detail, Color: p.TeamColor, Team: p.TeamName})
 		}
 	}
 	teams, err := s.results.PublicTeamStandings(ctx, l.TargetID)

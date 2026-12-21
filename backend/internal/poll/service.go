@@ -1133,7 +1133,7 @@ func top(ranks []Rank, n int) []Rank {
 	}
 	out := make([]Rank, len(ranks))
 	for i, r := range ranks {
-		out[i] = Rank{Rank: r.Rank, Key: r.Key, Name: r.Name, Score: r.Score, Correct: r.Correct, Answered: r.Answered}
+		out[i] = Rank{Rank: r.Rank, Key: r.Key, Name: r.Name, Score: r.Score, Correct: r.Correct, Answered: r.Answered, Figure: r.Figure}
 	}
 	return out
 }
@@ -1199,7 +1199,7 @@ func (s *Service) View(ctx context.Context, code string, c Caller) (PublicPoll, 
 		}
 		v.MeKey = rankKey(p.ID, pid)
 		var group *string
-		_ = s.pool.QueryRow(ctx, `SELECT coalesce(nickname, ''), group_id, captain FROM poll.participants WHERE id=$1`, pid).Scan(&v.Nickname, &group, &v.Captain)
+		_ = s.pool.QueryRow(ctx, `SELECT `+shownAs+`, pa.group_id, pa.captain FROM poll.participants pa LEFT JOIN auth.users u ON u.id = pa.user_id WHERE pa.id=$1`, pid).Scan(&v.Nickname, &group, &v.Captain)
 		if group != nil && p.Groups != "off" {
 			v.MyGroup = *group
 			if v.GroupAnswers, err = s.groupAnswers(ctx, p, pid); err != nil {
@@ -1687,10 +1687,7 @@ func (s *Service) Moderate(ctx context.Context, teacherID, pollID string, in Mod
 		if _, err := s.ownedPoll(ctx, teacherID, pollID); err != nil {
 			return err
 		}
-		var nick any
-		if n := CleanNickname(*in.Nickname); n != "" {
-			nick = n
-		}
+		nick := CleanNickname(*in.Nickname) // "", not NULL: their alias doesn't come back
 		tag, err := s.pool.Exec(ctx, `UPDATE poll.participants SET nickname=$3 WHERE id=$1 AND poll_id=$2`, in.ParticipantID, pollID, nick)
 		if err != nil {
 			return err
