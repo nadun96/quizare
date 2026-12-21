@@ -245,8 +245,8 @@ func (s *Service) studentState(ctx context.Context, sess *Session, a *Attempt) (
 	}
 	if a.TeamID != nil {
 		var t TeamInfo
-		err := s.pool.QueryRow(ctx, `SELECT t.id, t.name, t.color, t.position, (SELECT count(*) FROM live.attempts x WHERE x.team_id=t.id)
-			FROM live.teams t WHERE t.id=$1`, *a.TeamID).Scan(&t.ID, &t.Name, &t.Color, &t.Position, &t.Members)
+		err := s.pool.QueryRow(ctx, `SELECT t.id, t.name, t.color, t.position, (SELECT count(*) FROM live.attempts x WHERE x.team_id=t.id), `+teamFigure+`
+			FROM live.teams t WHERE t.id=$1`, *a.TeamID).Scan(&t.ID, &t.Name, &t.Color, &t.Position, &t.Members, &t.Figure)
 		if err == nil {
 			st.Team = &t
 		}

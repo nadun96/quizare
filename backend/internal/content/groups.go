@@ -229,6 +229,7 @@ type MyGroup struct {
 	Teacher string        `json:"teacher_name"` // the name the teacher gave it
 	Public  *string       `json:"public_name"`
 	Color   int           `json:"color"`
+	Figure  string        `json:"figure"` // its avatar (D-203); "": none
 	Size    int           `json:"size"`
 	Mine    bool          `json:"mine"`
 	Role    string        `json:"role,omitempty"`        // theirs, if they're in it
@@ -283,7 +284,7 @@ func (s *Service) MyGroups(ctx context.Context, userID, classroomID string) (MyG
 	}
 	view := MyGroupsView{Groups: []MyGroup{}, Policy: pol, Sets: sets}
 	for _, g := range all {
-		mg := MyGroup{ID: g.ID, Name: g.Name, Teacher: g.Name, Public: g.PublicName, Color: g.Color, Size: g.Category.Members, SetID: g.SetID}
+		mg := MyGroup{ID: g.ID, Name: g.Name, Teacher: g.Name, Public: g.PublicName, Color: g.Color, Figure: g.Figure, Size: g.Category.Members, SetID: g.SetID}
 		if g.PublicName != nil {
 			mg.Name = *g.PublicName
 		}
@@ -330,6 +331,7 @@ type GroupOfMine struct {
 	ID          string        `json:"id"`
 	Name        string        `json:"name"`
 	Color       int           `json:"color"`
+	Figure      string        `json:"figure"` // its avatar (D-203); "": none
 	Role        string        `json:"role"`
 	ClassroomID string        `json:"classroom_id"`
 	Classroom   string        `json:"classroom"`
@@ -340,7 +342,7 @@ type GroupOfMine struct {
 // AllMyGroups lists the groups a student is in, in every course they're
 // active in, each with who else is.
 func (s *Service) AllMyGroups(ctx context.Context, userID string) ([]GroupOfMine, error) {
-	rows, err := s.pool.Query(ctx, `SELECT c.id::text, coalesce(c.public_name, c.name), c.color, ec.role, cl.id::text, cl.name, coalesce(gs.name, ''),
+	rows, err := s.pool.Query(ctx, `SELECT c.id::text, coalesce(c.public_name, c.name), c.color, coalesce(c.figure, ''), ec.role, cl.id::text, cl.name, coalesce(gs.name, ''),
 			o.user_id::text, coalesce(u.name, ''), coalesce('e:' || u.figure, ''), oc.role
 		FROM content.enrolments e
 		JOIN content.classrooms cl ON cl.id = e.classroom_id AND cl.archived_at IS NULL
@@ -360,7 +362,7 @@ func (s *Service) AllMyGroups(ctx context.Context, userID string) ([]GroupOfMine
 	for rows.Next() {
 		var g GroupOfMine
 		var m GroupMember
-		if err := rows.Scan(&g.ID, &g.Name, &g.Color, &g.Role, &g.ClassroomID, &g.Classroom, &g.Purpose, &m.UserID, &m.Name, &m.Avatar, &m.Role); err != nil {
+		if err := rows.Scan(&g.ID, &g.Name, &g.Color, &g.Figure, &g.Role, &g.ClassroomID, &g.Classroom, &g.Purpose, &m.UserID, &m.Name, &m.Avatar, &m.Role); err != nil {
 			return nil, err
 		}
 		if n := len(out); n == 0 || out[n-1].ID != g.ID {
@@ -450,18 +452,40 @@ func (s *Service) LeaveGroup(ctx context.Context, userID, categoryID string) err
 	return err
 }
 
-// SetPublicName is the leader naming their group for everyone to see; ""
-// goes back to the teacher's name.
-func (s *Service) SetPublicName(ctx context.Context, userID, categoryID, name string) error {
+// ledBy returns a group the student leads; anyone else gets denied as the reason.
+func (s *Service) ledBy(ctx context.Context, userID, categoryID, denied string) (Category, error) {
 	c, enrolment, err := s.groupOfStudent(ctx, userID, categoryID)
 	if err != nil {
-		return err
+		return c, err
 	}
 	var role string
 	err = s.pool.QueryRow(ctx, `SELECT role FROM content.enrolment_categories WHERE enrolment_id=$1 AND category_id=$2`, enrolment, categoryID).Scan(&role)
 	if errors.Is(err, pgx.ErrNoRows) || (err == nil && role != RoleLeader) {
-		return httpx.NewError(http.StatusForbidden, "leader_only", "only the group's leader can name it")
+		return c, httpx.NewError(http.StatusForbidden, "leader_only", denied)
 	}
+	return c, err
+}
+
+// SetFigure is the leader picking their group's avatar (D-203); "" takes it away.
+func (s *Service) SetFigure(ctx context.Context, userID, categoryID, figure string) error {
+	if _, err := s.ledBy(ctx, userID, categoryID, "only the group's leader can pick its avatar"); err != nil {
+		return err
+	}
+	if err := validFigure(figure); err != nil {
+		return err
+	}
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `UPDATE content.categories SET figure=nullif($2, '') WHERE id=$1`, categoryID, figure); err != nil {
+			return err
+		}
+		return audit.Log(ctx, tx, userID, "group_figure_set", "category", categoryID, map[string]string{"figure": figure})
+	})
+}
+
+// SetPublicName is the leader naming their group for everyone to see; ""
+// goes back to the teacher's name.
+func (s *Service) SetPublicName(ctx context.Context, userID, categoryID, name string) error {
+	c, err := s.ledBy(ctx, userID, categoryID, "only the group's leader can name it")
 	if err != nil {
 		return err
 	}
@@ -586,6 +610,19 @@ func (s *Service) myGroupRoutes(r chi.Router) {
 			return err
 		}
 		if err := s.VoteLeader(r.Context(), uid(r), chi.URLParam(r, "id"), in.UserID); err != nil {
+			return err
+		}
+		w.WriteHeader(http.StatusNoContent)
+		return nil
+	}))
+	r.Method("PUT", "/my/groups/{id}/figure", httpx.Handler(func(w http.ResponseWriter, r *http.Request) error {
+		var in struct {
+			Figure string `json:"figure"`
+		}
+		if err := httpx.Decode(w, r, &in); err != nil {
+			return err
+		}
+		if err := s.SetFigure(r.Context(), uid(r), chi.URLParam(r, "id"), in.Figure); err != nil {
 			return err
 		}
 		w.WriteHeader(http.StatusNoContent)

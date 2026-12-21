@@ -2265,7 +2265,7 @@ paths:
       summary: What a purpose's groups have in each group assessment, for presenting their ranks live (D-195)
       description: Group assignments, presentations, peer reviews, quiz sessions and scored polls that use these groups, oldest first. Groups with nothing marked in one are left out of its marks. live is true while a quiz or poll is running.
       parameters: [{ name: set_id, in: query, schema: { type: string, format: uuid }, description: "The purpose (group set); empty: the general groups" }]
-      responses: { '200': { description: 'OK', content: { application/json: { schema: { type: object, properties: { classroom: { type: string }, purpose: { type: string }, groups: { type: array, items: { type: object, properties: { id: { type: string }, name: { type: string }, color: { type: integer }, members: { type: integer } } } }, items: { type: array, items: { type: object, properties: { kind: { type: string, enum: [offline, presentation, peer, session, poll] }, id: { type: string }, title: { type: string }, at: { type: string, format: date-time }, live: { type: boolean }, marks: { type: array, items: { type: object, properties: { group_id: { type: string }, score: { type: number }, max: { type: number }, pct: { type: number } } } } } } } } } } } }, '404': { $ref: '#/components/responses/NotFound' } }
+      responses: { '200': { description: 'OK', content: { application/json: { schema: { type: object, properties: { classroom: { type: string }, purpose: { type: string }, groups: { type: array, items: { type: object, properties: { id: { type: string }, name: { type: string }, color: { type: integer }, figure: { type: string }, members: { type: integer } } } }, items: { type: array, items: { type: object, properties: { kind: { type: string, enum: [offline, presentation, peer, session, poll] }, id: { type: string }, title: { type: string }, at: { type: string, format: date-time }, live: { type: boolean }, marks: { type: array, items: { type: object, properties: { group_id: { type: string }, score: { type: number }, max: { type: number }, pct: { type: number } } } } } } } } } } } }, '404': { $ref: '#/components/responses/NotFound' } }
   /api/teacher/classrooms/{id}/report-groups:
     put:
       operationId: putTeacherClassroomReportGroups
@@ -3247,13 +3247,13 @@ paths:
       tags: [student]
       summary: "The classroom's groups as a student sees them (D-158): every group's name and size, and the members of their own"
       parameters: [{ $ref: '#/components/parameters/id' }]
-      responses: { '200': { description: 'OK', content: { application/json: { schema: { type: object, properties: { groups: { type: array, items: { type: object, properties: { id: { type: string }, name: { type: string, description: 'The public name if its leader set one' }, teacher_name: { type: string }, public_name: { type: string, nullable: true }, color: { type: integer }, size: { type: integer }, mine: { type: boolean }, role: { type: string }, self_joined: { type: boolean }, full: { type: boolean }, members: { type: array, items: { type: object, properties: { user_id: { type: string }, name: { type: string }, role: { type: string } } } } } } }, policy: { $ref: '#/components/schemas/GroupPolicy' }, chosen: { type: integer, description: 'Groups they chose themselves' } } } } } } }
+      responses: { '200': { description: 'OK', content: { application/json: { schema: { type: object, properties: { groups: { type: array, items: { type: object, properties: { id: { type: string }, name: { type: string, description: 'The public name if its leader set one' }, teacher_name: { type: string }, public_name: { type: string, nullable: true }, color: { type: integer }, figure: { type: string }, size: { type: integer }, mine: { type: boolean }, role: { type: string }, self_joined: { type: boolean }, full: { type: boolean }, members: { type: array, items: { type: object, properties: { user_id: { type: string }, name: { type: string }, role: { type: string } } } } } } }, policy: { $ref: '#/components/schemas/GroupPolicy' }, chosen: { type: integer, description: 'Groups they chose themselves' } } } } } } }
   /api/my/groups:
     get:
       operationId: getMyGroups
       tags: [student]
       summary: "The groups I'm in, in every course, with who else is in them (D-185)"
-      responses: { '200': { description: 'OK', content: { application/json: { schema: { type: object, properties: { groups: { type: array, items: { type: object, properties: { id: { type: string }, name: { type: string }, color: { type: integer }, role: { type: string }, classroom_id: { type: string }, classroom: { type: string }, purpose: { type: string, description: 'What the group is for (D-192); empty: the course in general' }, members: { type: array, items: { type: object, properties: { user_id: { type: string }, name: { type: string }, role: { type: string } } } } } } } } } } } } }
+      responses: { '200': { description: 'OK', content: { application/json: { schema: { type: object, properties: { groups: { type: array, items: { type: object, properties: { id: { type: string }, name: { type: string }, color: { type: integer }, figure: { type: string }, role: { type: string }, classroom_id: { type: string }, classroom: { type: string }, purpose: { type: string, description: 'What the group is for (D-192); empty: the course in general' }, members: { type: array, items: { type: object, properties: { user_id: { type: string }, name: { type: string }, role: { type: string } } } } } } } } } } } } }
   /api/my/groups/{id}:
     parameters: [{ $ref: '#/components/parameters/id' }]
     post: { operationId: postMyGroup, tags: [student], summary: 'Join a group while the teacher lets students choose, within the limits (D-158)', responses: { '204': { description: 'Joined' }, '409': { $ref: '#/components/responses/Conflict' } } }
@@ -3273,6 +3273,14 @@ paths:
       tags: [student]
       summary: "The group's leader names it for everyone to see; empty goes back to the teacher's name (D-158)"
       requestBody: { required: true, content: { application/json: { schema: { type: object, required: [name], properties: { name: { type: string, maxLength: 40 } } } } } }
+      responses: { '204': { description: 'Saved' }, '403': { description: 'Not the leader' }, '422': { $ref: '#/components/responses/Invalid' } }
+  /api/my/groups/{id}/figure:
+    parameters: [{ $ref: '#/components/parameters/id' }]
+    put:
+      operationId: putMyGroupFigure
+      tags: [student]
+      summary: "The group's leader picks its avatar, one of the figures GET /api/auth/me/identity lists; empty takes it away (D-203)"
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [figure], properties: { figure: { type: string } } } } } }
       responses: { '204': { description: 'Saved' }, '403': { description: 'Not the leader' }, '422': { $ref: '#/components/responses/Invalid' } }
   /api/my/offline-assignments/{id}:
     get:
@@ -5174,6 +5182,7 @@ components:
         classroom_id: { type: string, format: uuid }
         name: { type: string }
         color: { type: integer, minimum: 1, maximum: 8, description: 'Slot of the categorical palette' }
+        figure: { type: string, description: 'Its avatar, an emoji (D-203); empty: none' }
         position: { type: integer }
         members: { type: integer, description: 'Active students in the category' }
         public_name: { type: string, nullable: true, description: "The name its leader chose for everyone to see (D-158)" }
@@ -5214,7 +5223,7 @@ components:
             topic: { type: string }
             module: { type: string }
             students: { type: array, items: { type: object, properties: { user_id: { type: string }, name: { type: string }, student_number: { type: string, nullable: true }, groups: { type: array, items: { type: string } }, group_id: { type: string }, group_name: { type: string }, group_score: { type: number }, own: { type: number, nullable: true }, own_comment: { type: string }, score: { type: number, nullable: true, description: 'The mark that counts' }, comment: { type: string } } } }
-            groups: { type: array, items: { type: object, properties: { id: { type: string }, name: { type: string }, color: { type: integer }, members: { type: array, items: { type: string } }, score: { type: number, nullable: true }, comment: { type: string } } } }
+            groups: { type: array, items: { type: object, properties: { id: { type: string }, name: { type: string }, color: { type: integer }, figure: { type: string }, members: { type: array, items: { type: string } }, score: { type: number, nullable: true }, comment: { type: string } } } }
     ClassGroup:
       allOf:
         - $ref: '#/components/schemas/Category'
@@ -5235,6 +5244,7 @@ components:
       properties:
         name: { type: string, maxLength: 60 }
         color: { type: integer, minimum: 1, maximum: 8 }
+        figure: { type: string, description: "Its avatar, one of the figures GET /api/auth/me/identity lists (D-203); empty: none" }
         set_id: { type: string, description: 'The purpose it goes under (D-192); empty: the general groups' }
     ClassroomPreview:
       type: object
@@ -5501,6 +5511,7 @@ components:
         color: { type: integer, description: Categorical palette slot }
         position: { type: integer }
         category_id: { type: string, format: uuid }
+        figure: { type: string, description: "The course group's avatar, an emoji (D-203)" }
         members: { type: integer }
     TeamsView:
       type: object
@@ -5534,6 +5545,7 @@ components:
         id: { type: string, format: uuid }
         name: { type: string }
         color: { type: integer }
+        figure: { type: string, description: "The course group's avatar, an emoji (D-203)" }
         members: { type: integer, description: Not counting invalidated attempts }
         finished: { type: integer, description: Members whose attempt is marked }
         score: { type: number }
@@ -5820,7 +5832,7 @@ components:
         unit: { type: string, enum: [points, percent] }
         views: { type: array, items: { type: string } }
         people: { type: array, items: { type: object, properties: { rank: { type: integer }, label: { type: string }, score: { type: number }, detail: { type: string }, team: { type: string }, color: { type: integer } } } }
-        teams: { type: array, items: { type: object, properties: { rank: { type: integer }, name: { type: string }, color: { type: integer }, score: { type: number }, detail: { type: string } } } }
+        teams: { type: array, items: { type: object, properties: { rank: { type: integer }, name: { type: string }, color: { type: integer }, figure: { type: string }, score: { type: number }, detail: { type: string } } } }
         joined: { type: integer }
         finished: { type: integer, description: Sessions only }
         scoring: { type: boolean }
@@ -5973,6 +5985,7 @@ components:
         poll_id: { type: string, format: uuid }
         name: { type: string }
         color: { type: integer }
+        figure: { type: string, description: "The course group's avatar, an emoji (D-203)" }
         position: { type: integer }
         category_id: { type: string, format: uuid, description: 'Formed from this classroom category' }
         members: { type: array, items: { $ref: '#/components/schemas/PollGroupMember' } }
@@ -5992,7 +6005,7 @@ components:
         ungrouped: { type: array, items: { $ref: '#/components/schemas/PollGroupMember' } }
     PollGroupInfo:
       type: object
-      properties: { id: { type: string }, name: { type: string }, color: { type: integer }, members: { type: integer } }
+      properties: { id: { type: string }, name: { type: string }, color: { type: integer }, figure: { type: string }, members: { type: integer } }
     PollGroupRank:
       type: object
       properties:
@@ -6000,6 +6013,7 @@ components:
         id: { type: string }
         name: { type: string }
         color: { type: integer }
+        figure: { type: string, description: "The course group's avatar, an emoji (D-203)" }
         members: { type: integer }
         score: { type: number }
         answered: { type: integer, description: Questions with a counted answer }

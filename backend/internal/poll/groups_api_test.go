@@ -227,6 +227,7 @@ func TestGroupsFromCategories(t *testing.T) {
 	// Owls' leader names it (D-158).
 	teacher.Call("PUT", "/api/teacher/categories/"+owls.ID+"/members/"+ens[1].ID+"/role", map[string]string{"role": "leader"}, 204, nil)
 	students[1].Call("PUT", "/api/my/groups/"+owls.ID+"/name", map[string]string{"name": "Night Owls"}, 204, nil)
+	students[1].Call("PUT", "/api/my/groups/"+owls.ID+"/figure", map[string]string{"figure": "🦉"}, 204, nil) // and picks its avatar (D-203)
 
 	st := grouped("categories", "all", "sum")
 	st["identity"] = "anonymous"
@@ -280,5 +281,16 @@ func TestGroupsFromCategories(t *testing.T) {
 	students[2].Call("PUT", "/api/polls/"+p.JoinCode+"/answers/"+q.ID, map[string]any{"value": map[string]any{"selected": []string{"o2"}}}, 200, nil)
 	if got := groupScores(f.results().GroupLeaderboard); got != "1:Foxes=100 2:Night Owls=0" {
 		t.Fatalf("category groups scored: %s", got)
+	}
+	if gv = f.groups(); gv.Groups[0].Figure != "🦉" || gv.Groups[1].Figure != "" {
+		t.Fatalf("group avatars: %+v", gv.Groups)
+	}
+	if lb := f.results().GroupLeaderboard; lb[1].Figure != "🦉" || lb[0].Figure != "" {
+		t.Fatalf("avatars on the leaderboard: %+v", lb)
+	}
+	// A new avatar shows at once: it is read from the course group.
+	teacher.Call("PATCH", "/api/teacher/categories/"+foxes.ID, map[string]string{"figure": "🦊"}, 200, nil)
+	if lb := f.results().GroupLeaderboard; lb[0].Figure != "🦊" {
+		t.Fatalf("changed avatar: %+v", lb)
 	}
 }

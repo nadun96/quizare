@@ -30,6 +30,7 @@ type TeamInfo struct {
 	Color    int     `json:"color"`
 	Position int     `json:"position"`
 	Category *string `json:"category_id,omitempty"`
+	Figure   string  `json:"figure,omitempty"` // the course group's avatar (D-203)
 	Members  int     `json:"members"`
 }
 
@@ -73,8 +74,11 @@ func isUnique(err error) bool {
 	return errors.As(err, &pe) && pe.Code == "23505"
 }
 
+// teamFigure is the avatar of the course group a team came from (D-203).
+const teamFigure = `coalesce((SELECT c.figure FROM content.categories c WHERE c.id=category_id), '')`
+
 func (s *Service) teamInfos(ctx context.Context, sessionID string) ([]TeamInfo, error) {
-	rows, err := s.pool.Query(ctx, `SELECT t.id, t.name, t.color, t.position, t.category_id, count(a.id) FROM live.teams t
+	rows, err := s.pool.Query(ctx, `SELECT t.id, t.name, t.color, t.position, t.category_id, count(a.id), coalesce((SELECT c.figure FROM content.categories c WHERE c.id=t.category_id), '') FROM live.teams t
 		LEFT JOIN live.attempts a ON a.team_id=t.id WHERE t.session_id=$1
 		GROUP BY t.id ORDER BY t.position, t.created_at`, sessionID)
 	if err != nil {
@@ -82,7 +86,7 @@ func (s *Service) teamInfos(ctx context.Context, sessionID string) ([]TeamInfo, 
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (TeamInfo, error) {
 		var t TeamInfo
-		err := r.Scan(&t.ID, &t.Name, &t.Color, &t.Position, &t.Category, &t.Members)
+		err := r.Scan(&t.ID, &t.Name, &t.Color, &t.Position, &t.Category, &t.Members, &t.Figure)
 		return t, err
 	})
 }
@@ -212,7 +216,7 @@ func (s *Service) insertTeam(ctx context.Context, sessionID, name string, color 
 	for try := 2; ; try++ {
 		var t TeamInfo
 		err := s.pool.QueryRow(ctx, `INSERT INTO live.teams (session_id, name, color, position, category_id) VALUES ($1,$2,$3,$4,$5)
-			RETURNING id, name, color, position, category_id`, sessionID, name, c, n, category).Scan(&t.ID, &t.Name, &t.Color, &t.Position, &t.Category)
+			RETURNING id, name, color, position, category_id, `+teamFigure, sessionID, name, c, n, category).Scan(&t.ID, &t.Name, &t.Color, &t.Position, &t.Category, &t.Figure)
 		if isUnique(err) && (auto || category != nil) && try < 100 {
 			if auto {
 				name = fmt.Sprintf("Team %d", n+try)
@@ -231,8 +235,8 @@ func (s *Service) insertTeam(ctx context.Context, sessionID, name string, color 
 func (s *Service) ownedTeam(ctx context.Context, teacherID, teamID string) (*Session, TeamInfo, error) {
 	var t TeamInfo
 	var sessionID string
-	err := s.pool.QueryRow(ctx, `SELECT id, session_id, name, color, position, category_id FROM live.teams WHERE id=$1`, teamID).
-		Scan(&t.ID, &sessionID, &t.Name, &t.Color, &t.Position, &t.Category)
+	err := s.pool.QueryRow(ctx, `SELECT id, session_id, name, color, position, category_id, `+teamFigure+` FROM live.teams WHERE id=$1`, teamID).
+		Scan(&t.ID, &sessionID, &t.Name, &t.Color, &t.Position, &t.Category, &t.Figure)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, t, httpx.ErrNotFound
 	}

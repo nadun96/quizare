@@ -3,11 +3,13 @@ package content
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/nadun96/quizplatform/internal/auth"
 	"github.com/nadun96/quizplatform/internal/platform/audit"
 	"github.com/nadun96/quizplatform/internal/platform/httpx"
 )
@@ -26,6 +28,8 @@ type Category struct {
 	SetID *string `json:"set_id,omitempty"`
 	// That purpose's name, when a course's groups are listed.
 	Purpose string `json:"purpose,omitempty"`
+	// Its avatar (D-203), an emoji shown on its colour; "": just the colour.
+	Figure string `json:"figure"`
 }
 
 // Shown is the name people see: the leader's choice if there is one.
@@ -40,6 +44,8 @@ type CategoryInput struct {
 	Name  *string `json:"name"`
 	Color *int    `json:"color"`
 	SetID *string `json:"set_id"` // the purpose it goes under (D-192); "": the general groups
+	// Its avatar, one of auth.Figures (D-203); "": none.
+	Figure *string `json:"figure"`
 }
 
 const maxCategories = 50
@@ -57,6 +63,14 @@ func validCategory(name string, color int) map[string]string {
 	return f
 }
 
+// validFigure checks a group's avatar: one people can pick too, or none.
+func validFigure(figure string) error {
+	if figure != "" && !slices.Contains(auth.Figures, figure) {
+		return httpx.Invalid(map[string]string{"figure": "pick one of the avatars"})
+	}
+	return nil
+}
+
 func (s *Service) ListCategories(ctx context.Context, teacherID, classroomID string) ([]Category, error) {
 	if _, err := s.GetClassroom(ctx, teacherID, classroomID); err != nil {
 		return nil, err
@@ -67,14 +81,14 @@ func (s *Service) ListCategories(ctx context.Context, teacherID, classroomID str
 func (s *Service) categories(ctx context.Context, classroomID string) ([]Category, error) {
 	rows, err := s.pool.Query(ctx, `SELECT c.id, c.classroom_id, c.name, c.color, c.position,
 		(SELECT count(*) FROM content.enrolment_categories ec JOIN content.enrolments e ON e.id=ec.enrolment_id
-		 WHERE ec.category_id=c.id AND e.status='active'), c.public_name, c.set_id, coalesce(g.name, '')
+		 WHERE ec.category_id=c.id AND e.status='active'), c.public_name, c.set_id, coalesce(g.name, ''), coalesce(c.figure, '')
 		FROM content.categories c LEFT JOIN content.group_sets g ON g.id = c.set_id WHERE c.classroom_id=$1 ORDER BY g.created_at NULLS FIRST, g.id, c.position, lower(c.name)`, classroomID)
 	if err != nil {
 		return nil, err
 	}
 	out, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (Category, error) {
 		var c Category
-		err := r.Scan(&c.ID, &c.ClassroomID, &c.Name, &c.Color, &c.Position, &c.Members, &c.PublicName, &c.SetID, &c.Purpose)
+		err := r.Scan(&c.ID, &c.ClassroomID, &c.Name, &c.Color, &c.Position, &c.Members, &c.PublicName, &c.SetID, &c.Purpose, &c.Figure)
 		return c, err
 	})
 	if out == nil {
@@ -106,13 +120,18 @@ func (s *Service) CreateCategory(ctx context.Context, teacherID, classroomID str
 	if f := validCategory(name, color); len(f) > 0 {
 		return Category{}, httpx.Invalid(f)
 	}
+	figure := deref(in.Figure)
+	if err := validFigure(figure); err != nil {
+		return Category{}, err
+	}
 	if n >= maxCategories {
 		return Category{}, errTooManyGroups
 	}
 	var c Category
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		err := tx.QueryRow(ctx, `INSERT INTO content.categories (classroom_id, name, color, position, set_id) VALUES ($1,$2,$3,$4,$5)
-			RETURNING id, classroom_id, name, color, position, set_id`, classroomID, name, color, position, set).Scan(&c.ID, &c.ClassroomID, &c.Name, &c.Color, &c.Position, &c.SetID)
+		err := tx.QueryRow(ctx, `INSERT INTO content.categories (classroom_id, name, color, position, set_id, figure) VALUES ($1,$2,$3,$4,$5,nullif($6, ''))
+			RETURNING id, classroom_id, name, color, position, set_id, coalesce(figure, '')`, classroomID, name, color, position, set, figure).
+			Scan(&c.ID, &c.ClassroomID, &c.Name, &c.Color, &c.Position, &c.SetID, &c.Figure)
 		if isUnique(err, "categories_name_key") {
 			return errCategoryName
 		}
@@ -127,9 +146,9 @@ func (s *Service) CreateCategory(ctx context.Context, teacherID, classroomID str
 // ownedCategory returns the category if it belongs to one of the teacher's classrooms.
 func (s *Service) ownedCategory(ctx context.Context, teacherID, id string) (Category, error) {
 	var c Category
-	err := s.pool.QueryRow(ctx, `SELECT c.id, c.classroom_id, c.name, c.color, c.position, c.set_id FROM content.categories c
+	err := s.pool.QueryRow(ctx, `SELECT c.id, c.classroom_id, c.name, c.color, c.position, c.set_id, coalesce(c.figure, '') FROM content.categories c
 		JOIN content.classrooms k ON k.id=c.classroom_id WHERE c.id=$1 AND content.teaches(k.id, $2)`, id, teacherID).
-		Scan(&c.ID, &c.ClassroomID, &c.Name, &c.Color, &c.Position, &c.SetID)
+		Scan(&c.ID, &c.ClassroomID, &c.Name, &c.Color, &c.Position, &c.SetID, &c.Figure)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return c, httpx.ErrNotFound
 	}
@@ -150,6 +169,12 @@ func (s *Service) UpdateCategory(ctx context.Context, teacherID, id string, in C
 	if f := validCategory(c.Name, c.Color); len(f) > 0 {
 		return c, httpx.Invalid(f)
 	}
+	if in.Figure != nil {
+		if err := validFigure(*in.Figure); err != nil {
+			return c, err
+		}
+		c.Figure = *in.Figure
+	}
 	if in.SetID != nil {
 		to := in.SetID
 		if *to == "" {
@@ -161,7 +186,7 @@ func (s *Service) UpdateCategory(ctx context.Context, teacherID, id string, in C
 			}
 		}
 	}
-	_, err = s.pool.Exec(ctx, `UPDATE content.categories SET name=$2, color=$3, set_id=$4, position=$5 WHERE id=$1`, id, c.Name, c.Color, c.SetID, c.Position)
+	_, err = s.pool.Exec(ctx, `UPDATE content.categories SET name=$2, color=$3, set_id=$4, position=$5, figure=nullif($6, '') WHERE id=$1`, id, c.Name, c.Color, c.SetID, c.Position, c.Figure)
 	if isUnique(err, "categories_name_key") || isUnique(err, "categories_public_name_key") {
 		return c, errCategoryName
 	}

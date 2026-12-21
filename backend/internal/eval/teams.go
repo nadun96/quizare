@@ -21,8 +21,9 @@ type TeamStanding struct {
 	ID       string  `json:"id"`
 	Name     string  `json:"name"`
 	Color    int     `json:"color"`
-	Members  int     `json:"members"`  // not counting invalidated attempts
-	Finished int     `json:"finished"` // members whose attempt is marked
+	Figure   string  `json:"figure,omitempty"` // the course group's avatar (D-203)
+	Members  int     `json:"members"`          // not counting invalidated attempts
+	Finished int     `json:"finished"`         // members whose attempt is marked
 	Score    float64 `json:"score"`
 	MaxScore float64 `json:"max_score"`
 	Pct      float64 `json:"pct"`
@@ -49,7 +50,7 @@ func (s *Service) teamStandings(ctx context.Context, sessionID string, eff setti
 	}
 	pos := map[string]int{}
 	for i, t := range infos {
-		out = append(out, TeamStanding{ID: t.ID, Name: t.Name, Color: t.Color, Complete: true})
+		out = append(out, TeamStanding{ID: t.ID, Name: t.Name, Color: t.Color, Figure: t.Figure, Complete: true})
 		pos[t.ID] = i
 	}
 	// Members and finished members; invalidated attempts never count (D-27).

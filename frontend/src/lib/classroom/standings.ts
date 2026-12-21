@@ -6,7 +6,7 @@ import type { Rank } from '$lib/poll/types';
 
 export type GroupScore = { group_id: string; score: number; max: number; pct: number };
 export type StandingItem = { kind: 'offline' | 'presentation' | 'peer' | 'session' | 'poll'; id: string; title: string; at: string; live: boolean; marks: GroupScore[] };
-export type StandingGroup = { id: string; name: string; color: number; members: number };
+export type StandingGroup = { id: string; name: string; color: number; figure?: string; members: number };
 export type Standings = { classroom: string; purpose: string; groups: StandingGroup[]; items: StandingItem[] };
 
 export const KIND: Record<StandingItem['kind'], string> = { offline: 'Assignment', presentation: 'Presentation', peer: 'Peer review', session: 'Quiz', poll: 'Poll' };
@@ -34,7 +34,7 @@ export function overall(s: Standings, items: StandingItem[], onlyMarked = false)
 		s.groups.map((g) => {
 			const got = on.flatMap((i) => i.marks.filter((m) => m.group_id === g.id).map((m) => m.pct));
 			const n = onlyMarked ? got.length : on.length;
-			return { key: g.id, name: g.name, color: g.color, score: n ? r2(got.reduce((a, b) => a + b, 0) / n) : 0, detail: tr("{0} of {1} marked", [got.length, on.length]) };
+			return { key: g.id, name: g.name, color: g.color, figure: g.figure, score: n ? r2(got.reduce((a, b) => a + b, 0) / n) : 0, detail: tr("{0} of {1} marked", [got.length, on.length]) };
 		})
 	);
 }
@@ -44,7 +44,7 @@ export function inItem(s: Standings, item: StandingItem): Rank[] {
 	return ranked(
 		s.groups.flatMap((g) => {
 			const m = item.marks.find((x) => x.group_id === g.id);
-			return m ? [{ key: g.id, name: g.name, color: g.color, score: m.pct, detail: `${fmtPoints(m.score)} / ${fmtPoints(m.max)}` }] : [];
+			return m ? [{ key: g.id, name: g.name, color: g.color, figure: g.figure, score: m.pct, detail: `${fmtPoints(m.score)} / ${fmtPoints(m.max)}` }] : [];
 		})
 	);
 }

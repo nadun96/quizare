@@ -23,6 +23,7 @@
 	import { confirmDialog, promptDialog } from '$lib/ui/dialog.svelte';
 	import { fadeIn, flyIn } from '$lib/ui/motion';
 	import { toast } from '$lib/ui/toast.svelte';
+	import GroupBadge from '$lib/classroom/GroupBadge.svelte';
 
 	type Alert = { attempt_id: string; student_name: string; student_number: string | null; kind: string; action: string; at: number };
 	const ready = requireRole('teacher');
@@ -295,7 +296,7 @@
 									<td><span class="flex items-center gap-2"><Avatar id={r.user_id} name={r.name} avatar={r.avatar} size={30} /><span class="min-w-0">{r.name}{#if (r.try ?? 1) > 1}{' '}<span class="badge badge-soft badge-info badge-xs" title={tr("Which try this is")}>{tr("try {0}", [r.try])}</span>{/if}<br /><span class="small muted">{r.student_number ?? ''}</span></span></span></td>
 									{#if teamsOn}
 										{@const team = d.teams?.find((t) => t.id === r.team_id)}
-										<td class="small">{#if team}<span class="inline-flex items-center gap-1"><span class="tdot" style:background="var(--cat-{team.color})" aria-hidden="true"></span>{team.name}{#if r.captain}<Icon name="star" size={12} /><span class="sr-only">{tr("(captain)")}</span>{/if}</span>{:else}<span class="muted">—</span>{/if}</td>
+										<td class="small">{#if team}<span class="inline-flex items-center gap-1"><GroupBadge color={team.color} figure={team.figure} size={20} dot={10} />{team.name}{#if r.captain}<Icon name="star" size={12} /><span class="sr-only">{tr("(captain)")}</span>{/if}</span>{:else}<span class="muted">—</span>{/if}</td>
 									{/if}
 									<td><span class="badge badge-soft {STATE_BADGE[r.state] ?? ''}"><span aria-hidden="true">{STATE_ICON[r.state] ?? ''}</span> {r.state === 'admitted' ? (r.countdown_deadline == null ? tr("Ready") : tr("Starting in {0}", [formatDuration(countdownLeft(r))])) : STATE_LABEL[r.state]}</span>{#if !r.connected && (r.state === 'in_progress' || r.state === 'waiting')}<br /><span class="small muted">{tr("offline")}</span>{/if}</td>
 									<td class="small min-w-32">
@@ -351,7 +352,6 @@
 <style>
 	.layout { display: grid; gap: 1rem; grid-template-columns: 280px minmax(0, 1fr); align-items: start; }
 	@media (max-width: 900px) { .layout { grid-template-columns: minmax(0, 1fr); } .layout > section { order: -1; } }
-	.tdot { width: 0.65rem; height: 0.65rem; border-radius: 999px; display: inline-block; flex: none; }
 	tr.sel { background: color-mix(in oklab, var(--color-primary) 8%, transparent); }
 	.stats-grid { display: grid; gap: 0.75rem; grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr)); }
 	.command-bar { position: sticky; top: 4.25rem; z-index: 4; }
