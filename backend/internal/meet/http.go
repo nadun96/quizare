@@ -57,11 +57,11 @@ func (s *Service) TeacherRoutes(r chi.Router) {
 		return nil
 	}))
 	r.Method("GET", "/meetings/{id}/attendance", httpx.Handler(func(w http.ResponseWriter, r *http.Request) error {
-		rows, err := s.Attendance(r.Context(), auth.MustUser(r.Context()).ID, chi.URLParam(r, "id"))
+		m, rows, err := s.Attendance(r.Context(), auth.MustUser(r.Context()).ID, chi.URLParam(r, "id"))
 		if err != nil {
 			return err
 		}
-		httpx.JSON(w, http.StatusOK, map[string]any{"attendance": rows})
+		httpx.JSON(w, http.StatusOK, map[string]any{"meeting": m, "attendance": rows})
 		return nil
 	}))
 }

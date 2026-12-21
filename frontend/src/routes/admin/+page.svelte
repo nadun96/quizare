@@ -46,7 +46,7 @@
 	// checks each one again (PL-NFR-06). It opens on a page of tiles, one per
 	// tool, grouped (D-118); a tool is ?tool=… in the address, so Back returns
 	// to the tiles and a tool can be bookmarked.
-	type U = { id: string; email: string; name: string; role: string; status: string; email_verified: boolean; created_at?: string; manager?: { features: string[] }; directory?: boolean };
+	type U = { id: string; email: string; username?: string; name: string; role: string; status: string; email_verified: boolean; created_at?: string; manager?: { features: string[] }; directory?: boolean };
 	type Ev = { id: number; actor_name: string; actor_role?: string; action: string; target_type: string; target_id: string; details: unknown; created_at: string };
 	const ready = requireStaff();
 	const tabs = $derived(consoleTabs(auth.user));
@@ -241,7 +241,7 @@
 					<table class="table"><thead><tr><th><SortHeader list={users} key="name" label={tr("Name")} /></th><th><SortHeader list={users} key="role" label={tr("Role")} /></th><th><SortHeader list={users} key="status" label={tr("Status")} /></th><th><SortHeader list={users} key="created" label={tr("Joined")} desc /></th><th><span class="sr-only">{tr("Actions")}</span></th></tr></thead><tbody>
 						{#each users.rows as u (u.id)}
 							<tr>
-								<td>{u.name}{#if u.directory}{' '}<span class="badge badge-soft badge-sm">{tr("School account")}</span>{/if}<br /><span class="small muted">{u.email}{u.email_verified ? '' : tr(" · unverified")}</span></td>
+								<td>{u.name}{#if u.directory}{' '}<span class="badge badge-soft badge-sm">{tr("School account")}</span>{/if}<br /><span class="small muted">{#if u.username}@{u.username}{' · '}{/if}{u.email}{u.email_verified ? '' : tr(" · unverified")}</span></td>
 								<td>{roleLabel(u)}</td>
 								<td><span class="badge badge-soft {u.status === 'active' ? 'ok' : u.status === 'suspended' ? 'danger' : 'warn'}">{u.status.replace('_', ' ')}</span></td>
 								<td class="small tabular">{u.created_at ? new Date(u.created_at).toLocaleDateString(localeTag()) : ''}</td>

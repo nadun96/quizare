@@ -65,10 +65,10 @@ func (s *Service) Teachers(ctx context.Context, teacherID, classroomID string) (
 		return nil, err
 	}
 	rows, err := s.pool.Query(ctx, `
-		SELECT u.id, u.name, u.email, coalesce(u.avatar_version, ''), 'owner', 'active', NULL::timestamptz, NULL::timestamptz
+		SELECT u.id, u.name, u.email, coalesce(u.avatar_version, 'e:' || u.figure, ''), 'owner', 'active', NULL::timestamptz, NULL::timestamptz
 		FROM auth.users u WHERE u.id = $2
 		UNION ALL
-		SELECT u.id, u.name, u.email, coalesce(u.avatar_version, ''), 'coteacher', t.status, t.created_at, t.accepted_at
+		SELECT u.id, u.name, u.email, coalesce(u.avatar_version, 'e:' || u.figure, ''), 'coteacher', t.status, t.created_at, t.accepted_at
 		FROM content.classroom_teachers t JOIN auth.users u ON u.id = t.user_id
 		WHERE t.classroom_id = $1`, classroomID, c.TeacherID)
 	if err != nil {
@@ -96,7 +96,7 @@ func (s *Service) Invite(ctx context.Context, ownerID, classroomID, email string
 	}
 	var t Teacher
 	var role, status string
-	err = s.pool.QueryRow(ctx, `SELECT id, name, email, coalesce(avatar_version, ''), role, status FROM auth.users WHERE lower(email) = lower($1)`, email).
+	err = s.pool.QueryRow(ctx, `SELECT id, name, email, coalesce(avatar_version, 'e:' || figure, ''), role, status FROM auth.users WHERE lower(email) = lower($1)`, email).
 		Scan(&t.UserID, &t.Name, &t.Email, &t.Avatar, &role, &status)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):

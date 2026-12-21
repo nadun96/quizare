@@ -51,8 +51,15 @@ type User struct {
 	Status        string `json:"status"`
 	EmailVerified bool   `json:"email_verified"`
 	// Avatar is the profile picture's version ("" = none); the image is at
-	// /api/avatars/{id}?v={avatar} (D-49).
+	// /api/avatars/{id}?v={avatar} (D-49). Without a picture it is "e:" and
+	// the avatar they picked (D-201).
 	Avatar string `json:"avatar,omitempty"`
+	// Username is set in the admin's user list and by UsersByID (D-201).
+	Username string `json:"username,omitempty"`
+	// Alias and Figure are set only by UsersByID; they never go out with the
+	// name, or anyone could tell who an alias is.
+	Alias  string `json:"-"`
+	Figure string `json:"-"`
 	// CreatedAt is set only in the admin's user list.
 	CreatedAt *time.Time `json:"created_at,omitempty"`
 	// Manager is set for managers (PL-FR-10): the admin features they have.
@@ -150,6 +157,8 @@ type RegisterInput struct {
 	Name     string `json:"name"`
 	Password string `json:"password"`
 	Role     Role   `json:"role"` // "student" or "teacher"; admins are created by CLI
+	// Username is optional: without one, the account gets one from the name (D-201).
+	Username string `json:"username"`
 }
 
 func (in *RegisterInput) normalise() error {
@@ -164,6 +173,12 @@ func (in *RegisterInput) normalise() error {
 	}
 	if err := checkPassword(in.Password); err != "" {
 		f["password"] = err
+	}
+	in.Username = strings.ToLower(strings.TrimSpace(in.Username))
+	if in.Username != "" {
+		if msg := checkUsername(in.Username); msg != "" {
+			f["username"] = msg
+		}
 	}
 	if in.Role != RoleStudent && in.Role != RoleTeacher {
 		f["role"] = "role must be student or teacher"
@@ -204,8 +219,11 @@ func (s *Service) Register(ctx context.Context, in RegisterInput) (User, error) 
 				status = StatusPendingApproval
 			}
 		}
-		err := tx.QueryRow(ctx, `INSERT INTO auth.users(email, name, role, status, password_hash)
-			VALUES ($1,$2,$3,$4,$5) RETURNING id`, in.Email, in.Name, in.Role, status, hash).Scan(&u.ID)
+		err := tx.QueryRow(ctx, `INSERT INTO auth.users(email, name, role, status, password_hash, username)
+			VALUES ($1,$2,$3,$4,$5,nullif($6, '')) RETURNING id`, in.Email, in.Name, in.Role, status, hash, in.Username).Scan(&u.ID)
+		if violates(err, "users_username_key") {
+			return errUsernameTaken
+		}
 		if isUniqueViolation(err) {
 			return httpx.Invalid(map[string]string{"email": "an account with this email already exists"})
 		}
@@ -252,7 +270,7 @@ func (s *Service) issueTokenTx(ctx context.Context, tx pgx.Tx, u User, purpose s
 // ---------- login / sessions ----------
 
 type LoginInput struct {
-	Email    string `json:"email"`
+	Email    string `json:"email"` // or the username (D-201)
 	Password string `json:"password"`
 	// LoadToken is the running capacity test's secret, from LoadTestHeader:
 	// its virtual accounts sign in with it and nothing else (D-125).
@@ -275,7 +293,18 @@ func (s *Service) HashPassword(ctx context.Context, password string) (string, er
 // the client had). It returns the raw token for the cookie.
 func (s *Service) Login(ctx context.Context, in LoginInput, ip, userAgent string) (User, string, time.Time, error) {
 	email := strings.ToLower(strings.TrimSpace(in.Email))
-	if !s.ipLimiter.Allow("ip:"+ip) || !s.emailLimiter.Allow("email:"+email) {
+	if !s.ipLimiter.Allow("ip:" + ip) {
+		return User{}, "", time.Time{}, errRateLimited
+	}
+	// A username counts as its account's email, so guesses at one add to the other's.
+	if email != "" && !strings.Contains(email, "@") {
+		if e, err := s.emailOf(ctx, email); err != nil {
+			return User{}, "", time.Time{}, err
+		} else if e != "" {
+			email = e
+		}
+	}
+	if !s.emailLimiter.Allow("email:" + email) {
 		return User{}, "", time.Time{}, errRateLimited
 	}
 	u, err := s.checkCredentials(ctx, strings.TrimSpace(in.Email), in.Password)
@@ -299,21 +328,23 @@ func (s *Service) Login(ctx context.Context, in LoginInput, ip, userAgent string
 // to. An account with its own password is checked here; otherwise, with
 // school sign-in on, the directory decides (D-64), and may link a student
 // or teacher account that has the same email. Admins and managers never go
-// through the directory.
+// through the directory. A username finds the account as its email does
+// (D-201), but a school sign-in name can be the same as someone else's
+// username, so then the directory is asked too.
 func (s *Service) checkCredentials(ctx context.Context, login, password string) (User, error) {
 	var u User
 	var hash, source string
 	var verified *time.Time
 	var mgr managerCols
-	err := s.pool.QueryRow(ctx, `SELECT u.id, u.email, u.name, u.role, u.status, u.password_hash, u.email_verified_at, coalesce(u.avatar_version, ''), u.auth_source, u.synthetic, `+managerSelect+`
-		FROM auth.users u `+managerJoin+` WHERE u.email=$1 AND u.status <> 'deleted'`, strings.ToLower(login)).
+	err := s.pool.QueryRow(ctx, `SELECT u.id, u.email, u.name, u.role, u.status, u.password_hash, u.email_verified_at, coalesce(u.avatar_version, 'e:' || u.figure, ''), u.auth_source, u.synthetic, `+managerSelect+`
+		FROM auth.users u `+managerJoin+` WHERE CASE WHEN strpos($1, '@') = 0 THEN u.username=$1 ELSE u.email=$1 END AND u.status <> 'deleted'`, strings.ToLower(login)).
 		Scan(&u.ID, &u.Email, &u.Name, &u.Role, &u.Status, &hash, &verified, &u.Avatar, &source, &u.Synthetic, &mgr.is, &mgr.features)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return User{}, err
 	}
 	found := err == nil
 	privileged := found && (u.Role == RoleAdmin || u.Role == RoleManager || mgr.is)
-	school := !privileged && s.DirectoryEnabled(ctx)
+	school := (!privileged || !strings.Contains(login, "@")) && s.DirectoryEnabled(ctx)
 	if found && source == "local" && hash != "!" { // '!': a manager account with no password yet
 		ok, err := s.hasher.Verify(ctx, password, hash)
 		if err != nil {
@@ -377,7 +408,7 @@ func (s *Service) Authenticate(ctx context.Context, token string) (User, bool, e
 	if !ok || now.Sub(c.fetched) > sessionCacheTTL {
 		var verified *time.Time
 		var mgr managerCols
-		err := s.pool.QueryRow(ctx, `SELECT u.id, u.email, u.name, u.role, u.status, u.email_verified_at, s.expires_at, s.created_at, s.last_seen_at, coalesce(u.avatar_version, ''), u.auth_source = 'directory', `+managerSelect+`, `+actingSelect+`
+		err := s.pool.QueryRow(ctx, `SELECT u.id, u.email, u.name, u.role, u.status, u.email_verified_at, s.expires_at, s.created_at, s.last_seen_at, coalesce(u.avatar_version, 'e:' || u.figure, ''), u.auth_source = 'directory', `+managerSelect+`, `+actingSelect+`
 			FROM auth.sessions s JOIN auth.users u ON u.id = s.user_id `+managerJoin+` `+actingJoin+` WHERE s.token_hash=$1`, []byte(key)).
 			Scan(&c.user.ID, &c.user.Email, &c.user.Name, &c.user.Role, &c.user.Status, &verified, &c.expiresAt, &c.created, &c.lastSeen, &c.user.Avatar, &c.user.Directory, &mgr.is, &mgr.features,
 				&c.actingUntil, &c.acting.ID, &c.acting.Email, &c.acting.Name, &c.acting.EmailVerified, &c.acting.Avatar, &c.acting.Directory)
@@ -529,7 +560,7 @@ func (s *Service) GetUser(ctx context.Context, id string) (User, error) {
 	var u User
 	var verified *time.Time
 	var mgr managerCols
-	err := s.pool.QueryRow(ctx, `SELECT u.id, u.email, u.name, u.role, u.status, u.email_verified_at, coalesce(u.avatar_version, ''), u.auth_source = 'directory', `+managerSelect+`
+	err := s.pool.QueryRow(ctx, `SELECT u.id, u.email, u.name, u.role, u.status, u.email_verified_at, coalesce(u.avatar_version, 'e:' || u.figure, ''), u.auth_source = 'directory', `+managerSelect+`
 		FROM auth.users u `+managerJoin+` WHERE u.id=$1`, id).
 		Scan(&u.ID, &u.Email, &u.Name, &u.Role, &u.Status, &verified, &u.Avatar, &u.Directory, &mgr.is, &mgr.features)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -554,7 +585,8 @@ func (s *Service) ActiveTeacher(ctx context.Context, email string) (User, error)
 
 // UsersByID returns users keyed by id; unknown ids are omitted.
 func (s *Service) UsersByID(ctx context.Context, ids []string) (map[string]User, error) {
-	rows, err := s.pool.Query(ctx, `SELECT id, email, name, role, status, email_verified_at IS NOT NULL, coalesce(avatar_version, '')
+	rows, err := s.pool.Query(ctx, `SELECT id, email, name, role, status, email_verified_at IS NOT NULL, coalesce(avatar_version, 'e:' || figure, ''),
+			coalesce(username, ''), coalesce(alias, ''), coalesce(figure, '')
 		FROM auth.users WHERE id = ANY($1::uuid[])`, ids)
 	if err != nil {
 		return nil, err
@@ -563,7 +595,7 @@ func (s *Service) UsersByID(ctx context.Context, ids []string) (map[string]User,
 	out := make(map[string]User, len(ids))
 	for rows.Next() {
 		var u User
-		if err := rows.Scan(&u.ID, &u.Email, &u.Name, &u.Role, &u.Status, &u.EmailVerified, &u.Avatar); err != nil {
+		if err := rows.Scan(&u.ID, &u.Email, &u.Name, &u.Role, &u.Status, &u.EmailVerified, &u.Avatar, &u.Username, &u.Alias, &u.Figure); err != nil {
 			return nil, err
 		}
 		out[u.ID] = u
@@ -609,4 +641,10 @@ func hashToken(t string) []byte {
 func isUniqueViolation(err error) bool {
 	var pe *pgconn.PgError
 	return errors.As(err, &pe) && pe.Code == "23505"
+}
+
+// violates says whether err is a clash on that unique index.
+func violates(err error, index string) bool {
+	var pe *pgconn.PgError
+	return errors.As(err, &pe) && pe.Code == "23505" && pe.ConstraintName == index
 }

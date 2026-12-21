@@ -32,7 +32,7 @@ type Acting struct {
 // The teacher columns of a session that stands for one, beside sessions (s).
 const (
 	actingJoin   = `LEFT JOIN auth.users t ON t.id = s.acting_as AND t.status = 'active' AND t.role = 'teacher'`
-	actingSelect = `s.acting_until, coalesce(t.id::text, ''), coalesce(t.email, ''), coalesce(t.name, ''), t.email_verified_at IS NOT NULL, coalesce(t.avatar_version, ''), coalesce(t.auth_source = 'directory', false)`
+	actingSelect = `s.acting_until, coalesce(t.id::text, ''), coalesce(t.email, ''), coalesce(t.name, ''), t.email_verified_at IS NOT NULL, coalesce(t.avatar_version, 'e:' || t.figure, ''), coalesce(t.auth_source = 'directory', false)`
 )
 
 // seen returns whom the session shows the platform to: the teacher while an

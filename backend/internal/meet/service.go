@@ -411,27 +411,25 @@ type AttendanceRow struct {
 }
 
 // Attendance lists who joined a meeting, for its host and its classroom's teachers.
-func (s *Service) Attendance(ctx context.Context, hostID, id string) ([]AttendanceRow, error) {
-	var ok bool
+func (s *Service) Attendance(ctx context.Context, hostID, id string) (Meeting, []AttendanceRow, error) {
 	// Its host, or a teacher of its classroom (D-168).
-	if err := s.pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM meet.meetings WHERE id::text=$1 AND (host_id=$2 OR content.teaches(classroom_id, $2)))`, id, hostID).Scan(&ok); err != nil || !ok {
-		if err == nil {
-			err = httpx.ErrNotFound
-		}
-		return nil, err
+	m, err := s.scan(s.pool.QueryRow(ctx, `SELECT `+cols+from+` WHERE m.id::text=$1 AND (m.host_id=$2 OR content.teaches(m.classroom_id, $2))`, id, hostID))
+	if err != nil {
+		return m, nil, err
 	}
 	rows, err := s.pool.Query(ctx, `SELECT a.user_id, coalesce(u.name, ''), a.first_joined, a.last_seen, a.joins FROM meet.attendance a
 		LEFT JOIN auth.users u ON u.id = a.user_id WHERE a.meeting_id=$1 ORDER BY a.first_joined`, id)
 	if err != nil {
-		return nil, err
+		return m, nil, err
 	}
 	online := s.hub.online(id)
-	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (AttendanceRow, error) {
+	list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (AttendanceRow, error) {
 		var a AttendanceRow
 		err := r.Scan(&a.UserID, &a.Name, &a.FirstJoined, &a.LastSeen, &a.Joins)
 		a.Online = online[a.UserID]
 		return a, err
 	})
+	return m, list, err
 }
 
 func (s *Service) arrived(ctx context.Context, meetingID, userID string) {

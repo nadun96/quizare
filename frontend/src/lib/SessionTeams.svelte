@@ -5,6 +5,7 @@
 	import { api, ApiError } from './api';
 	import { suggested, type GroupSet } from './classroom/groupsets';
 	import SetOptions from './classroom/SetOptions.svelte';
+	import Avatar from './ui/Avatar.svelte';
 	import Icon from './ui/Icon.svelte';
 	import IconBtn from './ui/IconBtn.svelte';
 	import { confirmDialog, promptDialog } from './ui/dialog.svelte';
@@ -95,6 +96,7 @@
 
 {#snippet member(m: TeamMember, teamId: string)}
 	<li class="member">
+		<Avatar id={m.user_id ?? ''} name={m.name} avatar={m.avatar} size={26} />
 		<span class="min-w-0 flex-1"><span class="block truncate">{m.name}</span>{#if m.student_number}<span class="small muted">{m.student_number}</span>{/if}</span>
 		{#if teamId}
 			<IconBtn icon="star" label={m.captain ? tr("Captain") : tr("Make captain")} hint={m.captain ? tr("{0} is captain", [m.name]) : tr("Make {0} captain", [m.name])} class="btn-ghost btn-xs {m.captain ? 'text-warning' : ''}" size={14} aria-pressed={m.captain} disabled={busy || ended} onclick={() => captain(m)} />

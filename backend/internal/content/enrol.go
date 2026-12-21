@@ -183,7 +183,7 @@ func (s *Service) ListEnrolmentsPage(ctx context.Context, teacherID, classroomID
 		if category != "" && !slices.Contains(e.Categories, category) {
 			continue
 		}
-		if p.Matches(e.StudentName, e.StudentEmail, num) {
+		if p.Matches(e.StudentName, e.StudentEmail, e.StudentUsername, num) {
 			list = append(list, e)
 		}
 	}
@@ -261,7 +261,7 @@ func (s *Service) ListEnrolments(ctx context.Context, teacherID, classroomID, st
 	}
 	for i := range list {
 		u := users[list[i].UserID]
-		list[i].StudentName, list[i].StudentEmail, list[i].StudentAvatar = u.Name, u.Email, u.Avatar
+		list[i].StudentName, list[i].StudentEmail, list[i].StudentAvatar, list[i].StudentUsername = u.Name, u.Email, u.Avatar, u.Username
 		list[i].Categories = cats[list[i].ID]
 		list[i].Gender = genders[list[i].UserID]
 		list[i].NumberBad = re != nil && list[i].StudentNumber != nil && !re.MatchString(*list[i].StudentNumber)

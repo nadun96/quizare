@@ -43,10 +43,11 @@ export function deleteDialog(kind: Kind, title: string) {
 }
 
 /** A tutoring session's list row comes with its own fields. */
-export type TutoringRow = { id: string; title: string; classroom_id: string; classroom_name: string; status: string; started_at?: string | null; scheduled_at?: string | null; created_at: string; ended_at?: string | null; cancelled_at?: string | null };
+export type TutoringRow = { id: string; title: string; classroom_id: string; classroom_name: string; status: string; started_at?: string | null; scheduled_at?: string | null; created_at: string; ended_at?: string | null; cancelled_at?: string | null; people?: number; recordings?: number };
 
 /** The tutoring session as an item of the list. */
-export function fromTutoring(s: TutoringRow): { kind: 'tutoring'; id: string; title: string; detail: string; classroom: string; started_at: string; ended_at: string; people: null; href: string } {
+export function fromTutoring(s: TutoringRow): { kind: 'tutoring'; id: string; title: string; detail: string; classroom: string; started_at: string; ended_at: string; people: number | null; href: string } {
 	const started = s.started_at ?? s.scheduled_at ?? s.created_at;
-	return { kind: 'tutoring', id: s.id, title: s.title, detail: s.status === 'cancelled' ? 'Cancelled' : '', classroom: s.classroom_name, started_at: started, ended_at: s.ended_at ?? s.cancelled_at ?? started, people: null, href: '' };
+	const rec = s.recordings ?? 0;
+	return { kind: 'tutoring', id: s.id, title: s.title, detail: s.status === 'cancelled' ? 'Cancelled' : rec ? `${rec} ${rec === 1 ? 'recording' : 'recordings'}` : '', classroom: s.classroom_name, started_at: started, ended_at: s.ended_at ?? s.cancelled_at ?? started, people: s.people ?? null, href: '/t/tutoring/' + s.id };
 }

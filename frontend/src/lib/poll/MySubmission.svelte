@@ -68,7 +68,7 @@
 			{/if}
 			{#if current}
 				<div class="rounded-box border border-base-300 p-3 small vstack gap-1">
-					<p class="m-0"><strong>{current.title}</strong> · {current.slides} {current.slides === 1 ? tr("slide") : tr("slides")}{#if !current.ready} · <span class="text-warning">{tr("not finished uploading")}</span>{/if}</p>
+					<p class="m-0"><strong>{current.title}</strong> · {#if !current.slides}{tr("slides deleted to free space")}{:else}{current.slides} {current.slides === 1 ? tr("slide") : tr("slides")}{#if !current.ready} · <span class="text-warning">{tr("not finished uploading")}</span>{/if}{/if}</p>
 					<p class="m-0 muted">{tr("Uploaded by {0}", [current.uploaded_by || '—'])}{#if current.presented_at} · {tr("presented")}{/if}{#if ratingText(current)} · {ratingText(current)}{/if}</p>
 					{#if current.mark != null}<p class="m-0">{tr("Mark: {0} / {1}", [current.mark, v.out_of])}{#if current.comment} · {current.comment}{/if}</p>{/if}
 				</div>

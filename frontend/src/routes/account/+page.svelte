@@ -7,6 +7,7 @@
 	import DisplayMenu from '$lib/ui/DisplayMenu.svelte';
 	import AccountSecurity from '$lib/account/AccountSecurity.svelte';
 	import ConnectedSignIns from '$lib/account/ConnectedSignIns.svelte';
+	import Appearance from '$lib/account/Appearance.svelte';
 	import ProfileCard from '$lib/account/ProfileCard.svelte';
 	let password = $state('');
 	let error = $state('');
@@ -30,6 +31,7 @@
 	<div class="acct">
 		<div class="vstack">
 		<ProfileCard />
+		<Appearance />
 		<MyPlace />
 		<AccountSecurity />
 		</div>

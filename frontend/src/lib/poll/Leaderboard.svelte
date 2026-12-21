@@ -39,7 +39,7 @@
 				<li class="row" class:me={r.key === meKey} animate:flip={{ duration: flipMs() }} in:flyIn>
 					<span class="pos tabular {medal(r.rank)}" aria-label={ordinal(r.rank)}>{r.rank}</span>
 					<span class="who min-w-0">
-						<span class="name truncate">{#if r.color}<span class="gdot" style:background="var(--cat-{r.color})" aria-hidden="true"></span>{/if}{r.name}{#if r.key === meKey}<span class="badge badge-primary badge-xs ml-2">{tr("you")}</span>{/if}{#if r.move}<span class="move" class:up={r.move > 0} title={r.move > 0 ? tr("Up {0}", [r.move]) : tr("Down {0}", [-r.move])}><span aria-hidden="true">{r.move > 0 ? '▲' : '▼'}{Math.abs(r.move)}</span><span class="sr-only">{r.move > 0 ? tr("Up {0}", [r.move]) : tr("Down {0}", [-r.move])}</span></span>{/if}</span>
+						<span class="name truncate">{#if r.color}<span class="gdot" style:background="var(--cat-{r.color})" aria-hidden="true"></span>{/if}{#if r.figure}<span class="fig" aria-hidden="true">{r.figure}</span>{/if}{r.name}{#if r.key === meKey}<span class="badge badge-primary badge-xs ml-2">{tr("you")}</span>{/if}{#if r.move}<span class="move" class:up={r.move > 0} title={r.move > 0 ? tr("Up {0}", [r.move]) : tr("Down {0}", [-r.move])}><span aria-hidden="true">{r.move > 0 ? '▲' : '▼'}{Math.abs(r.move)}</span><span class="sr-only">{r.move > 0 ? tr("Up {0}", [r.move]) : tr("Down {0}", [-r.move])}</span></span>{/if}</span>
 						{#if teacher && r.real_name && r.real_name !== r.name}<span class="small muted truncate block">{r.real_name}</span>{/if}
 						<span class="track" aria-hidden="true"><span class="fill" style:width="{(r.score / top) * 100}%"></span></span>
 					</span>
@@ -68,6 +68,7 @@
 	.pos.m2 { background: #c9d1db; color: #1f2833; }
 	.pos.m3 { background: #d99a6c; color: #331a07; }
 	.name { display: block; font-weight: 600; }
+	.fig { margin-right: 0.4rem; }
 	.gdot { display: inline-block; width: 0.7rem; height: 0.7rem; border-radius: 999px; margin-right: 0.45rem; vertical-align: 0.05em; box-shadow: 0 0 0 1.5px var(--color-base-100), 0 0 0 2.5px color-mix(in oklab, var(--color-base-content) 25%, transparent); }
 	.move { margin-left: 0.5rem; font-size: 0.75em; font-weight: 700; color: var(--color-error); }
 	.move.up { color: var(--color-success); }

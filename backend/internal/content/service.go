@@ -59,16 +59,17 @@ type Topic struct {
 }
 
 type Enrolment struct {
-	ID            string    `json:"id"`
-	ClassroomID   string    `json:"classroom_id"`
-	UserID        string    `json:"user_id"`
-	StudentNumber *string   `json:"student_number"`
-	Status        string    `json:"status"`
-	CreatedAt     time.Time `json:"created_at"`
-	StudentName   string    `json:"student_name,omitempty"`
-	StudentEmail  string    `json:"student_email,omitempty"`
-	StudentAvatar string    `json:"student_avatar,omitempty"` // picture version (D-49)
-	Categories    []string  `json:"categories,omitempty"`     // category ids (teacher view, V2-03)
+	ID              string    `json:"id"`
+	ClassroomID     string    `json:"classroom_id"`
+	UserID          string    `json:"user_id"`
+	StudentNumber   *string   `json:"student_number"`
+	Status          string    `json:"status"`
+	CreatedAt       time.Time `json:"created_at"`
+	StudentName     string    `json:"student_name,omitempty"`
+	StudentEmail    string    `json:"student_email,omitempty"`
+	StudentAvatar   string    `json:"student_avatar,omitempty"` // picture version (D-49)
+	StudentUsername string    `json:"student_username,omitempty"`
+	Categories      []string  `json:"categories,omitempty"` // category ids (teacher view, V2-03)
 	// Teacher view (D-162): the student's gender, and whether their ID fits
 	// the classroom's pattern.
 	Gender    string `json:"gender,omitempty"`

@@ -1,7 +1,8 @@
 // Package storage shows the admin the space the platform uses, sets its
 // limits, frees space, and makes and keeps encrypted backups (PO-25,
 // PL-FR-04 to PL-FR-09, D-57). It reads only sizes from PostgreSQL's
-// catalogues; other modules free their own data through clean-up areas.
+// catalogues; other modules free their own data through clean-up areas,
+// except slides, which four modules keep and one list shows (D-202).
 package storage
 
 import (
@@ -102,7 +103,7 @@ func areaOf(table string) string {
 		return "poll_uploads"
 	case "poll.board_strokes":
 		return "whiteboards"
-	case "presentation.files", "presentation.slides":
+	case "presentation.files", "presentation.slides", "grading.pres_slides", "poll.submission_slides", "deck.slides":
 		return "presentation_files"
 	}
 	schema, _, _ := strings.Cut(table, ".")

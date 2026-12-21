@@ -284,6 +284,7 @@ func Build(cfg config.Config, log *slog.Logger, pool *pgxpool.Pool, opt Options)
 	llmWorker.Service, llmTutorialWorker.Service, llmPollWorker.Service = a.LLM, a.LLM, a.LLM
 	a.Eval.SetLLM(a.LLM)
 	a.Analytics = analytics.NewService(pool, a.Live, a.Eval, a.Auth, rc)
+	a.Analytics.SetProgress(a.Live)
 	analyticsWorker.Service = a.Analytics
 	rollupWorker.Service = a.Analytics
 	a.Insight = insight.NewService(pool)

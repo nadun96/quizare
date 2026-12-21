@@ -72,6 +72,7 @@ export const ta: Record<Key, string> = {
 	'auth.loggingIn': 'உள்நுழைகிறது…',
 	'auth.signInWith': '{name} மூலம் உள்நுழை',
 	'auth.orPassword': 'அல்லது கடவுச்சொல்லுடன்',
+	'auth.emailOrUsername': 'மின்னஞ்சல் அல்லது பயனர்பெயர்',
 	'auth.emailOrSchool': 'மின்னஞ்சல் அல்லது பள்ளி பயனர்பெயர்',
 	'auth.schoolHint': 'மாணவர்களும் ஆசிரியர்களும்: பள்ளிக் கணினிகளில் உள்நுழையும் பள்ளிக் கணக்கைப் பயன்படுத்தவும்.',
 	'auth.forgot': 'கடவுச்சொல் மறந்துவிட்டதா?',

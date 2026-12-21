@@ -135,12 +135,20 @@ func (s *Service) Post(ctx context.Context, p authn.Person, id string, in PostIn
 // History returns the newest messages the caller may see, older than
 // before (0 = from the newest), oldest first, so late joiners catch up (TS-FR-44).
 func (s *Service) History(ctx context.Context, p authn.Person, id string, before int64, limit int) ([]Message, error) {
+	staff := false
 	me, err := s.participant(ctx, id, p.ID)
-	if err != nil {
+	switch {
+	case errors.Is(err, web.ErrNotFound): // its teacher, who never went in (D-199)
+		if _, err := s.readable(ctx, p, id); err != nil {
+			return nil, err
+		}
+		staff = true
+	case err != nil:
 		return nil, err
-	}
-	if me.State != "admitted" {
+	case me.State != "admitted":
 		return nil, web.ErrForbidden
+	default:
+		staff = me.Staff()
 	}
 	if limit < 1 || limit > 200 {
 		limit = 100
@@ -151,7 +159,7 @@ func (s *Service) History(ctx context.Context, p authn.Person, id string, before
 	rows, _ := s.pool.Query(ctx, `SELECT `+messageCols+` FROM tutoring.messages WHERE session_id=$1 AND id < $2 AND deleted_at IS NULL
 		AND ($3 OR audience='everyone' OR user_id=$4 OR to_user=$4
 			OR (audience='group' AND group_id = (SELECT group_id FROM tutoring.group_members WHERE session_id=$1 AND user_id=$4)))
-		ORDER BY id DESC LIMIT $5`, id, before, me.Staff(), p.ID, limit)
+		ORDER BY id DESC LIMIT $5`, id, before, staff, p.ID, limit)
 	list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (Message, error) { return scanMessage(r) })
 	for i, j := 0, len(list)-1; i < j; i, j = i+1, j-1 {
 		list[i], list[j] = list[j], list[i]

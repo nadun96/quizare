@@ -142,6 +142,9 @@ func (s *Service) Finish(ctx context.Context, teacherID, id string, version int)
 		if _, err := tx.Exec(ctx, `UPDATE presentation.presentations SET version=$2, updated_at=now() WHERE id=$1`, id, version); err != nil {
 			return err
 		}
+		if err := moveNotes(ctx, tx, id, p.Version, version); err != nil {
+			return err
+		}
 		if _, err := tx.Exec(ctx, `DELETE FROM presentation.files WHERE presentation_id=$1 AND version <> $2`, id, version); err != nil {
 			return err
 		}
@@ -166,7 +169,11 @@ type Slide struct {
 }
 
 func (s *Service) slides(ctx context.Context, id string, version int) ([]Slide, error) {
-	rows, err := s.pool.Query(ctx, `SELECT n, width, height, text FROM presentation.slides WHERE presentation_id=$1 AND version=$2 ORDER BY n`, id, version)
+	return readSlides(ctx, s.pool, id, version)
+}
+
+func readSlides(ctx context.Context, q querier, id string, version int) ([]Slide, error) {
+	rows, err := q.Query(ctx, `SELECT n, width, height, text FROM presentation.slides WHERE presentation_id=$1 AND version=$2 ORDER BY n`, id, version)
 	if err != nil {
 		return nil, err
 	}

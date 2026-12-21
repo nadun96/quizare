@@ -136,6 +136,9 @@ func (s *Service) MyData(ctx context.Context, userID string) (map[string]any, er
 		return nil, err
 	}
 	out["profile"] = u
+	if out["appearance"], err = s.auth.Persona(ctx, userID); err != nil { // username, alias, avatar (D-201)
+		return nil, err
+	}
 	queries := map[string]string{
 		"enrolments": `SELECT json_agg(x) FROM (SELECT c.name AS classroom, e.student_number, e.status, e.created_at
 			FROM content.enrolments e JOIN content.classrooms c ON c.id=e.classroom_id WHERE e.user_id=$1) x`,

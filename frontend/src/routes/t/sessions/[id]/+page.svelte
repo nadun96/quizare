@@ -10,6 +10,8 @@
 	import { requireRole } from '$lib/guard.svelte';
 	import QrCode from '$lib/QrCode.svelte';
 	import { findRows, hiddenSelected, ROW_SHOW, type RowShow } from '$lib/live/findRows';
+	import LiveResults from '$lib/live/LiveResults.svelte';
+	import PageTabs from '$lib/ui/PageTabs.svelte';
 	import SessionTeams from '$lib/SessionTeams.svelte';
 	import Avatar from '$lib/ui/Avatar.svelte';
 	import LiveLinks from '$lib/LiveLinks.svelte';
@@ -162,6 +164,14 @@
 		toast(tr("Session settings saved"));
 	}
 	const teamsOn = $derived(!!d?.team_mode && d.team_mode !== 'off');
+	let tab = $state('');
+	const tabs = $derived([
+		{ v: 'students', label: tr("Students") },
+		{ v: 'live', label: tr("Live results") },
+		...(teamsOn ? [{ v: 'teams', label: tr("Teams") }] : []),
+		...(ended ? [] : [{ v: 'settings', label: tr("Settings") }]),
+		{ v: 'share', label: tr("Share") }
+	]);
 	// Admitted students either wait for the teacher (no countdown, D-53) or count down.
 	const readyCount = $derived(rows.filter((r) => r.state === 'admitted' && r.countdown_deadline == null).length);
 	const counting = $derived(rows.filter((r) => r.state === 'admitted' && r.countdown_deadline != null).length);
@@ -202,6 +212,8 @@
 				<StatCounter label={tr("Flagged")} value={flagged} icon="flag" tone={flagged ? 'error' : ''} />
 			</div>
 
+		<PageTabs {tabs} bind:value={tab} label={tr("This session")} />
+		{#if tab === 'students'}
 		<div class="layout">
 			<aside class="vstack">
 				{#if ended}
@@ -216,29 +228,6 @@
 						<QrCode text={d.session.join_url} size={220} />
 						<p style="font-size:1.6rem;font-weight:700;letter-spacing:0.1em;margin:0">{d.session.join_code}</p>
 						<p class="small" style="word-break:break-all">{d.session.join_url}</p>
-					</div>
-				{/if}
-				{#if !ended}
-					<div class="card card-border bg-base-100 shadow-sm p-4 sm:p-6 vstack">
-						<strong>{tr("Session settings")}</strong>
-						<div><label for="cd">{tr("Countdown before the first question")}</label><label class="input input-sm w-36"><input id="cd" type="number" min="0" bind:value={countdown} placeholder={tr("Default")} /><span class="muted">s</span></label></div>
-						{#snippet pick(key: string, label: string, val: string, setv: (v: string) => void, fallback?: string)}
-							<div class="grid grid-cols-1 gap-1">
-								<span class="small font-semibold">{label}</span>
-								<OptionGroup {label} options={SETTINGS.find((m) => m.key === key)?.options ?? []} value={val || undefined} {fallback} onchange={setv} />
-								{#if val}<button type="button" class="link link-hover small justify-self-start" onclick={() => setv('')}>{tr("Use the default")}</button>{/if}
-							</div>
-						{/snippet}
-						{@render pick('admission_mode', 'Letting students in', admission, (v) => (admission = v))}
-						{@render pick('start_mode', 'Starting the quiz', startMode, (v) => (startMode = v), d.start_mode)}
-						{@render pick('team_mode', 'Teams', teamMode, (v) => (teamMode = v))}
-						{#if (teamMode || teamsOn) && teamMode !== 'off'}
-							{@render pick('team_acceptance', 'Which marks count', teamAcceptance, (v) => (teamAcceptance = v))}
-							{#if (teamAcceptance || 'all') === 'all'}
-								{@render pick('team_calc', 'Combine marks by', teamCalc, (v) => (teamCalc = v))}
-							{/if}
-						{/if}
-						<button class="btn btn-sm" onclick={saveSessionSettings}>{tr("Save")}</button>
 					</div>
 				{/if}
 				<div class="card card-border bg-base-100 shadow-sm p-4 sm:p-6 vstack">
@@ -321,10 +310,39 @@
 						</tbody>
 					</table>
 				</div>
-				{#if teamsOn}<SessionTeams sessionId={id} classroomId={d?.session.classroom_id} quizId={d?.session.quiz_id} {version} {ended} />{/if}
-				<div class="card card-border bg-base-100 shadow-sm p-4 sm:p-6"><LiveLinks scope="live_session" targetId={id} teams={teamsOn} /></div>
 			</section>
 		</div>
+		{:else if tab === 'live'}
+			<LiveResults sessionId={id} />
+		{:else if tab === 'teams' && teamsOn}
+				<SessionTeams sessionId={id} classroomId={d?.session.classroom_id} quizId={d?.session.quiz_id} {version} {ended} />
+		{:else if tab === 'settings' && !ended}
+			<div class="max-w-2xl">
+					<div class="card card-border bg-base-100 shadow-sm p-4 sm:p-6 vstack">
+						<strong>{tr("Session settings")}</strong>
+						<div><label for="cd">{tr("Countdown before the first question")}</label><label class="input input-sm w-36"><input id="cd" type="number" min="0" bind:value={countdown} placeholder={tr("Default")} /><span class="muted">s</span></label></div>
+						{#snippet pick(key: string, label: string, val: string, setv: (v: string) => void, fallback?: string)}
+							<div class="grid grid-cols-1 gap-1">
+								<span class="small font-semibold">{label}</span>
+								<OptionGroup {label} options={SETTINGS.find((m) => m.key === key)?.options ?? []} value={val || undefined} {fallback} onchange={setv} />
+								{#if val}<button type="button" class="link link-hover small justify-self-start" onclick={() => setv('')}>{tr("Use the default")}</button>{/if}
+							</div>
+						{/snippet}
+						{@render pick('admission_mode', 'Letting students in', admission, (v) => (admission = v))}
+						{@render pick('start_mode', 'Starting the quiz', startMode, (v) => (startMode = v), d.start_mode)}
+						{@render pick('team_mode', 'Teams', teamMode, (v) => (teamMode = v))}
+						{#if (teamMode || teamsOn) && teamMode !== 'off'}
+							{@render pick('team_acceptance', 'Which marks count', teamAcceptance, (v) => (teamAcceptance = v))}
+							{#if (teamAcceptance || 'all') === 'all'}
+								{@render pick('team_calc', 'Combine marks by', teamCalc, (v) => (teamCalc = v))}
+							{/if}
+						{/if}
+						<button class="btn btn-sm" onclick={saveSessionSettings}>{tr("Save")}</button>
+					</div>
+			</div>
+		{:else if tab === 'share'}
+				<div class="card card-border bg-base-100 shadow-sm p-4 sm:p-6"><LiveLinks scope="live_session" targetId={id} teams={teamsOn} /></div>
+		{/if}
 	{:else}
 		<Skeleton lines={5} />
 	{/if}

@@ -32,6 +32,7 @@ type GroupMember struct {
 	EnrolmentID   string  `json:"enrolment_id,omitempty"`
 	UserID        string  `json:"user_id"`
 	Name          string  `json:"name"`
+	Avatar        string  `json:"avatar,omitempty"` // as auth.User's (D-201)
 	StudentNumber *string `json:"student_number,omitempty"`
 	Role          string  `json:"role"`
 	SelfJoined    bool    `json:"self_joined"`      // the student chose it
@@ -86,13 +87,15 @@ func (s *Service) ClassGroups(ctx context.Context, teacherID, classroomID string
 	return groups, pol, err
 }
 
-// groupsWithMembers lists the groups; with onlyUser, only the members of groups that user is in.
+// groupsWithMembers lists the groups; with onlyUser, only the members of
+// groups that user is in, with the avatars they picked but not their
+// pictures, which only teachers see (D-49).
 func (s *Service) groupsWithMembers(ctx context.Context, classroomID, onlyUser string) ([]ClassGroup, error) {
 	cats, err := s.categories(ctx, classroomID)
 	if err != nil {
 		return nil, err
 	}
-	rows, err := s.pool.Query(ctx, `SELECT ec.category_id, e.id, e.user_id, coalesce(u.name, ''), e.student_number, ec.role, ec.self_joined
+	rows, err := s.pool.Query(ctx, `SELECT ec.category_id, e.id, e.user_id, coalesce(u.name, ''), coalesce(CASE WHEN $2 = '' THEN u.avatar_version END, 'e:' || u.figure, ''), e.student_number, ec.role, ec.self_joined
 		FROM content.enrolment_categories ec
 		JOIN content.categories c ON c.id = ec.category_id
 		JOIN content.enrolments e ON e.id = ec.enrolment_id AND e.status = 'active'
@@ -107,7 +110,7 @@ func (s *Service) groupsWithMembers(ctx context.Context, classroomID, onlyUser s
 	for rows.Next() {
 		var cat string
 		var m GroupMember
-		if err := rows.Scan(&cat, &m.EnrolmentID, &m.UserID, &m.Name, &m.StudentNumber, &m.Role, &m.SelfJoined); err != nil {
+		if err := rows.Scan(&cat, &m.EnrolmentID, &m.UserID, &m.Name, &m.Avatar, &m.StudentNumber, &m.Role, &m.SelfJoined); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -130,14 +133,14 @@ func (s *Service) groupsWithMembers(ctx context.Context, classroomID, onlyUser s
 
 // activeStudents is everyone in the classroom, to put in groups.
 func (s *Service) activeStudents(ctx context.Context, classroomID string) ([]GroupMember, error) {
-	rows, err := s.pool.Query(ctx, `SELECT e.id, e.user_id, coalesce(u.name, ''), e.student_number, coalesce(u.gender, '') FROM content.enrolments e
+	rows, err := s.pool.Query(ctx, `SELECT e.id, e.user_id, coalesce(u.name, ''), coalesce(u.avatar_version, 'e:' || u.figure, ''), e.student_number, coalesce(u.gender, '') FROM content.enrolments e
 		LEFT JOIN auth.users u ON u.id = e.user_id WHERE e.classroom_id = $1 AND e.status = 'active' ORDER BY lower(u.name), e.created_at`, classroomID)
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (GroupMember, error) {
 		m := GroupMember{Role: RoleMember}
-		err := r.Scan(&m.EnrolmentID, &m.UserID, &m.Name, &m.StudentNumber, &m.Gender)
+		err := r.Scan(&m.EnrolmentID, &m.UserID, &m.Name, &m.Avatar, &m.StudentNumber, &m.Gender)
 		return m, err
 	})
 }
@@ -299,7 +302,7 @@ func (s *Service) MyGroups(ctx context.Context, userID, classroomID string) (MyG
 		}
 		if mg.Mine { // their own group's members, without what only teachers see
 			for _, m := range g.People {
-				mg.Members = append(mg.Members, GroupMember{UserID: m.UserID, Name: m.Name, Role: m.Role})
+				mg.Members = append(mg.Members, GroupMember{UserID: m.UserID, Name: m.Name, Avatar: m.Avatar, Role: m.Role})
 			}
 		}
 		view.Groups = append(view.Groups, mg)
@@ -338,7 +341,7 @@ type GroupOfMine struct {
 // active in, each with who else is.
 func (s *Service) AllMyGroups(ctx context.Context, userID string) ([]GroupOfMine, error) {
 	rows, err := s.pool.Query(ctx, `SELECT c.id::text, coalesce(c.public_name, c.name), c.color, ec.role, cl.id::text, cl.name, coalesce(gs.name, ''),
-			o.user_id::text, coalesce(u.name, ''), oc.role
+			o.user_id::text, coalesce(u.name, ''), coalesce('e:' || u.figure, ''), oc.role
 		FROM content.enrolments e
 		JOIN content.classrooms cl ON cl.id = e.classroom_id AND cl.archived_at IS NULL
 		JOIN content.enrolment_categories ec ON ec.enrolment_id = e.id
@@ -357,7 +360,7 @@ func (s *Service) AllMyGroups(ctx context.Context, userID string) ([]GroupOfMine
 	for rows.Next() {
 		var g GroupOfMine
 		var m GroupMember
-		if err := rows.Scan(&g.ID, &g.Name, &g.Color, &g.Role, &g.ClassroomID, &g.Classroom, &g.Purpose, &m.UserID, &m.Name, &m.Role); err != nil {
+		if err := rows.Scan(&g.ID, &g.Name, &g.Color, &g.Role, &g.ClassroomID, &g.Classroom, &g.Purpose, &m.UserID, &m.Name, &m.Avatar, &m.Role); err != nil {
 			return nil, err
 		}
 		if n := len(out); n == 0 || out[n-1].ID != g.ID {
