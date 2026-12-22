@@ -88,3 +88,34 @@ func TestParseRejectsUnknownKeys(t *testing.T) {
 		t.Fatal("empty overrides must encode as {}")
 	}
 }
+
+// D-204: tries from 1 to unlimited (0), and which try counts.
+func TestTriesRange(t *testing.T) {
+	for _, n := range []int{0, 1, 50} {
+		if err := (Overrides{Tries: ptr(n)}).Validate(LevelQuiz); err != nil {
+			t.Errorf("tries %d: %v", n, err)
+		}
+	}
+	for _, n := range []int{-1, 51} {
+		var ve *ValidationError
+		if err := (Overrides{Tries: ptr(n)}).Validate(LevelQuiz); !errors.As(err, &ve) || ve.Fields["tries"] == "" {
+			t.Errorf("tries %d accepted: %v", n, err)
+		}
+	}
+	if err := (Overrides{Tries: ptr(3), TriesCount: ptr("average")}).Validate(LevelClassroom); err != nil {
+		t.Errorf("course default: %v", err)
+	}
+	if err := (Overrides{TriesCount: ptr("latest")}).Validate(LevelTeacher); err != nil {
+		t.Errorf("teacher default: %v", err)
+	}
+	var ve *ValidationError
+	if err := (Overrides{TriesCount: ptr("best")}).Validate(LevelQuiz); !errors.As(err, &ve) || ve.Fields["tries_count"] == "" {
+		t.Errorf("bad tries_count accepted: %v", err)
+	}
+	if Defaults().TriesCount != CountHighest {
+		t.Errorf("default = %q", Defaults().TriesCount)
+	}
+	if got := Resolve(Defaults(), Overrides{TriesCount: ptr(CountLatest)}).TriesCount; got != "latest" {
+		t.Errorf("resolved = %q", got)
+	}
+}

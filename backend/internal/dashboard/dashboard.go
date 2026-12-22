@@ -41,6 +41,7 @@ type Item struct {
 	Status    string     `json:"status"`       // live, opens, due, due_soon, overdue, missed, in_progress, not_started, to_mark, to_approve
 	Detail    string     `json:"detail,omitempty"`
 	Href      string     `json:"href"`
+	SelfPaced bool       `json:"self_paced,omitempty"` // a quiz session open between two dates (D-205)
 }
 
 // Summary counts each list.
@@ -53,6 +54,46 @@ type Service struct {
 	pool     *pgxpool.Pool
 	now      func() time.Time
 	finished func(ctx context.Context, userID, classroomID string) ([]FinishedQuiz, error) // D-138
+	peerOwed func(ctx context.Context, userID, classroomID string) ([]PeerOwed, error)     // D-207
+}
+
+// PeerOwed is a peer review with reviews still to give (D-207).
+type PeerOwed struct {
+	RoundID   string
+	Title     string
+	Classroom string
+	Left      int
+	ClosesAt  *time.Time
+}
+
+// SetPeerOwed says how to find a student's peer reviews still to give; ""
+// is every course of theirs.
+func (s *Service) SetPeerOwed(f func(ctx context.Context, userID, classroomID string) ([]PeerOwed, error)) {
+	s.peerOwed = f
+}
+
+// peerReviews puts the reviews a student still owes in their lists.
+func (s *Service) peerReviews(ctx context.Context, uid, classroom string, out map[string][]Item) error {
+	if s.peerOwed == nil {
+		return nil
+	}
+	list, err := s.peerOwed(ctx, uid, classroom)
+	if err != nil {
+		return err
+	}
+	now := s.now()
+	for _, p := range list {
+		l, status, at := classify(now, nil, p.ClosesAt, false, false)
+		if l == ListOverdue { // closed rounds aren't owed
+			continue
+		}
+		detail := fmt.Sprintf("Review %d classmates' work", p.Left)
+		if p.Left == 1 {
+			detail = "Review 1 classmate's work"
+		}
+		out[l] = append(out[l], Item{Kind: "peer_review", ID: p.RoundID, Title: p.Title, Classroom: p.Classroom, At: at, Status: status, Detail: detail, Href: "/my/peer/" + p.RoundID})
+	}
+	return nil
 }
 
 func NewService(pool *pgxpool.Pool) *Service { return &Service{pool: pool, now: time.Now} }
@@ -122,8 +163,11 @@ func classify(now time.Time, opens, due *time.Time, started, finished bool) (lis
 // student fills the lists for a student, across their classrooms or in one (D-138).
 func (s *Service) student(ctx context.Context, uid, classroom string, out map[string][]Item) error {
 	now := s.now()
+	if err := s.peerReviews(ctx, uid, classroom, out); err != nil { // D-207
+		return err
+	}
 	// Quiz sessions open or live in their classrooms, unless they've finished.
-	rows, err := s.pool.Query(ctx, `SELECT s.id, s.title, c.name, coalesce(s.started_at, s.created_at), s.join_code, a.id, coalesce(a.state, '')
+	rows, err := s.pool.Query(ctx, `SELECT s.id, s.title, c.name, coalesce(s.started_at, s.created_at), s.join_code, a.id, coalesce(a.state, ''), s.opens_at, s.closes_at
 		FROM live.sessions s
 		JOIN content.classrooms c ON c.id = s.classroom_id AND c.archived_at IS NULL
 		JOIN content.enrolments e ON e.classroom_id = c.id AND e.user_id = $1 AND e.status = 'active'
@@ -140,7 +184,8 @@ func (s *Service) student(ctx context.Context, uid, classroom string, out map[st
 		var code string
 		var attempt *string
 		var state string
-		if err := r.Scan(&it.ID, &it.Title, &it.Classroom, &at, &code, &attempt, &state); err != nil {
+		var opens, closes *time.Time
+		if err := r.Scan(&it.ID, &it.Title, &it.Classroom, &at, &code, &attempt, &state, &opens, &closes); err != nil {
 			return err
 		}
 		it.Kind, it.Status, it.At = "quiz", "live", &at
@@ -149,7 +194,12 @@ func (s *Service) student(ctx context.Context, uid, classroom string, out map[st
 		} else {
 			it.Href, it.Detail = "/j/"+code, "Join with code "+code
 		}
-		out[ListLive] = append(out[ListLive], it)
+		list := ListLive
+		if closes != nil { // a questionnaire: placed by its dates like homework (D-205)
+			it.SelfPaced, it.Detail = true, "Questionnaire"
+			list, it.Status, it.At = classify(now, opens, closes, attempt != nil, false)
+		}
+		out[list] = append(out[list], it)
 		return nil
 	}); err != nil {
 		return err
@@ -187,7 +237,7 @@ func (s *Service) student(ctx context.Context, uid, classroom string, out map[st
 		JOIN content.topics tp ON tp.id = t.topic_id JOIN content.modules m ON m.id = tp.module_id
 		JOIN content.classrooms c ON c.id = m.classroom_id AND c.archived_at IS NULL
 		JOIN content.enrolments e ON e.classroom_id = c.id AND e.user_id = $1 AND e.status = 'active'
-		LEFT JOIN tutorial.runs r ON r.tutorial_id = t.id AND r.user_id = $1
+		LEFT JOIN tutorial.runs r ON r.tutorial_id = t.id AND r.user_id = $1 AND r.superseded_at IS NULL
 		WHERE t.status = 'published' AND ($2 = '' OR c.id::text = $2)
 		UNION ALL
 		SELECT 'presentation', p.id, p.title, c.name, p.opens_at, p.due_at, v.id IS NOT NULL, v.finished_at IS NOT NULL
@@ -319,7 +369,7 @@ func (s *Service) teacher(ctx context.Context, uid string, out map[string][]Item
 	// in the last 30 days with students who haven't finished.
 	rows, err = s.pool.Query(ctx, `WITH mine AS (
 			SELECT 'tutorial' AS kind, t.id, t.title, c.id AS classroom_id, c.name AS classroom, t.opens_at, t.due_at,
-				(SELECT count(*) FROM tutorial.runs r WHERE r.tutorial_id = t.id AND r.finished_at IS NOT NULL) AS finished
+				(SELECT count(DISTINCT r.user_id) FROM tutorial.runs r WHERE r.tutorial_id = t.id AND r.finished_at IS NOT NULL) AS finished
 			FROM tutorial.tutorials t JOIN content.topics tp ON tp.id = t.topic_id JOIN content.modules m ON m.id = tp.module_id
 			JOIN content.classrooms c ON c.id = m.classroom_id AND c.archived_at IS NULL
 			WHERE content.teaches(c.id, $1) AND t.status = 'published'

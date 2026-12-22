@@ -46,6 +46,7 @@ type MarkingData struct {
 	Released      bool               // results visible to the student (BR-12)
 	ReleasedSince *time.Time         // since when: starts a review time limit (D-140)
 	QuizID        string
+	SessionEnded  bool          // the session is over: unlimited tries no longer hide the key (D-204)
 	Items         []MarkingItem // in the order the student saw them
 }
 
@@ -121,6 +122,7 @@ func (s *Service) markingData(ctx context.Context, sess Session, a *Attempt) (*M
 		TeacherID: sess.TeacherID, ClassroomID: sess.ClassroomID, UserID: a.UserID, StudentNumber: a.StudentNumber, State: a.State,
 		StartedAt: a.StartedAt, SubmittedAt: a.SubmittedAt, ExtensionSec: a.ExtensionSec, Warnings: a.Warnings, Violations: a.Violations,
 		Try: a.Try, Session: eff, Released: released(sess, a, eff), ReleasedSince: releasedSince(sess, a, eff), QuizID: sess.QuizID,
+		SessionEnded: sess.Status == SessionEnded,
 	}
 	for i := range a.Order {
 		q := sess.question(a, i)

@@ -48,7 +48,12 @@ const ORDER: Option[] = [
 ];
 
 export const SETTINGS: Meta[] = [
-	{ key: 'tries', short: 'Tries', label: 'Tries per student', kind: 'int', section: 'start', levels: ['quiz', 'session'], help: 'How many times a student may take the quiz in a session, starting again themselves after handing in. The best try counts. You can always let a student retry from the dashboard.' },
+	{ key: 'tries', short: 'Tries', label: 'Tries per student', kind: 'int', zeroIsNone: true, section: 'start', levels: ['teacher', 'classroom', 'quiz', 'session'], help: '0 for no limit. Students start again themselves after handing in. You can always let a student retry from the dashboard.' },
+	{ key: 'tries_count', short: 'Counts', label: 'Which try counts', kind: 'enum', section: 'start', levels: ['teacher', 'classroom', 'quiz', 'session'], when: (get) => get('tries') !== 1, options: [
+		{ v: 'highest', label: 'Highest', icon: 'trophy', hint: 'The student’s best try is their mark.' },
+		{ v: 'average', label: 'Average of all tries', icon: 'chart', hint: 'Every try counts equally, so each one matters.' },
+		{ v: 'latest', label: 'Latest', icon: 'clock', hint: 'The last try handed in is their mark.' }
+	] },
 	{ key: 'countdown_seconds', short: 'Countdown', label: 'Countdown before the first question', kind: 'int', unit: 's', section: 'start', levels: ['teacher', 'classroom', 'quiz', 'session'] },
 	{ key: 'admission_mode', short: 'Admission', label: 'Letting students in', kind: 'enum', section: 'start', levels: ['classroom', 'session'], options: [
 		{ v: 'manual', label: 'I admit them', icon: 'user', hint: 'Students wait until you admit them from the dashboard.' },

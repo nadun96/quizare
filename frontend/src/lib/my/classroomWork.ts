@@ -5,8 +5,8 @@ import { localeTag } from '$lib/i18n/i18n.svelte';
 import type { IconName } from '../ui/Icon.svelte';
 import { canJoin, toCSV, type CalendarEntry, type MyClassroomAttendance } from '../tutoring/types';
 
-export type WorkItem = { kind: string; id: string; title: string; classroom: string; at?: string; status: string; detail?: string; href: string };
-export type DoneItem = { kind: string; id: string; title: string; at?: string; status: string; released: boolean; score?: number; max?: number; pct?: number; passed?: boolean; pending?: boolean; tries?: number; href?: string; topic_id?: string; topic?: string; module_id?: string; module?: string };
+export type WorkItem = { kind: string; id: string; title: string; classroom: string; at?: string; status: string; detail?: string; href: string; self_paced?: boolean };
+export type DoneItem = { kind: string; id: string; title: string; at?: string; status: string; released: boolean; score?: number; max?: number; pct?: number; passed?: boolean; pending?: boolean; tries?: number; tries_count?: string; href?: string; topic_id?: string; topic?: string; module_id?: string; module?: string };
 export type ClassroomWork = {
 	classroom_id: string;
 	name: string;

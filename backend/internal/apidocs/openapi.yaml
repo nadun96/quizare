@@ -567,6 +567,54 @@ paths:
       summary: 'Review a classmates'''' presentation: a mark for each criterion and a comment'
       requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { scores: { type: object, additionalProperties: { type: number } }, comment: { type: string, maxLength: 1000 } } } } } }
       responses: { '204': { description: 'Done' }, '404': { $ref: '#/components/responses/NotFound' } }
+  /api/teacher/peer-review/{kind}/{id}:
+    parameters: [{ name: kind, in: path, required: true, schema: { type: string, enum: [session, tutorial, offline, poll, presentation] } }, { $ref: '#/components/parameters/id' }, { name: form, in: query, description: 'work (default), answers (D-208) or contribution (D-209; offline group work and presentation tasks)', schema: { type: string, enum: [work, answers, contribution] } }]
+    get:
+      operationId: getTeacherPeerRound
+      tags: [classrooms]
+      summary: "An activity's peer review (D-207): the round, every piece of work with its reviews and reviewers' names, and each reviewer's progress. Shares the work out once the round is open."
+      responses: { '200': { description: 'OK', content: { application/json: { schema: { type: object } } } }, '404': { $ref: '#/components/responses/NotFound' }, '409': { description: 'The activity has no course' } }
+    put:
+      operationId: putTeacherPeerRound
+      tags: [classrooms]
+      summary: "Set an activity's peer review: criteria, how many each, who reviews, dates, how marks combine and count, and what students see"
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { criteria: { type: array, items: { type: object, properties: { id: { type: string }, name: { type: string }, max: { type: number } } } }, reviews_each: { type: integer, minimum: 0, maximum: 20 }, reviewers: { type: string, enum: [takers, course] }, questions: { type: array, items: { type: string, format: uuid }, description: 'answer review: the questions reviewed' }, opens_at: { type: string, format: date-time, nullable: true }, closes_at: { type: string, format: date-time, nullable: true }, combine: { type: string, enum: [sum, average, percent] }, counts: { type: string, enum: [feedback, separate, blend] }, blend_weight: { type: number, minimum: 0, maximum: 1 }, self_rating: { type: boolean }, factor_min: { type: number, minimum: 0, maximum: 1 }, factor_max: { type: number, minimum: 1, maximum: 5 }, show_names: { type: boolean }, per_criterion: { type: boolean }, show_comments: { type: boolean }, release: { type: string, enum: [immediate, closed, manual] }, released_at: { type: string, format: date-time, nullable: true } } } } } }
+      responses: { '200': { description: 'OK', content: { application/json: { schema: { type: object } } } }, '404': { $ref: '#/components/responses/NotFound' }, '422': { $ref: '#/components/responses/Invalid' } }
+  /api/teacher/peer-review/{kind}/{id}/allocate:
+    parameters: [{ name: kind, in: path, required: true, schema: { type: string, enum: [session, tutorial, offline, poll, presentation] } }, { $ref: '#/components/parameters/id' }, { name: form, in: query, description: 'work (default), answers (D-208) or contribution (D-209; offline group work and presentation tasks)', schema: { type: string, enum: [work, answers, contribution] } }]
+    post:
+      operationId: postTeacherPeerRoundAllocate
+      tags: [classrooms]
+      summary: 'Share the work out again: reviews not given yet are handed out afresh to everyone who reviews now'
+      responses: { '200': { description: 'OK', content: { application/json: { schema: { type: object } } } }, '404': { $ref: '#/components/responses/NotFound' }, '409': { description: 'No peer review set up' } }
+  /api/teacher/peer-marks/{id}/excluded:
+    parameters: [{ $ref: '#/components/parameters/id' }]
+    put:
+      operationId: putTeacherPeerMarkExcluded
+      tags: [classrooms]
+      summary: 'Leave a review out, or put it back; left out it does not count and students do not see it'
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { excluded: { type: boolean } } } } } }
+      responses: { '204': { description: 'Done' }, '404': { $ref: '#/components/responses/NotFound' } }
+  /api/my/peer-rounds/{id}:
+    parameters: [{ $ref: '#/components/parameters/id' }]
+    get:
+      operationId: getMyPeerRound
+      tags: [student]
+      summary: "A student's side of a peer review (D-207): the work they review, without names, and the reviews of their own work once released"
+      responses: { '200': { description: 'OK', content: { application/json: { schema: { type: object } } } }, '404': { $ref: '#/components/responses/NotFound' } }
+  /api/my/peer-rounds/{id}/targets/{target}:
+    parameters: [{ $ref: '#/components/parameters/id' }, { name: target, in: path, required: true, schema: { type: string, format: uuid } }]
+    get:
+      operationId: getMyPeerTarget
+      tags: [student]
+      summary: 'A piece of work to review: its questions and answers, and the review given so far'
+      responses: { '200': { description: 'OK', content: { application/json: { schema: { type: object } } } }, '403': { description: 'Their own work' }, '404': { $ref: '#/components/responses/NotFound' } }
+    put:
+      operationId: putMyPeerTarget
+      tags: [student]
+      summary: 'Review a piece of work while the review is open: a mark for each criterion and a comment'
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { scores: { type: object, additionalProperties: { type: number } }, comment: { type: string, maxLength: 1000 } } } } } }
+      responses: { '204': { description: 'Done' }, '403': { description: 'Their own work' }, '404': { $ref: '#/components/responses/NotFound' }, '409': { description: 'The review is not open' }, '422': { $ref: '#/components/responses/Invalid' } }
   /api/lecture-polls/{id}:
     parameters: [{ $ref: '#/components/parameters/id' }]
     get:
@@ -1509,6 +1557,13 @@ paths:
       summary: Finish, from the last page once it's passed
       parameters: [{ $ref: '#/components/parameters/id' }]
       responses: { '200': { description: 'OK', content: { application/json: { schema: { $ref: '#/components/schemas/TutorialRun' } } } }, '409': { description: 'Not allowed now (`forward_only`, `checkpoint`, `answer_locked`, `tutorial_finished`, `tutorial_past_due`, `not_this_page`, `page_locked`)', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } } }
+  /api/tutorials/{id}/retry:
+    post:
+      operationId: postTutorialRetry
+      tags: [tutorials, student]
+      summary: Start a new try after finishing, while tries are left and it isn't past due (D-206). The earlier try and its answers are kept
+      parameters: [{ $ref: '#/components/parameters/id' }]
+      responses: { '200': { description: 'The new try, on its first page', content: { application/json: { schema: { $ref: '#/components/schemas/TutorialRun' } } } }, '404': { $ref: '#/components/responses/NotFound' }, '409': { description: '`not_finished`, `no_tries_left` or `tutorial_past_due`', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } } }
   /api/teacher/topics/{id}/presentations:
     get:
       operationId: getTeacherTopicPresentations
@@ -2817,8 +2872,8 @@ paths:
       tags: [sessions]
       summary: Create a session with its own QR code and short link (FR-SS-01/02)
       description: The quiz must be Ready. Questions and settings are frozen into the session (ADR-14).
-      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { title: { type: string }, settings: { $ref: '#/components/schemas/Overrides' } } } } } }
-      responses: { '201': { description: 'Created', content: { application/json: { schema: { $ref: '#/components/schemas/Session' } } } }, '409': { $ref: '#/components/responses/Conflict' } }
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { title: { type: string }, settings: { $ref: '#/components/schemas/Overrides' }, opens_at: { type: [string, 'null'], format: date-time, description: 'Self-paced: when students may start; empty = now (D-205)' }, closes_at: { type: [string, 'null'], format: date-time, description: 'Makes it a self-paced questionnaire that ends at this time; admission auto, no countdown, log-only proctoring unless set (D-205)' } } } } } }
+      responses: { '201': { description: 'Created', content: { application/json: { schema: { $ref: '#/components/schemas/Session' } } } }, '400': { description: 'Closing time not in the future or not after the opening (bad_window)' }, '409': { $ref: '#/components/responses/Conflict' } }
   /api/teacher/sessions/{id}:
     get:
       operationId: getTeacherSessionsById
@@ -2834,6 +2889,14 @@ paths:
       parameters: [{ $ref: '#/components/parameters/id' }]
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/Overrides' } } } }
       responses: { '200': { description: 'OK', content: { application/json: { schema: { $ref: '#/components/schemas/Session' } } } }, '410': { $ref: '#/components/responses/Gone' } }
+  /api/teacher/sessions/{id}/window:
+    put:
+      operationId: putTeacherSessionsWindow
+      tags: [sessions]
+      summary: Move a self-paced questionnaire's opening and closing times (D-205)
+      parameters: [{ $ref: '#/components/parameters/id' }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [closes_at], properties: { opens_at: { type: [string, 'null'], format: date-time }, closes_at: { type: string, format: date-time } } } } } }
+      responses: { '200': { description: 'OK', content: { application/json: { schema: { $ref: '#/components/schemas/Session' } } } }, '400': { description: 'bad_window' }, '409': { description: 'Not a questionnaire (not_self_paced)' }, '410': { $ref: '#/components/responses/Gone' } }
   /api/teacher/sessions/{id}/admit:
     post:
       operationId: postTeacherSessionsAdmit
@@ -3295,7 +3358,7 @@ paths:
       tags: [student]
       summary: One classroom I'm enrolled in - what's on now, due (overdue first) and coming, and everything I've completed, with marks only once I may see them (D-138). Tutoring sessions come from the tutoring service
       parameters: [{ $ref: '#/components/parameters/id' }]
-      responses: { '200': { description: 'OK', content: { application/json: { schema: { type: object, properties: { classroom_id: { type: string }, name: { type: string }, description: { type: string }, teacher: { type: string }, status: { type: string, enum: [active, pending] }, student_number: { type: string, nullable: true }, live: { type: array, items: { type: object } }, due: { type: array, items: { type: object } }, upcoming: { type: array, items: { type: object } }, completed: { type: array, items: { type: object, properties: { kind: { type: string }, id: { type: string }, title: { type: string }, at: { type: string, format: date-time }, status: { type: string }, released: { type: boolean }, score: { type: number }, max: { type: number }, pct: { type: number }, passed: { type: boolean }, pending: { type: boolean }, tries: { type: integer }, href: { type: string }, topic_id: { type: string }, topic: { type: string }, module_id: { type: string }, module: { type: string } } } } } } } } }, '404': { $ref: '#/components/responses/NotFound' } }
+      responses: { '200': { description: 'OK', content: { application/json: { schema: { type: object, properties: { classroom_id: { type: string }, name: { type: string }, description: { type: string }, teacher: { type: string }, status: { type: string, enum: [active, pending] }, student_number: { type: string, nullable: true }, live: { type: array, items: { type: object } }, due: { type: array, items: { type: object } }, upcoming: { type: array, items: { type: object } }, completed: { type: array, items: { type: object, properties: { kind: { type: string }, id: { type: string }, title: { type: string }, at: { type: string, format: date-time }, status: { type: string }, released: { type: boolean }, score: { type: number }, max: { type: number }, pct: { type: number }, passed: { type: boolean }, pending: { type: boolean }, tries: { type: integer }, tries_count: { type: string, enum: [average, latest], description: 'Set when the average or latest try counts; the mark then follows it (D-204)' }, href: { type: string }, topic_id: { type: string }, topic: { type: string }, module_id: { type: string }, module: { type: string } } } } } } } } }, '404': { $ref: '#/components/responses/NotFound' } }
   /api/my/classrooms/{id}/student-number:
     put:
       operationId: putMyClassroomsStudentNumber
@@ -3326,6 +3389,7 @@ paths:
       responses:
         '200': { description: 'Current state', content: { application/json: { schema: { $ref: '#/components/schemas/StudentState' } } } }
         '403': { description: '`not_enrolled`, `enrolment_pending` or `enrolment_rejected`', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '409': { description: '`not_open_yet`: a questionnaire that opens later (D-205)', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
         '410': { $ref: '#/components/responses/Gone' }
         '422': { $ref: '#/components/responses/Invalid' }
   /api/attempts/{id}:
@@ -4209,6 +4273,8 @@ components:
         status: { type: string, enum: [draft, published] }
         allow_back: { type: boolean }
         lock_answers: { type: boolean }
+        tries: { type: integer, minimum: 0, maximum: 50, description: 'Tries a student may take; 0 = no limit (D-206). New tutorials take the course setting' }
+        tries_count: { type: string, enum: [highest, average, latest], description: 'Which try counts (D-206)' }
         feedback: { type: string, enum: [page, end, release] }
         released_at: { type: string, format: date-time }
         opens_at: { type: string, format: date-time }
@@ -4222,6 +4288,8 @@ components:
         description: { type: string }
         allow_back: { type: boolean }
         lock_answers: { type: boolean }
+        tries: { type: integer, minimum: 0, maximum: 50, description: 'Tries a student may take; 0 = no limit (D-206). New tutorials take the course setting' }
+        tries_count: { type: string, enum: [highest, average, latest], description: 'Which try counts (D-206)' }
         feedback: { type: string, enum: [page, end, release] }
         opens_at: { type: string, format: date-time }
         due_at: { type: string, format: date-time }
@@ -4345,6 +4413,10 @@ components:
       description: A student's state; marks, feedback and the score appear when the tutorial's feedback setting allows
       properties:
         tutorial: { type: object, description: 'id, title, description, allow_back, feedback, due_at, and the byline (D-107): teacher, classroom, topic, published_at' }
+        try: { type: integer, description: 'This try (D-206)' }
+        tries: { type: integer, description: 'Tries allowed; 0 = no limit' }
+        tries_count: { type: string, enum: [highest, average, latest] }
+        can_retry: { type: boolean, description: 'Finished, tries left and not past due: POST retry starts again' }
         current: { type: integer }
         reached: { type: integer }
         finished: { type: boolean }
@@ -4577,7 +4649,7 @@ components:
         group_rule: { type: string, enum: [average, total, highest, lowest] }
         included: { type: boolean }
         weight: { type: number, minimum: 0, maximum: 1, description: "a fraction: the final mark is the mark's percentage × this; 0 leaves it out of the total" }
-        pick: { type: string, enum: [high, low] }
+        pick: { type: string, enum: [high, low, average, latest], description: 'Which try counts; with none saved, the quiz''s tries_count (D-204)' }
         detail: { type: string, enum: ['', marks, correctness, answers], description: "empty: the item's own settings" }
         review_minutes: { type: integer, minimum: 0, description: '0: no limit' }
     ResultException:
@@ -5113,7 +5185,9 @@ components:
         results_view: { type: string, enum: [individual, question_pct, pass_rate], description: 'quiz, session' }
         results_release: { type: string, enum: [immediate, on_session_end, manual], description: 'quiz, session' }
         results_show_answers: { type: boolean, description: 'quiz, session' }
-        results_show_correct: { type: boolean, description: 'quiz, session' }
+        results_show_correct: { type: boolean, description: 'quiz, session. With unlimited tries the correct answers wait until the session ends (D-204)' }
+        tries: { type: integer, minimum: 0, maximum: 50, description: 'teacher, classroom, quiz, session. Tries a student may take; 0 = no limit (D-131, D-204)' }
+        tries_count: { type: string, enum: [highest, average, latest], description: 'teacher, classroom, quiz, session. Which try counts (D-204)' }
         results_show_feedback: { type: boolean, description: 'quiz, session' }
         pass_mark_pct: { type: integer, minimum: 0, maximum: 100, description: 'classroom, quiz' }
         student_id_required: { type: boolean, description: 'classroom' }
@@ -5453,6 +5527,8 @@ components:
         created_at: { type: string, format: date-time }
         ended_at: { type: [string, 'null'], format: date-time }
         results_released_at: { type: [string, 'null'], format: date-time }
+        opens_at: { type: string, format: date-time, description: 'Self-paced: students may start from then (D-205)' }
+        closes_at: { type: string, format: date-time, description: 'Set on a self-paced questionnaire, which ends at this time (D-205)' }
     AttemptState: { type: string, enum: [waiting, admitted, in_progress, paused, submitted, invalidated, not_started] }
     Attempt:
       type: object
@@ -5474,6 +5550,7 @@ components:
         server_time: { type: integer, format: int64 }
         attempt_id: { type: string, format: uuid }
         session_id: { type: string, format: uuid }
+        tries_count: { type: string, enum: [highest, average, latest], description: 'Which try counts (D-204)' }
         session_title: { type: string }
         quiz_title: { type: string }
         session_status: { type: string, enum: [open, live, ended] }
@@ -5646,6 +5723,9 @@ components:
         complete: { type: boolean, description: 'False while LLM or manual marks are outstanding' }
         invalidated: { type: boolean }
         marks: { type: array, items: { $ref: '#/components/schemas/MarkView' } }
+        try: { type: integer, description: 'The try shown (D-131)' }
+        tries: { type: integer, description: 'Tries the student took' }
+        tries_count: { type: string, enum: [highest, average, latest], description: 'Which try counts (D-204)' }
     StudentAttempt:
       type: object
       properties:
@@ -5660,6 +5740,8 @@ components:
     StudentResult:
       type: object
       properties:
+        try: { type: integer, description: 'Which try this is (D-131)' }
+        tries_count: { type: string, enum: [highest, average, latest], description: 'Which try counts (D-204)' }
         attempt_id: { type: string, format: uuid }
         session_title: { type: string }
         quiz_title: { type: string }

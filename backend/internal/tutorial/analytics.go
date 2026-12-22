@@ -119,7 +119,7 @@ func (s *Service) Analytics(ctx context.Context, teacherID, id string) (Analytic
 		finished bool
 	}
 	var runs []runRow
-	rows, err := s.pool.Query(ctx, `SELECT id, current, finished_at IS NOT NULL FROM tutorial.runs WHERE tutorial_id=$1`, id)
+	rows, err := s.pool.Query(ctx, `SELECT id, current, finished_at IS NOT NULL FROM tutorial.runs WHERE tutorial_id=$1 AND superseded_at IS NULL`, id)
 	if err != nil {
 		return Analytics{}, err
 	}
@@ -134,7 +134,7 @@ func (s *Service) Analytics(ctx context.Context, teacherID, id string) (Analytic
 	rows.Close()
 	visits := map[string]map[string]visit{} // page → run → visit
 	rows, err = s.pool.Query(ctx, `SELECT v.page_id, v.run_id, v.seconds, v.leaves, v.locked_at FROM tutorial.visits v
-		JOIN tutorial.runs r ON r.id = v.run_id WHERE r.tutorial_id=$1`, id)
+		JOIN tutorial.runs r ON r.id = v.run_id WHERE r.tutorial_id=$1 AND r.superseded_at IS NULL`, id)
 	if err != nil {
 		return Analytics{}, err
 	}
@@ -153,7 +153,7 @@ func (s *Service) Analytics(ctx context.Context, teacherID, id string) (Analytic
 	rows.Close()
 	answers := map[string]map[string]statAnswer{} // question → run → answer
 	rows, err = s.pool.Query(ctx, `SELECT a.question_id, a.run_id, a.score, a.max_score, a.correct, a.status, a.tries FROM tutorial.answers a
-		JOIN tutorial.runs r ON r.id = a.run_id WHERE r.tutorial_id=$1`, id)
+		JOIN tutorial.runs r ON r.id = a.run_id WHERE r.tutorial_id=$1 AND r.superseded_at IS NULL`, id)
 	if err != nil {
 		return Analytics{}, err
 	}

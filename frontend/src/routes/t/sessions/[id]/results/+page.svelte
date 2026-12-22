@@ -20,15 +20,17 @@
 	import ListSearch from '$lib/ui/ListSearch.svelte';
 	import Pager from '$lib/ui/Pager.svelte';
 	import Icon from '$lib/ui/Icon.svelte';
+	import { countText, triesBadge } from '$lib/tries';
+	import PeerPanel from '$lib/peer/PeerPanel.svelte';
 
 	type Mark = { question_id: string; code: string; type: QType; text: string; body: Body; response: Response | null; key: Key; method: string; status: string; score: number | null; max_score: number; correct: boolean | null; feedback: string; ai_feedback: string; ai_rationale?: string; ai_marked: boolean; ai_waiting?: boolean; criteria?: CriterionMark[]; flagged: boolean; flag_reason?: string };
-	type Result = { name?: string; violations?: number; attempt_id: string; user_id: string; student_number: string | null; state: string; score: number; max_score: number; pct: number; passed: boolean; complete: boolean; invalidated: boolean; marks: Mark[]; try?: number; tries?: number };
+	type Result = { name?: string; violations?: number; attempt_id: string; user_id: string; student_number: string | null; state: string; score: number; max_score: number; pct: number; passed: boolean; complete: boolean; invalidated: boolean; marks: Mark[]; try?: number; tries?: number; tries_count?: string };
 	type Link = { id: string; scope?: string; token?: string; views: string[]; identify: string; show_answers: boolean; label: string; expires_at: string | null; revoked_at: string | null; created_at: string };
 	type Ev = { id: number; kind: string; attempt_id: string | null; details: Record<string, unknown>; created_at: string };
 
 	const ready = requireRole('teacher');
 	const id = $derived(page.params.id ?? '');
-	let tab = $state<'marking' | 'analytics' | 'share' | 'log'>('marking');
+	let tab = $state<'marking' | 'analytics' | 'share' | 'log' | 'peer'>('marking');
 	let session = $state<Session | null>(null);
 	let filter = $state<'all' | 'review'>(Paged.fromUrl(urlState, 'review', 'res') === '0' ? 'all' : 'review');
 	let kind = $state(Paged.fromUrl(urlState, 'kind', 'log'));
@@ -139,6 +141,7 @@
 			<button class="tab" role="tab" aria-selected={tab === 'analytics'} class:tab-active={tab === 'analytics'} onclick={() => openTab('analytics')}>{tr("Analytics")}</button>
 			<button class="tab" role="tab" aria-selected={tab === 'share'} class:tab-active={tab === 'share'} onclick={() => openTab('share')}>{tr("Public links")}</button>
 			<button class="tab" role="tab" aria-selected={tab === 'log'} class:tab-active={tab === 'log'} onclick={() => openTab('log')}>{tr("Integrity log")}</button>
+			{#if session.classroom_id}<button class="tab" role="tab" aria-selected={tab === 'peer'} class:tab-active={tab === 'peer'} onclick={() => openTab('peer')}>{tr("Peer review")}</button>{/if}
 		</div>
 
 		{#if tab === 'marking'}
@@ -161,7 +164,7 @@
 			{#each shown as r (r.attempt_id)}
 				<div class="card card-border bg-base-100 shadow-sm p-4 sm:p-6 vstack">
 					<div class="row">
-						<strong>{nameOf(r)}</strong><span class="muted small">{r.student_number ?? ''}</span>{#if (r.tries ?? 1) > 1}<span class="badge badge-soft badge-info badge-sm" title={tr("The best try counts")}>{tr("best of {0} tries · try {1}", [r.tries, r.try])}</span>{/if}
+						<strong>{nameOf(r)}</strong><span class="muted small">{r.student_number ?? ''}</span>{#if (r.tries ?? 1) > 1}<span class="badge badge-soft badge-info badge-sm" title={countText(r.tries_count)}>{triesBadge(r.tries_count, r.tries ?? 1, r.try ?? 1)}</span>{/if}
 						<span class="spacer"></span>
 						{#if r.invalidated}<span class="badge badge-soft badge-error">{tr("invalidated")}</span>{/if}
 						{#if !r.complete}<span class="badge badge-soft badge-warning">{tr("incomplete")}</span>{/if}
@@ -190,6 +193,8 @@
 				</div>
 			{:else}<p class="muted">{!results.loaded ? tr("Loading…") : results.q || show ? tr("No results match.") : filter === 'review' ? tr("Nothing needs review.") : tr("No finished attempts yet.")}</p>{/each}
 			<Pager list={results} label={tr("Results")} />
+		{:else if tab === 'peer'}
+			<PeerPanel kind="session" itemId={id} />
 		{:else if tab === 'analytics'}
 			{#if stats}<AnalyticsView cls={stats.class} questions={stats.questions} students={stats.students} />{:else}<Skeleton lines={4} />{/if}
 		{:else if tab === 'share'}

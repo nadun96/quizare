@@ -160,6 +160,7 @@ export const ta: Record<Key, string> = {
 	'kind.poll': 'கருத்துக் கணிப்பு',
 	'kind.marking': 'மதிப்பிடல்',
 	'kind.enrolment': 'சேர்தல்',
+	'kind.peer_review': 'சக மதிப்பாய்வு',
 	'when.today': 'இன்று, {time}',
 	'when.tomorrow': 'நாளை, {time}',
 	'when.yesterday': 'நேற்று, {time}',

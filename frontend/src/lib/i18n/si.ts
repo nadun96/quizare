@@ -160,6 +160,7 @@ export const si: Record<Key, string> = {
 	'kind.poll': 'මත විමසුම',
 	'kind.marking': 'ලකුණු කිරීම',
 	'kind.enrolment': 'එක්වීම',
+	'kind.peer_review': 'සම සමාලෝචනය',
 	'when.today': 'අද, {time}',
 	'when.tomorrow': 'හෙට, {time}',
 	'when.yesterday': 'ඊයේ, {time}',

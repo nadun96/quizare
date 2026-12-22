@@ -21,7 +21,7 @@
 	import ReportTh from './ReportTh.svelte';
 	import { bandOptions, inBand, matches, newView, numberSheet, shownNote, sortRows, type ViewCol } from './reportView';
 	import { DEFAULT_BANDS, toned, toneFor, type Bands } from './reportPdf';
-	import { averageRange, marksLine, reportSessions, rollup, showsAverages, showsTotals, type ColumnsBy, reportScopeOptions, scopedName, ATTENDANCE_SPAN, attendanceText, dateText, optionsOf, violationsText, classReportCSV, columns, DETAIL, draftFrom, draftProblem, draftWeightTotal, finalRange, GROUP_RULES, groupMarkText, groupSheets, groupsCSV, individualSheet, itemKey, KIND_LABEL, markText, markTone, memberNames, setAllPicks, setupPayload, ungrouped, weightText, type ClassReport, type Draft, type GroupRow, type ReportStudent, type Unit } from './classReport';
+	import { averageRange, marksLine, reportSessions, rollup, showsAverages, showsTotals, type ColumnsBy, reportScopeOptions, scopedName, ATTENDANCE_SPAN, attendanceText, dateText, optionsOf, violationsText, classReportCSV, columns, DETAIL, draftFrom, draftProblem, draftWeightTotal, finalRange, GROUP_RULES, groupMarkText, groupSheets, groupsCSV, individualSheet, itemKey, KIND_LABEL, markText, markTone, memberNames, setAllPicks, pickWord, hasTries, setupPayload, ungrouped, weightText, type ClassReport, type Draft, type GroupRow, type ReportStudent, type Unit } from './classReport';
 
 	let { classroomId, classroomName = 'classroom', initialScope = 'all' }: { classroomId: string; classroomName?: string; initialScope?: string } = $props();
 	let rep = $state<ClassReport | null>(null);
@@ -213,6 +213,8 @@
 					<span class="small muted">{tr("Use on every quiz:")}</span>
 					<button class="btn btn-xs" onclick={() => draft && setAllPicks(draft, 'high')}>{tr("Highest mark")}</button>
 					<button class="btn btn-xs" onclick={() => draft && setAllPicks(draft, 'low')}>{tr("Lowest mark")}</button>
+					<button class="btn btn-xs" onclick={() => draft && setAllPicks(draft, 'average')}>{tr("Average of tries")}</button>
+					<button class="btn btn-xs" onclick={() => draft && setAllPicks(draft, 'latest')}>{tr("Latest try")}</button>
 				</div>
 				<div class="overflow-x-auto">
 					<table class="table table-sm">
@@ -224,8 +226,8 @@
 									<td><input class="checkbox checkbox-sm" type="checkbox" bind:checked={d.included} aria-label={tr("Include {0}", [it.title])} /></td>
 									<td class="min-w-48"><span class="font-semibold">{it.title}</span><br /><span class="text-xs muted">{KIND_LABEL[it.kind]}{#if it.topic}{' · '}{it.topic}{/if}</span></td>
 									<td>
-										{#if it.kind === 'quiz'}
-											<select class="select select-sm w-28" bind:value={d.pick} aria-label={tr("Mark used for {0}", [it.title])}><option value="high">{tr("Highest")}</option><option value="low">{tr("Lowest")}</option></select>
+										{#if hasTries(it.kind)}
+											<select class="select select-sm w-32" bind:value={d.pick} aria-label={tr("Mark used for {0}", [it.title])}><option value="high">{tr("Highest")}</option><option value="low">{tr("Lowest")}</option><option value="average">{tr("Average")}</option><option value="latest">{tr("Latest")}</option></select>
 										{:else}<span class="small muted">{tr("One submission")}</span>{/if}
 									</td>
 									<td><input class="input input-sm w-20 tabular" type="number" min="0" max="1" step="any" placeholder="0.4" bind:value={d.weight} aria-label={tr("Weight of {0}", [it.title])} /></td>
@@ -358,7 +360,7 @@
 							<th>{tr("No.")}</th>
 							<ReportTh bind:view={peopleView} cols={peopleCols} col="student" label={tr("Student")} />
 							{#each cols as it (itemKey(it))}
-								<ReportTh bind:view={peopleView} cols={peopleCols} col={itemKey(it)} label={it.title} class="min-w-32"><span class="font-normal text-xs muted normal-case">{weightText(it)}{#if it.kind === 'quiz'}{' · '}{it.pick === 'low' ? 'lowest' : 'highest'}{/if}{#if options?.dates && it.date}<br />{dateText(it)}{/if}</span></ReportTh>
+								<ReportTh bind:view={peopleView} cols={peopleCols} col={itemKey(it)} label={it.title} class="min-w-32"><span class="font-normal text-xs muted normal-case">{weightText(it)}{#if hasTries(it.kind)}{' · '}{pickWord(it.pick)}{/if}{#if options?.dates && it.date}<br />{dateText(it)}{/if}</span></ReportTh>
 							{/each}
 							{#if averages}<ReportTh bind:view={peopleView} cols={peopleCols} col="average" label={tr("Average")} /><ReportTh bind:view={peopleView} cols={peopleCols} col="marks" label={tr("Total marks")} />{/if}
 							{#if totals}<ReportTh bind:view={peopleView} cols={peopleCols} col="total" label={tr("Total")} /><ReportTh bind:view={peopleView} cols={peopleCols} col="final" label={tr("Final")} />{/if}

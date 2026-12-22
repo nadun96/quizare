@@ -115,3 +115,31 @@ func TestRetries(t *testing.T) {
 	f.teacher.Call("POST", "/api/teacher/sessions/"+f.sess.ID+"/end", map[string]any{}, 204, nil)
 	f.teacher.Call("POST", "/api/teacher/sessions/"+f.sess.ID+"/retry", map[string]any{"all": true}, 410, nil)
 }
+
+// D-204: no limit on tries (0), here set for the whole course, and the rule
+// for which try counts reaches the student.
+func TestUnlimitedTries(t *testing.T) {
+	f := setup(t, map[string]any{"tries": 0, "tries_count": "average"}, nil, nil)
+	s, st := f.join(t)
+	f.admit(t, st.AttemptID)
+	id := st.AttemptID
+	for i := 1; i <= 5; i++ {
+		done := takeQuiz(t, s, id, "o1")
+		if done.Try != i || done.Tries != 0 || !done.CanRetry || done.TriesCount != "average" {
+			t.Fatalf("try %d: %+v", i, done)
+		}
+		if i == 5 {
+			break
+		}
+		var next live.StudentState
+		s.Call("POST", "/api/attempts/"+id+"/retry", nil, 200, &next)
+		id = next.AttemptID
+	}
+
+	// Two tries for this session: the second is the last.
+	f.teacher.Call("PUT", "/api/teacher/sessions/"+f.sess.ID+"/settings", map[string]any{"tries": 2}, 200, nil)
+	if st := state(t, s, id); st.CanRetry || st.Tries != 2 {
+		t.Fatalf("after lowering to 2: %+v", st)
+	}
+	s.Call("POST", "/api/attempts/"+id+"/retry", nil, 409, nil)
+}

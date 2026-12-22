@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PeerPanel from '$lib/peer/PeerPanel.svelte';
 	import { tr } from '$lib/i18n/i18n.svelte';
 	import MathText from '$lib/richtext/MathText.svelte';
 	// A tutorial's editor (D-74): its pages (content, questions, checkpoints,
@@ -71,7 +72,7 @@
 	const ready = requireRole('teacher');
 	const id = $derived(appPage.params.id ?? '');
 	let ed = $state<Editor | null>(null);
-	let tab = $state<'pages' | 'settings' | 'students' | 'analytics'>('pages');
+	let tab = $state<'pages' | 'settings' | 'students' | 'analytics' | 'peer'>('pages');
 	let fromBank = $state(false);
 	let sel = $state(0);
 	let draft = $state<Page | null>(null);
@@ -187,11 +188,11 @@
 	}
 
 	// ---- settings ----
-	let form = $state<{ title: string; description: string; allow_back: boolean; lock_answers: boolean; feedback: Tutorial['feedback']; opens: string; due: string } | null>(null);
+	let form = $state<{ title: string; description: string; allow_back: boolean; lock_answers: boolean; feedback: Tutorial['feedback']; opens: string; due: string; tries: number; tries_count: Tutorial['tries_count'] } | null>(null);
 	$effect(() => {
 		if (ed && !form) {
 			const t = ed.tutorial;
-			form = { title: t.title, description: t.description, allow_back: t.allow_back, lock_answers: t.lock_answers, feedback: t.feedback, opens: toLocalInput(t.opens_at), due: toLocalInput(t.due_at) };
+			form = { title: t.title, description: t.description, allow_back: t.allow_back, lock_answers: t.lock_answers, feedback: t.feedback, opens: toLocalInput(t.opens_at), due: toLocalInput(t.due_at), tries: t.tries ?? 1, tries_count: t.tries_count ?? 'highest' };
 		}
 	});
 	async function saveSettings(e: SubmitEvent) {
@@ -201,7 +202,8 @@
 		try {
 			ed.tutorial = await api.put<Tutorial>('/api/teacher/tutorials/' + id, {
 				title: form.title, description: form.description, allow_back: form.allow_back, lock_answers: form.lock_answers, feedback: form.feedback,
-				clear_dates: true, opens_at: fromLocalInput(form.opens), due_at: fromLocalInput(form.due)
+				clear_dates: true, opens_at: fromLocalInput(form.opens), due_at: fromLocalInput(form.due),
+				tries: Math.min(50, Math.max(0, Math.round(Number(form.tries) || 0))), tries_count: form.tries_count
 			});
 			toast(tr("Settings saved"));
 		} catch (err) {
@@ -311,7 +313,7 @@
 			{:else}<button class="btn btn-primary" onclick={() => setStatus('published')}><Icon name="check" size={16} />{tr("Publish to the class")}</button>{/if}
 		</div>
 		<div class="tabs tabs-border" role="tablist">
-			{#each [['pages', `Pages (${ed.pages.length})`], ['settings', 'Settings'], ['students', 'Students'], ['analytics', 'Analytics']] as [k, l] (k)}
+			{#each [['pages', `Pages (${ed.pages.length})`], ['settings', 'Settings'], ['students', 'Students'], ['analytics', 'Analytics'], ['peer', 'Peer review']] as [k, l] (k)}
 				<button class="tab" role="tab" aria-selected={tab === k} class:tab-active={tab === k} onclick={() => (tab = k as typeof tab)}>{l}</button>
 			{/each}
 		</div>
@@ -464,6 +466,21 @@
 						]} />
 					</div>
 				{/if}
+				<div class="vstack gap-1">
+					<label for="ttries" class="font-semibold">{tr("Tries per student")}</label>
+					<div class="row"><input id="ttries" class="input w-28" class:input-error={errors.tries} type="number" min="0" max="50" bind:value={form.tries} /><span class="small muted">{tr("0 for no limit. After finishing, students can start again while tries are left and it isn't past due.")}</span></div>
+					{#if errors.tries}<p class="field-error m-0">{errors.tries}</p>{/if}
+				</div>
+				{#if Number(form.tries) !== 1}
+					<div class="vstack gap-1">
+						<span class="font-semibold">{tr("Which try counts")}</span>
+						<OptionGroup label={tr("Which try counts")} value={form.tries_count} onchange={(v) => form && (form.tries_count = v as Tutorial['tries_count'])} options={[
+							{ v: 'highest', label: 'Highest', icon: 'trophy', hint: 'Their best try counts.' },
+							{ v: 'average', label: 'Average of all tries', icon: 'chart', hint: 'Every try counts equally, so each one matters.' },
+							{ v: 'latest', label: 'Latest', icon: 'clock', hint: 'Their most recent try counts.' }
+						]} />
+					</div>
+				{/if}
 				<div class="flex flex-wrap gap-4">
 					<div><label for="to">{tr("Opens")} <span class="muted">{tr("(optional)")}</span></label><input id="to" class="input" type="datetime-local" bind:value={form.opens} /></div>
 					<div><label for="tdue">{tr("Due")} <span class="muted">{tr("(optional)")}</span></label><input id="tdue" class="input" class:input-error={errors.due_at} type="datetime-local" bind:value={form.due} />{#if errors.due_at}<p class="field-error m-0">{errors.due_at}</p>{/if}</div>
@@ -545,6 +562,8 @@
 			{/if}
 		{:else if tab === 'analytics'}
 			<TutorialAnalytics tutorialId={id} />
+		{:else if tab === 'peer'}
+			<PeerPanel kind="tutorial" itemId={id} />
 		{/if}
 	{/if}
 </div>

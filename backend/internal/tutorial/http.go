@@ -196,6 +196,9 @@ func (s *Service) StudentRoutes(r chi.Router) {
 		}
 		return s.withByline(r.Context())(s.Leave(r.Context(), uid(r), chi.URLParam(r, "id"), in))
 	}))
+	r.Method("POST", "/tutorials/{id}/retry", reply(200, func(w http.ResponseWriter, r *http.Request) (RunView, error) {
+		return s.withByline(r.Context())(s.Retry(r.Context(), uid(r), chi.URLParam(r, "id")))
+	}))
 	r.Method("POST", "/tutorials/{id}/finish", reply(200, func(w http.ResponseWriter, r *http.Request) (RunView, error) {
 		return s.withByline(r.Context())(s.Finish(r.Context(), uid(r), chi.URLParam(r, "id")))
 	}))

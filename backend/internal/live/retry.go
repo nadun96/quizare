@@ -49,7 +49,7 @@ func (s *Service) selfRetry(v Session, eff settings.Effective, a *Attempt) error
 	if a.State != StateSubmitted {
 		return errNotFinished
 	}
-	if a.Try >= eff.Tries {
+	if eff.Tries > 0 && a.Try >= eff.Tries {
 		return errNoTriesLeft
 	}
 	return nil

@@ -55,7 +55,9 @@ type Overrides struct {
 	AllowedWarnings *int    `json:"allowed_warnings,omitempty" levels:"classroom,quiz,session"`
 	// Tries: how many times a student may take the quiz in one session,
 	// starting again themselves after submitting (D-131); the teacher can always allow more.
-	Tries              *int    `json:"tries,omitempty" levels:"quiz,session"`
+	Tries *int `json:"tries,omitempty" levels:"teacher,classroom,quiz,session"`
+	// TriesCount: which try counts when there are several (D-204).
+	TriesCount         *string `json:"tries_count,omitempty" levels:"teacher,classroom,quiz,session" enum:"highest,average,latest"`
 	BlurGraceMs        *int    `json:"blur_grace_ms,omitempty" levels:"classroom,quiz,session"`
 	DisconnectGraceSec *int    `json:"disconnect_grace_sec,omitempty" levels:"classroom,quiz,session"`
 	QuestionOrder      *string `json:"question_order,omitempty" levels:"quiz,session" enum:"fixed,shuffled"`
@@ -101,7 +103,8 @@ type Effective struct {
 	AIGuidance           string `json:"ai_guidance"`
 	ViolationPolicy      string `json:"violation_policy"`
 	AllowedWarnings      int    `json:"allowed_warnings"`
-	Tries                int    `json:"tries"`
+	Tries                int    `json:"tries"` // 0: no limit (D-204)
+	TriesCount           string `json:"tries_count"`
 	BlurGraceMs          int    `json:"blur_grace_ms"`
 	DisconnectGraceSec   int    `json:"disconnect_grace_sec"`
 	QuestionOrder        string `json:"question_order"`
@@ -125,6 +128,13 @@ type Effective struct {
 	ActivityLook         string `json:"activity_look"`
 }
 
+// Which try counts (D-204).
+const (
+	CountHighest = "highest"
+	CountAverage = "average"
+	CountLatest  = "latest"
+)
+
 // Defaults are the BA §7 defaults; the admin can override them at platform level.
 func Defaults() Effective {
 	return Effective{
@@ -137,6 +147,7 @@ func Defaults() Effective {
 		ViolationPolicy:    "invalidate",
 		AllowedWarnings:    1, // used only by warn_then_invalidate
 		Tries:              1,
+		TriesCount:         CountHighest,
 		BlurGraceMs:        2000, // BA risk R-01: short blur threshold
 		DisconnectGraceSec: 10,   // architecture heartbeat rule: 5-10 s
 		QuestionOrder:      "fixed",
@@ -209,8 +220,8 @@ func checkInt(name string, x int) string {
 			return "must be between 0 and 3600"
 		}
 	case "tries":
-		if x < 1 || x > 10 {
-			return "between 1 and 10"
+		if x < 0 || x > 50 {
+			return "0 (no limit) to 50"
 		}
 	case "question_draw":
 		if x < 0 || x > 1000 {
