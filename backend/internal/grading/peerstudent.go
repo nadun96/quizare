@@ -72,7 +72,19 @@ func (s *Service) toReview(ctx context.Context, r Round, a activity, userID stri
 		byID[t.ID] = t
 	}
 	var list []reviewItem
-	if r.ReviewsEach > 0 {
+	if r.Form == FormContribution { // the others in their group (D-209)
+		mine := map[string]bool{}
+		for _, t := range ts {
+			if t.ID == userID {
+				mine[t.Group] = true
+			}
+		}
+		for _, t := range ts {
+			if mine[t.Group] && (t.ID != userID || r.SelfRating) {
+				list = append(list, reviewItem{target: t})
+			}
+		}
+	} else if r.ReviewsEach > 0 {
 		rows, err := s.pool.Query(ctx, `SELECT target_id::text, target_kind FROM grading.peer_allocations WHERE round_id = $1 AND reviewer_id = $2 ORDER BY position, created_at`, r.ID, userID)
 		if err != nil {
 			return nil, err
@@ -164,6 +176,7 @@ func (s *Service) marksBy(ctx context.Context, roundID, userID string) (map[stri
 type MyRoundInfo struct {
 	ID          string      `json:"id"`
 	Kind        string      `json:"kind"`
+	Form        string      `json:"form"`
 	Title       string      `json:"title"`
 	Criteria    []Criterion `json:"criteria"`
 	OpensAt     *time.Time  `json:"opens_at"`
@@ -223,7 +236,7 @@ func (s *Service) MyRoundOf(ctx context.Context, userID, roundID string) (MyRoun
 		return MyRound{}, err
 	}
 	now := time.Now()
-	v := MyRound{Round: MyRoundInfo{ID: r.ID, Kind: r.Kind, Title: r.Title, Criteria: r.Criteria, OpensAt: r.OpensAt, ClosesAt: r.ClosesAt, Open: r.Open(now), ClassroomID: r.ClassroomID},
+	v := MyRound{Round: MyRoundInfo{ID: r.ID, Kind: r.Kind, Form: r.Form, Title: r.Title, Criteria: r.Criteria, OpensAt: r.OpensAt, ClosesAt: r.ClosesAt, Open: r.Open(now), ClassroomID: r.ClassroomID},
 		ToReview: []MyReviewItem{}}
 	items, err := s.toReview(ctx, r, a, userID, ts)
 	if err != nil {
@@ -414,7 +427,7 @@ type PeerOwed struct {
 func (s *Service) Owed(ctx context.Context, userID, classroomID string) ([]PeerOwed, error) {
 	out := []PeerOwed{}
 	rows, err := s.pool.Query(ctx, `SELECT r.id::text, c.name FROM grading.peer_rounds r JOIN content.classrooms c ON c.id = r.classroom_id AND c.archived_at IS NULL
-		WHERE ($1 = '' OR r.classroom_id::text = $1) AND r.kind <> 'presentation' AND jsonb_array_length(r.criteria) > 0
+		WHERE ($1 = '' OR r.classroom_id::text = $1) AND NOT (r.kind = 'presentation' AND r.form = 'work') AND jsonb_array_length(r.criteria) > 0
 			AND (r.opens_at IS NULL OR r.opens_at <= now()) AND (r.closes_at IS NULL OR r.closes_at > now())
 			AND EXISTS (SELECT 1 FROM content.enrolments e WHERE e.classroom_id = r.classroom_id AND e.user_id = $2 AND e.status = 'active')
 		ORDER BY r.closes_at NULLS LAST, r.created_at`, classroomID, userID)

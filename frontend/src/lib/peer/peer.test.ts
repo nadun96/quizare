@@ -61,3 +61,19 @@ describe('poll answers', () => {
 		expect(pollAnswerText({}, null)).toBe('');
 	});
 });
+
+describe('contribution and blend (D-209)', () => {
+	it('offers the forms each activity has', async () => {
+		const { formsFor } = await import('./peer');
+		expect(formsFor('presentation')).toEqual(['contribution']);
+		expect(formsFor('offline')).toEqual(['work']);
+		expect(formsFor('offline', true)).toEqual(['work', 'contribution']);
+		expect(formsFor('poll')).toEqual(['work', 'answers']);
+	});
+	it('explains a blend', async () => {
+		const { blendText } = await import('./peer');
+		expect(blendText({ form: 'work', counts: 'blend', blend_weight: 0.3, factor_min: 0.5, factor_max: 1.5 })).toBe('The mark counts 70% yours and 30% classmates’');
+		expect(blendText({ form: 'contribution', counts: 'blend', blend_weight: 0, factor_min: 0.5, factor_max: 1.5 })).toMatch(/×0.5 and ×1.5/);
+		expect(blendText({ form: 'work', counts: 'separate', blend_weight: 0, factor_min: 0.5, factor_max: 1.5 })).toBe('');
+	});
+});

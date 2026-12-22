@@ -92,6 +92,9 @@
 				{#if !work}
 					<Skeleton lines={3} />
 				{:else}
+					{#if v.round.form === 'contribution'}
+						<p class="m-0 small muted">{tr("Rate how much {0} gave to your group’s work.", [work.label])}</p>
+					{:else}
 					<div class="card card-border bg-base-100 p-4 vstack gap-3">
 						{#each work.answers as a, i (i)}
 							<div class="vstack gap-1">
@@ -107,6 +110,7 @@
 							<p class="m-0 small muted">{tr("This work was handed in or shown in class. Mark it on what you saw.")}</p>
 						{/each}
 					</div>
+					{/if}
 					{#if v.round.open}
 						<form class="card card-border bg-base-100 p-4 vstack gap-3" onsubmit={send} aria-label={tr("Your review of {0}", [work.label])}>
 							{#each v.round.criteria as c (c.id)}

@@ -491,6 +491,9 @@ func (s *Service) ScopedReport(ctx context.Context, teacherID, classroomID, scop
 	if err := rows.Err(); err != nil {
 		return rep, err
 	}
+	if err := s.blendMarks(ctx, classroomID, subs); err != nil { // D-209
+		return rep, err
+	}
 
 	rows, err = s.pool.Query(ctx, `SELECT e.user_id::text, u.name, coalesce(e.student_number, '')
 		FROM content.enrolments e JOIN auth.users u ON u.id = e.user_id
