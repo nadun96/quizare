@@ -6,6 +6,8 @@ import (
 
 	"github.com/nadun96/quizplatform/internal/app/apptest"
 	"github.com/nadun96/quizplatform/internal/content"
+	"github.com/nadun96/quizplatform/internal/dashboard"
+	"github.com/nadun96/quizplatform/internal/grading"
 	"github.com/nadun96/quizplatform/internal/tutorial"
 )
 
@@ -97,5 +99,44 @@ func TestTutorialTries(t *testing.T) {
 	f.teacher.Call("POST", "/api/teacher/topics/"+f.topic.ID+"/tutorials", map[string]any{"title": "New"}, 201, &fresh2)
 	if fresh2.Tries != 0 || fresh2.TriesCount != "latest" {
 		t.Fatalf("defaults = %d %q", fresh2.Tries, fresh2.TriesCount)
+	}
+}
+
+// The tutorial's mark follows which try counts, in Results and on the
+// student's course page.
+func TestTutorialCountedMark(t *testing.T) {
+	f := setup(t)
+	tu, qs := f.oneQuestion(t, map[string]any{"tries": 0, "tries_count": "average"})
+	s := f.student(t)
+	work(t, s, tu.ID, qs, 1) // 1 mark
+	s.Call("POST", "/api/tutorials/"+tu.ID+"/retry", nil, 200, nil)
+	work(t, s, tu.ID, qs, 2) // 2 marks: the average is 1.5
+
+	var r grading.ClassReport
+	f.teacher.Call("GET", "/api/teacher/classrooms/"+f.class.ID+"/class-report", nil, 200, &r)
+	var item *grading.ReportItem
+	for i := range r.Items {
+		if r.Items[i].ID == tu.ID {
+			item = &r.Items[i]
+		}
+	}
+	if item == nil || item.Pick != grading.PickAverage || len(r.Students) != 1 || r.Students[0].Marks["tutorial:"+tu.ID].Score != 1.5 {
+		t.Fatalf("report item = %+v students = %+v", item, r.Students)
+	}
+
+	var w dashboard.ClassroomWork
+	s.Call("GET", "/api/my/classrooms/"+f.class.ID+"/work", nil, 200, &w)
+	n := 0
+	for _, d := range w.Completed {
+		if d.ID != tu.ID {
+			continue
+		}
+		n++
+		if d.Tries != 2 || d.TriesCount != "average" || d.Score == nil || *d.Score != 1.5 {
+			t.Fatalf("course page = %+v", d)
+		}
+	}
+	if n != 1 {
+		t.Fatalf("%d rows for one tutorial", n)
 	}
 }
