@@ -1509,6 +1509,13 @@ paths:
       summary: Finish, from the last page once it's passed
       parameters: [{ $ref: '#/components/parameters/id' }]
       responses: { '200': { description: 'OK', content: { application/json: { schema: { $ref: '#/components/schemas/TutorialRun' } } } }, '409': { description: 'Not allowed now (`forward_only`, `checkpoint`, `answer_locked`, `tutorial_finished`, `tutorial_past_due`, `not_this_page`, `page_locked`)', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } } }
+  /api/tutorials/{id}/retry:
+    post:
+      operationId: postTutorialRetry
+      tags: [tutorials, student]
+      summary: Start a new try after finishing, while tries are left and it isn't past due (D-206). The earlier try and its answers are kept
+      parameters: [{ $ref: '#/components/parameters/id' }]
+      responses: { '200': { description: 'The new try, on its first page', content: { application/json: { schema: { $ref: '#/components/schemas/TutorialRun' } } } }, '404': { $ref: '#/components/responses/NotFound' }, '409': { description: '`not_finished`, `no_tries_left` or `tutorial_past_due`', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } } }
   /api/teacher/topics/{id}/presentations:
     get:
       operationId: getTeacherTopicPresentations
