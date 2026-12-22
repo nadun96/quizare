@@ -42,3 +42,22 @@ describe('peer review helpers (D-207)', () => {
 		expect(markPicks(2.5)).toBeNull();
 	});
 });
+
+describe('answer review (D-208)', () => {
+	it('starts the criteria from a picked question', async () => {
+		const { criteriaFor } = await import('./peer');
+		expect(criteriaFor({ id: 'q', text: 'Why?', type: 'ESSAY', marks: 4, criteria: [] })).toEqual([{ id: 'c1', name: 'Answer', max: 4 }]);
+		expect(criteriaFor({ id: 'q', text: 'Why?', type: 'ESSAY', marks: 4, criteria: [{ id: 'r1', name: 'Reasons', max: 3 }] })).toEqual([{ id: 'r1', name: 'Reasons', max: 3 }]);
+		expect(criteriaFor({ id: 'q', text: 'Idea', type: 'TEXT', marks: 0, criteria: [] })).toEqual([{ id: 'c1', name: 'Answer', max: 5 }]);
+	});
+});
+
+describe('poll answers', () => {
+	it('reads as words', async () => {
+		const { pollAnswerText } = await import('./peer');
+		expect(pollAnswerText({ options: [{ id: 'o1', text: 'Rome' }] }, { selected: ['o1'] })).toBe('Rome');
+		expect(pollAnswerText({}, { text: 'An idea' })).toBe('An idea');
+		expect(pollAnswerText({}, 7)).toBe('7');
+		expect(pollAnswerText({}, null)).toBe('');
+	});
+});

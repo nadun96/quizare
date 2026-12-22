@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PeerPanel from '$lib/peer/PeerPanel.svelte';
 	import { lookAttrs } from '$lib/look.svelte';
 	import RunsPanel from '$lib/poll/RunsPanel.svelte';
 	import ExamDialog from '$lib/poll/ExamDialog.svelte';
@@ -43,7 +44,7 @@
 	let poll = $state<Poll | null>(null);
 	let results = $state<TeacherResults | null>(null);
 	let classrooms = $state<Classroom[]>([]);
-	let tab = $state<'questions' | 'results' | 'groups' | 'presentations' | 'runs' | 'settings' | 'share' | 'people'>('questions');
+	let tab = $state<'questions' | 'results' | 'groups' | 'presentations' | 'runs' | 'settings' | 'share' | 'people' | 'peer'>('questions');
 	// Bumped on each live message, so the presentations tab refreshes (D-165).
 	let liveVersion = $state(0);
 	let examining = $state(false); // the exam dialog (D-181)
@@ -194,7 +195,7 @@
 		</div>
 
 		<div class="tabs tabs-border tabs-scroll" role="tablist">
-			{#each [['questions', `Questions (${questions.length})`], ['results', 'Live results'], ['people', `Participants (${poll.participants})`], ...(poll.groups !== 'off' ? [['groups', 'Groups']] : []), ['presentations', 'Presentations'], ['runs', 'Sessions'], ['settings', 'Settings'], ['share', 'Share']] as [k, l] (k)}
+			{#each [['questions', `Questions (${questions.length})`], ['results', 'Live results'], ['people', `Participants (${poll.participants})`], ...(poll.groups !== 'off' ? [['groups', 'Groups']] : []), ['presentations', 'Presentations'], ['runs', 'Sessions'], ...(poll.classroom_id && poll.identity !== 'anonymous' ? [['peer', 'Peer review']] : []), ['settings', 'Settings'], ['share', 'Share']] as [k, l] (k)}
 				<button class="tab" role="tab" aria-selected={tab === k} class:tab-active={tab === k} onclick={() => (tab = k as typeof tab)}>{l}</button>
 			{/each}
 		</div>
@@ -268,6 +269,8 @@
 			{:else}
 				<div class="card card-border bg-base-100"><EmptyState icon="chart" title={tr("Nothing to show yet")}>{tr("Add questions and open the poll.")}</EmptyState></div>
 			{/each}
+		{:else if tab === 'peer'}
+			<PeerPanel kind="poll" itemId={id} />
 		{:else if tab === 'people'}
 			<ParticipantList pollId={id} scoring={poll.scoring} groups={poll.groups !== 'off'} />
 		{:else if tab === 'groups'}

@@ -805,7 +805,7 @@ func (s *Service) RunWork(ctx context.Context, runID string) ([]grading.PeerAnsw
 	for _, p := range pages {
 		for _, id := range p.QuestionIDs {
 			if q, ok := byID[id]; ok {
-				out = append(out, grading.PeerAnswer{Question: q.StudentView(), Response: answers[id]})
+				out = append(out, grading.PeerAnswer{QuestionID: id, Question: q.StudentView(), Response: answers[id]})
 			}
 		}
 	}

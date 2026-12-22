@@ -23,8 +23,9 @@ import (
 
 // PeerAnswer is a question and a student's answer to it, as a reviewer sees it.
 type PeerAnswer struct {
-	Question any `json:"question"`
-	Response any `json:"response"`
+	QuestionID string `json:"-"`
+	Question   any    `json:"question"`
+	Response   any    `json:"response"`
 }
 
 // PeerWork reads a piece of work's answers (an attempt's or a run's).
@@ -115,6 +116,8 @@ func (s *Service) toReview(ctx context.Context, r Round, a activity, userID stri
 		switch it.Kind {
 		case "user", "group":
 			it.Label = it.Name
+		case "answer":
+			it.Label = fmt.Sprintf("Answer %d", i+1)
 		default:
 			it.Label = fmt.Sprintf("Classmate %d", i+1)
 		}
@@ -209,7 +212,7 @@ func (s *Service) studentRound(ctx context.Context, userID, roundID string) (Rou
 	if err := s.ensureAllocated(ctx, &r, a); err != nil {
 		return r, a, nil, err
 	}
-	ts, err := s.targets(ctx, a)
+	ts, err := s.targets(ctx, r, a)
 	return r, a, ts, err
 }
 
@@ -229,11 +232,24 @@ func (s *Service) MyRoundOf(ctx context.Context, userID, roundID string) (MyRoun
 	for _, it := range items {
 		v.ToReview = append(v.ToReview, MyReviewItem{TargetID: it.ID, Label: it.Label, Done: it.Mine != nil, Mine: it.Mine})
 	}
+	about := map[string]string{}
+	if r.Form == FormAnswers {
+		qs, err := s.activityQuestions(ctx, a)
+		if err != nil {
+			return v, err
+		}
+		for _, q := range qs {
+			about[q.ID] = q.Text
+		}
+	}
 	for _, t := range ts {
 		if !owns(t.Owners, userID) {
 			continue
 		}
-		rec := &Received{Released: r.Released(now, false), Reviews: []PeerReview{}}
+		if v.Received == nil {
+			v.Received = &Received{Released: r.Released(now, false), Reviews: []PeerReview{}}
+		}
+		rec := v.Received
 		reviews, err := s.marksOn(ctx, r.ID, t.ID, false)
 		if err != nil {
 			return v, err
@@ -242,29 +258,34 @@ func (s *Service) MyRoundOf(ctx context.Context, userID, roundID string) (MyRoun
 		for i, rv := range reviews {
 			totals[i] = rv.Total
 		}
-		rec.Count = len(reviews)
-		rec.Mark, rec.OutOf = r.Combined(totals)
-		if !rec.Released {
-			rec.Mark = 0
-		} else {
-			// Shuffled, so the order gives nobody away.
-			sort.SliceStable(reviews, func(i, j int) bool { return shuffleKey(t.ID, reviews[i].ID) < shuffleKey(t.ID, reviews[j].ID) })
-			for _, rv := range reviews {
-				rv.ID, rv.ReviewerID, rv.Excluded = "", "", false
-				if !r.ShowNames {
-					rv.Reviewer = ""
-				}
-				if !r.PerCriterion {
-					rv.Scores = nil
-				}
-				if !r.ShowComments {
-					rv.Comment = ""
-				}
-				rec.Reviews = append(rec.Reviews, rv)
-			}
+		rec.Count += len(reviews)
+		mark, outOf := r.Combined(totals)
+		if len(reviews) > 0 { // several answers: the sum of their marks
+			rec.Mark, rec.OutOf = round(rec.Mark+mark, 2), rec.OutOf+outOf
+		} else if rec.OutOf == 0 {
+			rec.OutOf = outOf
 		}
-		v.Received = rec
-		break
+		if !rec.Released {
+			continue
+		}
+		// Shuffled, so the order gives nobody away.
+		sort.SliceStable(reviews, func(i, j int) bool { return shuffleKey(t.ID, reviews[i].ID) < shuffleKey(t.ID, reviews[j].ID) })
+		for _, rv := range reviews {
+			rv.ID, rv.ReviewerID, rv.Excluded, rv.About = "", "", false, about[t.Question]
+			if !r.ShowNames {
+				rv.Reviewer = ""
+			}
+			if !r.PerCriterion {
+				rv.Scores = nil
+			}
+			if !r.ShowComments {
+				rv.Comment = ""
+			}
+			rec.Reviews = append(rec.Reviews, rv)
+		}
+	}
+	if v.Received != nil && !v.Received.Released {
+		v.Received.Mark = 0
 	}
 	return v, nil
 }
@@ -307,9 +328,24 @@ func (s *Service) MyTargetWork(ctx context.Context, userID, roundID, targetID st
 		return TargetWork{}, err
 	}
 	w := TargetWork{TargetID: it.ID, Label: it.Label, Answers: []PeerAnswer{}, Mine: it.Mine}
-	if f := s.peerWork[it.Kind]; f != nil {
-		if w.Answers, err = f(ctx, it.ID); err != nil {
-			return w, err
+	kind, source := it.Kind, it.ID
+	if kind == "answer" {
+		kind, source = sourceKind(r.Kind), it.Source
+	}
+	f := s.peerWork[kind]
+	if kind == "participant" {
+		f = s.pollWork
+	}
+	if f == nil {
+		return w, nil
+	}
+	answers, err := f(ctx, source)
+	if err != nil {
+		return w, err
+	}
+	for _, x := range answers {
+		if it.Kind != "answer" || x.QuestionID == it.Question {
+			w.Answers = append(w.Answers, x)
 		}
 	}
 	return w, nil
@@ -360,7 +396,7 @@ func (s *Service) ReviewTarget(ctx context.Context, userID, roundID, targetID st
 	if err != nil {
 		return err
 	}
-	return saveMark(ctx, s.pool, r.ID, userID, it.Kind, it.ID, clean, total, in.Comment)
+	return saveMark(ctx, s.pool, r.ID, userID, it.target, clean, total, in.Comment)
 }
 
 // PeerOwed is a round in which a student still has reviews to give.
@@ -378,7 +414,7 @@ type PeerOwed struct {
 func (s *Service) Owed(ctx context.Context, userID, classroomID string) ([]PeerOwed, error) {
 	out := []PeerOwed{}
 	rows, err := s.pool.Query(ctx, `SELECT r.id::text, c.name FROM grading.peer_rounds r JOIN content.classrooms c ON c.id = r.classroom_id AND c.archived_at IS NULL
-		WHERE ($1 = '' OR r.classroom_id::text = $1) AND r.kind <> 'presentation' AND r.form = 'work' AND jsonb_array_length(r.criteria) > 0
+		WHERE ($1 = '' OR r.classroom_id::text = $1) AND r.kind <> 'presentation' AND jsonb_array_length(r.criteria) > 0
 			AND (r.opens_at IS NULL OR r.opens_at <= now()) AND (r.closes_at IS NULL OR r.closes_at > now())
 			AND EXISTS (SELECT 1 FROM content.enrolments e WHERE e.classroom_id = r.classroom_id AND e.user_id = $2 AND e.status = 'active')
 		ORDER BY r.closes_at NULLS LAST, r.created_at`, classroomID, userID)

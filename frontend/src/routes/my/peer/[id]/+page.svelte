@@ -9,7 +9,7 @@
 	import AnswerView from '$lib/marking/AnswerView.svelte';
 	import MathText from '$lib/richtext/MathText.svelte';
 	import { peerMarkText } from '$lib/classpres/peer';
-	import { markPicks, windowLine, type MyRound, type TargetWork } from '$lib/peer/peer';
+	import { markPicks, pollAnswerText, windowLine, type MyRound, type TargetWork } from '$lib/peer/peer';
 	import type { Body, QType, Response } from '$lib/types';
 	import Icon from '$lib/ui/Icon.svelte';
 	import Skeleton from '$lib/ui/Skeleton.svelte';
@@ -98,6 +98,7 @@
 								<p class="m-0 small font-semibold"><span class="muted">{i + 1}.</span> <MathText text={a.question.text} /></p>
 								<div class="small">
 									{#if !a.response}<span class="muted">{tr("No answer")}</span>
+									{:else if (a.question as { poll?: boolean }).poll}<span class="whitespace-pre-wrap">{pollAnswerText(a.question.body, a.response)}</span>
 									{:else if fileOf(a)}<span>{fileOf(a)?.name}</span> <span class="muted">{tr("(a file: ask your teacher to see it)")}</span>
 									{:else}<AnswerView type={a.question.type as QType} body={a.question.body as Body} response={a.response as Response} files="" />{/if}
 								</div>
@@ -146,7 +147,7 @@
 				{:else}
 					<p class="m-0 text-xl font-semibold tabular">{peerMarkText(rec, 'average')}</p>
 					<ul class="m-0 p-0 list-none vstack gap-1 small">
-						{#each rec.reviews as rw, i (i)}<li>{rw.reviewer || tr("A classmate")} · {rw.total}{#if rw.scores && v.round.criteria.length > 1} <span class="muted">({Object.entries(rw.scores).map(([k, x]) => `${nameOf(k)} ${x}`).join(', ')})</span>{/if}{#if rw.comment} — “{rw.comment}”{/if}</li>{/each}
+						{#each rec.reviews as rw, i (i)}<li>{#if rw.about}<span class="muted">{rw.about}:</span> {/if}{rw.reviewer || tr("A classmate")} · {rw.total}{#if rw.scores && v.round.criteria.length > 1} <span class="muted">({Object.entries(rw.scores).map(([k, x]) => `${nameOf(k)} ${x}`).join(', ')})</span>{/if}{#if rw.comment} — “{rw.comment}”{/if}</li>{/each}
 					</ul>
 				{/if}
 			</section>

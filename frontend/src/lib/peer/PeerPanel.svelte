@@ -9,7 +9,7 @@
 	import { fromLocalInput, toLocalInput } from '../tutorial/tutorial';
 	import Icon from '../ui/Icon.svelte';
 	import { toast } from '../ui/toast.svelte';
-	import { blankRound, COUNTS, peerState, progressText, ROUND_RELEASES, roundProblem, windowLine, type PeerKind, type Round, type RoundView } from './peer';
+	import { blankRound, COUNTS, criteriaFor, peerState, progressText, ROUND_RELEASES, roundProblem, windowLine, type PeerForm, type PeerKind, type Round, type RoundView } from './peer';
 
 	let { kind, itemId }: { kind: PeerKind; itemId: string } = $props();
 	let v = $state<RoundView | null>(null);
@@ -18,7 +18,9 @@
 	let closes = $state('');
 	let busy = $state(false);
 	let open = $state('');
-	const url = $derived(`/api/teacher/peer-review/${kind}/${itemId}`);
+	let form = $state<PeerForm>('work');
+	const base = $derived(`/api/teacher/peer-review/${kind}/${itemId}`);
+	const url = $derived(`${base}?form=${form}`);
 
 	function take(x: RoundView) {
 		v = x;
@@ -30,6 +32,7 @@
 		take(await api.get<RoundView>(url));
 	}
 	$effect(() => {
+		void form;
 		if (itemId) load().catch(() => (v = null));
 	});
 
@@ -37,6 +40,7 @@
 		toast(e instanceof ApiError ? (Object.values(e.fields ?? {})[0] ?? e.message) : tr("That didn’t work. Try again."), 'error');
 	}
 	async function save(extra: Partial<Round> = {}, done = tr("Saved")) {
+		if (form === 'answers' && !r.questions.length) return toast(tr("Pick the questions to review"), 'error');
 		const next: Round = { ...r, ...extra, opens_at: fromLocalInput(opens) ?? null, closes_at: fromLocalInput(closes) ?? null, criteria: r.criteria.map((c) => ({ ...c, max: Number(c.max) || 0 })) };
 		const problem = roundProblem(next);
 		if (problem) return toast(problem, 'error');
@@ -54,7 +58,7 @@
 	async function reshare() {
 		busy = true;
 		try {
-			take(await api.post<RoundView>(url + '/allocate'));
+			take(await api.post<RoundView>(`${base}/allocate?form=${form}`));
 			toast(tr("Shared out again"));
 		} catch (e) {
 			fail(e);
@@ -74,6 +78,11 @@
 	const add = () => (r.criteria = [...r.criteria, { id: newCriterionId(r.criteria), name: r.criteria.length ? '' : tr("Quality"), max: 10 }]);
 	const drop = (id: string) => (r.criteria = r.criteria.filter((c) => c.id !== id));
 	const nameOf = (id: string) => r.criteria.find((c) => c.id === id)?.name ?? id;
+	function pick(id: string, on: boolean) {
+		r.questions = on ? [...r.questions, id] : r.questions.filter((x) => x !== id);
+		const q = v?.questions.find((x) => x.id === id);
+		if (on && q && !r.criteria.length) r.criteria = criteriaFor(q);
+	}
 	const phase = $derived(v ? peerState(v.round) : 'off');
 </script>
 
@@ -83,9 +92,23 @@
 		{#if v && v.round.id}<span class="badge badge-soft" class:badge-success={phase === 'open'}>{windowLine(v.round) || tr("Off")}</span>{/if}
 	</div>
 	<p class="m-0 small muted">{tr("Classmates mark each other’s work on your criteria, without seeing names. With no criteria, there’s no peer review.")}</p>
+	{#if kind !== 'offline'}
+		<div class="join" role="tablist" aria-label={tr("What classmates review")}>
+			<button class="btn btn-sm join-item" class:btn-primary={form === 'work'} role="tab" aria-selected={form === 'work'} onclick={() => (form = 'work')}>{tr("Whole work")}</button>
+			<button class="btn btn-sm join-item" class:btn-primary={form === 'answers'} role="tab" aria-selected={form === 'answers'} onclick={() => (form = 'answers')}>{tr("Single answers")}</button>
+		</div>
+	{/if}
 	{#if !v}
 		<p class="m-0 small muted">{tr("Loading…")}</p>
 	{:else}
+		{#if form === 'answers'}
+			<fieldset class="vstack gap-1">
+				<legend class="small font-semibold mb-1">{tr("Questions to review")}</legend>
+				{#each v.questions as q, i (q.id)}
+					<label class="flex items-start gap-2 small"><input type="checkbox" class="checkbox checkbox-sm mt-0.5" checked={r.questions.includes(q.id)} onchange={(e) => pick(q.id, e.currentTarget.checked)} /><span><span class="muted">Q{i + 1}.</span> {q.text}</span></label>
+				{:else}<p class="m-0 small muted">{tr("No questions.")}</p>{/each}
+			</fieldset>
+		{/if}
 		<div class="vstack gap-2">
 			{#each r.criteria as c, i (c.id)}
 				<div class="flex flex-wrap items-center gap-2">
@@ -98,10 +121,10 @@
 		</div>
 		{#if r.criteria.length}
 			<div class="grid gap-2 sm:grid-cols-2">
-				<label class="vstack gap-1 small">{tr("Each student reviews")}
+				<label class="vstack gap-1 small">{form === 'answers' ? tr("For each question, each student reviews") : tr("Each student reviews")}
 					<select class="select select-sm w-full" bind:value={r.reviews_each}>
-						{#each [1, 2, 3, 4, 5, 6, 8, 10] as n (n)}<option value={n}>{n === 1 ? tr("1 classmate’s work") : tr("{0} classmates’ work", [n])}</option>{/each}
-						<option value={0}>{tr("Every classmate’s work")}</option>
+						{#each [1, 2, 3, 4, 5, 6, 8, 10] as n (n)}<option value={n}>{form === 'answers' ? (n === 1 ? tr("1 classmate’s answer") : tr("{0} classmates’ answers", [n])) : n === 1 ? tr("1 classmate’s work") : tr("{0} classmates’ work", [n])}</option>{/each}
+						<option value={0}>{form === 'answers' ? tr("Every classmate’s answer") : tr("Every classmate’s work")}</option>
 					</select>
 				</label>
 				<label class="vstack gap-1 small">{tr("Who reviews")}
