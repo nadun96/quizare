@@ -374,7 +374,8 @@ func (s *Service) ScopedReport(ctx context.Context, teacherID, classroomID, scop
 			CASE WHEN i.kind = 'quiz' THEN (SELECT coalesce(se.settings->>'tries_count',
 					(SELECT l->>'tries_count' FROM jsonb_array_elements(se.snapshot->'layers') WITH ORDINALITY x (l, n) WHERE l ? 'tries_count' ORDER BY n DESC LIMIT 1),
 					se.snapshot->'base'->>'tries_count')
-				FROM live.sessions se WHERE se.quiz_id::text = i.id::text AND se.classroom_id = $1 ORDER BY se.created_at DESC LIMIT 1) END
+				FROM live.sessions se WHERE se.quiz_id::text = i.id::text AND se.classroom_id = $1 ORDER BY se.created_at DESC LIMIT 1)
+			WHEN i.kind = 'tutorial' THEN (SELECT tu.tries_count FROM tutorial.tutorials tu WHERE tu.id::text = i.id::text) END
 		FROM items i
 		LEFT JOIN grading.report_items ri ON ri.classroom_id = $1 AND ri.kind = i.kind AND ri.item_id = i.id
 		ORDER BY i.at, i.id`, classroomID)

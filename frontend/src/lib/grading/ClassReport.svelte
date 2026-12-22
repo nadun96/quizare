@@ -21,7 +21,7 @@
 	import ReportTh from './ReportTh.svelte';
 	import { bandOptions, inBand, matches, newView, numberSheet, shownNote, sortRows, type ViewCol } from './reportView';
 	import { DEFAULT_BANDS, toned, toneFor, type Bands } from './reportPdf';
-	import { averageRange, marksLine, reportSessions, rollup, showsAverages, showsTotals, type ColumnsBy, reportScopeOptions, scopedName, ATTENDANCE_SPAN, attendanceText, dateText, optionsOf, violationsText, classReportCSV, columns, DETAIL, draftFrom, draftProblem, draftWeightTotal, finalRange, GROUP_RULES, groupMarkText, groupSheets, groupsCSV, individualSheet, itemKey, KIND_LABEL, markText, markTone, memberNames, setAllPicks, pickWord, setupPayload, ungrouped, weightText, type ClassReport, type Draft, type GroupRow, type ReportStudent, type Unit } from './classReport';
+	import { averageRange, marksLine, reportSessions, rollup, showsAverages, showsTotals, type ColumnsBy, reportScopeOptions, scopedName, ATTENDANCE_SPAN, attendanceText, dateText, optionsOf, violationsText, classReportCSV, columns, DETAIL, draftFrom, draftProblem, draftWeightTotal, finalRange, GROUP_RULES, groupMarkText, groupSheets, groupsCSV, individualSheet, itemKey, KIND_LABEL, markText, markTone, memberNames, setAllPicks, pickWord, hasTries, setupPayload, ungrouped, weightText, type ClassReport, type Draft, type GroupRow, type ReportStudent, type Unit } from './classReport';
 
 	let { classroomId, classroomName = 'classroom', initialScope = 'all' }: { classroomId: string; classroomName?: string; initialScope?: string } = $props();
 	let rep = $state<ClassReport | null>(null);
@@ -226,7 +226,7 @@
 									<td><input class="checkbox checkbox-sm" type="checkbox" bind:checked={d.included} aria-label={tr("Include {0}", [it.title])} /></td>
 									<td class="min-w-48"><span class="font-semibold">{it.title}</span><br /><span class="text-xs muted">{KIND_LABEL[it.kind]}{#if it.topic}{' · '}{it.topic}{/if}</span></td>
 									<td>
-										{#if it.kind === 'quiz'}
+										{#if hasTries(it.kind)}
 											<select class="select select-sm w-32" bind:value={d.pick} aria-label={tr("Mark used for {0}", [it.title])}><option value="high">{tr("Highest")}</option><option value="low">{tr("Lowest")}</option><option value="average">{tr("Average")}</option><option value="latest">{tr("Latest")}</option></select>
 										{:else}<span class="small muted">{tr("One submission")}</span>{/if}
 									</td>
@@ -360,7 +360,7 @@
 							<th>{tr("No.")}</th>
 							<ReportTh bind:view={peopleView} cols={peopleCols} col="student" label={tr("Student")} />
 							{#each cols as it (itemKey(it))}
-								<ReportTh bind:view={peopleView} cols={peopleCols} col={itemKey(it)} label={it.title} class="min-w-32"><span class="font-normal text-xs muted normal-case">{weightText(it)}{#if it.kind === 'quiz'}{' · '}{pickWord(it.pick)}{/if}{#if options?.dates && it.date}<br />{dateText(it)}{/if}</span></ReportTh>
+								<ReportTh bind:view={peopleView} cols={peopleCols} col={itemKey(it)} label={it.title} class="min-w-32"><span class="font-normal text-xs muted normal-case">{weightText(it)}{#if hasTries(it.kind)}{' · '}{pickWord(it.pick)}{/if}{#if options?.dates && it.date}<br />{dateText(it)}{/if}</span></ReportTh>
 							{/each}
 							{#if averages}<ReportTh bind:view={peopleView} cols={peopleCols} col="average" label={tr("Average")} /><ReportTh bind:view={peopleView} cols={peopleCols} col="marks" label={tr("Total marks")} />{/if}
 							{#if totals}<ReportTh bind:view={peopleView} cols={peopleCols} col="total" label={tr("Total")} /><ReportTh bind:view={peopleView} cols={peopleCols} col="final" label={tr("Final")} />{/if}

@@ -1509,6 +1509,13 @@ paths:
       summary: Finish, from the last page once it's passed
       parameters: [{ $ref: '#/components/parameters/id' }]
       responses: { '200': { description: 'OK', content: { application/json: { schema: { $ref: '#/components/schemas/TutorialRun' } } } }, '409': { description: 'Not allowed now (`forward_only`, `checkpoint`, `answer_locked`, `tutorial_finished`, `tutorial_past_due`, `not_this_page`, `page_locked`)', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } } }
+  /api/tutorials/{id}/retry:
+    post:
+      operationId: postTutorialRetry
+      tags: [tutorials, student]
+      summary: Start a new try after finishing, while tries are left and it isn't past due (D-206). The earlier try and its answers are kept
+      parameters: [{ $ref: '#/components/parameters/id' }]
+      responses: { '200': { description: 'The new try, on its first page', content: { application/json: { schema: { $ref: '#/components/schemas/TutorialRun' } } } }, '404': { $ref: '#/components/responses/NotFound' }, '409': { description: '`not_finished`, `no_tries_left` or `tutorial_past_due`', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } } }
   /api/teacher/topics/{id}/presentations:
     get:
       operationId: getTeacherTopicPresentations
@@ -4218,6 +4225,8 @@ components:
         status: { type: string, enum: [draft, published] }
         allow_back: { type: boolean }
         lock_answers: { type: boolean }
+        tries: { type: integer, minimum: 0, maximum: 50, description: 'Tries a student may take; 0 = no limit (D-206). New tutorials take the course setting' }
+        tries_count: { type: string, enum: [highest, average, latest], description: 'Which try counts (D-206)' }
         feedback: { type: string, enum: [page, end, release] }
         released_at: { type: string, format: date-time }
         opens_at: { type: string, format: date-time }
@@ -4231,6 +4240,8 @@ components:
         description: { type: string }
         allow_back: { type: boolean }
         lock_answers: { type: boolean }
+        tries: { type: integer, minimum: 0, maximum: 50, description: 'Tries a student may take; 0 = no limit (D-206). New tutorials take the course setting' }
+        tries_count: { type: string, enum: [highest, average, latest], description: 'Which try counts (D-206)' }
         feedback: { type: string, enum: [page, end, release] }
         opens_at: { type: string, format: date-time }
         due_at: { type: string, format: date-time }
@@ -4354,6 +4365,10 @@ components:
       description: A student's state; marks, feedback and the score appear when the tutorial's feedback setting allows
       properties:
         tutorial: { type: object, description: 'id, title, description, allow_back, feedback, due_at, and the byline (D-107): teacher, classroom, topic, published_at' }
+        try: { type: integer, description: 'This try (D-206)' }
+        tries: { type: integer, description: 'Tries allowed; 0 = no limit' }
+        tries_count: { type: string, enum: [highest, average, latest] }
+        can_retry: { type: boolean, description: 'Finished, tries left and not past due: POST retry starts again' }
         current: { type: integer }
         reached: { type: integer }
         finished: { type: boolean }

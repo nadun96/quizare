@@ -105,8 +105,13 @@ export function draftFrom(r: ClassReport): Draft {
 }
 
 /** Sets every quiz to the highest or lowest mark; a tutorial has one submission. */
+/** Kinds a student may take more than once, so a counted try is chosen (D-204, D-206). */
+export function hasTries(kind: string): boolean {
+	return kind === 'quiz' || kind === 'tutorial';
+}
+
 export function setAllPicks(d: Draft, pick: Pick) {
-	for (const k of Object.keys(d.items)) if (k.startsWith('quiz:')) d.items[k].pick = pick;
+	for (const k of Object.keys(d.items)) if (hasTries(k.split(':')[0])) d.items[k].pick = pick;
 }
 
 /** What's counted in the total: the weights of the items in the report. */
@@ -304,7 +309,7 @@ export function classReportCSV(r: ClassReport, students: ReportStudent[] = r.stu
 	if (!cols.some(rolled)) rows.push(['Out of (marks)', '', ...per((it) => it.max_marks || '')]);
 	rows.push(['Weight', '', ...per((it) => it.weight)]);
 	if (o.dates) rows.push(['Date', '', ...per((it) => (it.date ? it.date.slice(0, 10) : ''))]);
-	rows.push(['Mark used', '', ...per((it) => (rolled(it) ? '' : it.kind === 'tutorial' ? 'only one' : pickWord(it.pick)))]);
+	rows.push(['Mark used', '', ...per((it) => (rolled(it) ? '' : hasTries(it.kind) ? pickWord(it.pick) : 'only one'))]);
 	return toCSV(numberCSV(rows, students.length));
 }
 

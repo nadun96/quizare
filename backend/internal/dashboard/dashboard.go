@@ -194,7 +194,7 @@ func (s *Service) student(ctx context.Context, uid, classroom string, out map[st
 		JOIN content.topics tp ON tp.id = t.topic_id JOIN content.modules m ON m.id = tp.module_id
 		JOIN content.classrooms c ON c.id = m.classroom_id AND c.archived_at IS NULL
 		JOIN content.enrolments e ON e.classroom_id = c.id AND e.user_id = $1 AND e.status = 'active'
-		LEFT JOIN tutorial.runs r ON r.tutorial_id = t.id AND r.user_id = $1
+		LEFT JOIN tutorial.runs r ON r.tutorial_id = t.id AND r.user_id = $1 AND r.superseded_at IS NULL
 		WHERE t.status = 'published' AND ($2 = '' OR c.id::text = $2)
 		UNION ALL
 		SELECT 'presentation', p.id, p.title, c.name, p.opens_at, p.due_at, v.id IS NOT NULL, v.finished_at IS NOT NULL
@@ -326,7 +326,7 @@ func (s *Service) teacher(ctx context.Context, uid string, out map[string][]Item
 	// in the last 30 days with students who haven't finished.
 	rows, err = s.pool.Query(ctx, `WITH mine AS (
 			SELECT 'tutorial' AS kind, t.id, t.title, c.id AS classroom_id, c.name AS classroom, t.opens_at, t.due_at,
-				(SELECT count(*) FROM tutorial.runs r WHERE r.tutorial_id = t.id AND r.finished_at IS NOT NULL) AS finished
+				(SELECT count(DISTINCT r.user_id) FROM tutorial.runs r WHERE r.tutorial_id = t.id AND r.finished_at IS NOT NULL) AS finished
 			FROM tutorial.tutorials t JOIN content.topics tp ON tp.id = t.topic_id JOIN content.modules m ON m.id = tp.module_id
 			JOIN content.classrooms c ON c.id = m.classroom_id AND c.archived_at IS NULL
 			WHERE content.teaches(c.id, $1) AND t.status = 'published'

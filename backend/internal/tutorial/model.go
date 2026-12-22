@@ -62,6 +62,9 @@ type Tutorial struct {
 	CreatedAt   time.Time  `json:"created_at"`
 	UpdatedAt   time.Time  `json:"updated_at"`
 	Pages       int        `json:"page_count"`
+	// Tries a student may take (0 = no limit) and which one counts (D-206).
+	Tries      int    `json:"tries"`
+	TriesCount string `json:"tries_count"`
 }
 
 // Block is one piece of a page's content.
@@ -296,5 +299,7 @@ type TutorialInput struct {
 	OpensAt     *time.Time `json:"opens_at"`
 	DueAt       *time.Time `json:"due_at"`
 	// ClearDates removes both dates.
-	ClearDates bool `json:"clear_dates"`
+	ClearDates bool    `json:"clear_dates"`
+	Tries      *int    `json:"tries"`       // 0 = no limit, at most 50 (D-206)
+	TriesCount *string `json:"tries_count"` // highest, average or latest
 }

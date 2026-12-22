@@ -22,6 +22,7 @@
 	import Skeleton from '$lib/ui/Skeleton.svelte';
 	import { toast } from '$lib/ui/toast.svelte';
 	import { count } from '$lib/words';
+	import { tryLine } from '$lib/tries';
 
 	const id = $derived(appPage.params.id ?? '');
 	let v = $state<RunView | null>(null);
@@ -107,6 +108,7 @@
 	const go = (to: number) => act(() => api.post<RunView>('/api/tutorials/' + id + '/go', { to }));
 	const read = (n: number) => act(() => api.get<RunView>(`/api/tutorials/${id}/pages/${n}`));
 	const finish = () => act(() => api.post<RunView>('/api/tutorials/' + id + '/finish'));
+	const again = () => act(() => api.post<RunView>('/api/tutorials/' + id + '/retry'));
 	async function check() {
 		if (!v?.page) return;
 		const responses = changed(v.page.questions, drafts);
@@ -170,6 +172,10 @@
 				<p class="alert alert-soft alert-success m-0"><Icon name="check-circle" size={18} />
 					{v.score ? tr("Finished. Your score: {0} out of {1}.", [v.score.score, v.score.max]) : v.tutorial.feedback === 'release' ? tr("Finished. Your teacher will release your marks.") : tr("Finished.")}
 					{#if v.score?.pending} {tr("{0} still waiting for your teacher.", [count(v.score.pending, 'answer')])}{/if}</p>
+				{#if tryLine(v.try ?? 1, v.tries ?? 1, v.tries_count)}<p class="small muted m-0">{tryLine(v.try ?? 1, v.tries ?? 1, v.tries_count)}</p>{/if}
+				{#if v.can_retry}<div><button class="btn btn-primary" disabled={busy} onclick={again}><Icon name="undo" size={16} />{tr("Start again")}</button></div>{/if}
+			{:else if (v.try ?? 1) > 1}
+				<p class="small muted m-0">{tryLine(v.try ?? 1, v.tries ?? 1, v.tries_count)}</p>
 			{/if}
 		</header>
 

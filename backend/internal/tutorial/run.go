@@ -29,6 +29,8 @@ var (
 	errFinished    = httpx.NewError(http.StatusConflict, "tutorial_finished", "you've finished this tutorial")
 	errPastDue     = httpx.NewError(http.StatusConflict, "tutorial_past_due", "this tutorial is past its due date: you can read it, but not answer")
 	errNotHere     = httpx.NewError(http.StatusConflict, "not_this_page", "answer the page you're on")
+	errNoTriesLeft = httpx.NewError(http.StatusConflict, "no_tries_left", "no tries left")
+	errNotFinished = httpx.NewError(http.StatusConflict, "not_finished", "finish this try first")
 	errPageLocked  = httpx.NewError(http.StatusConflict, "page_locked", "this page is locked because you left the app too often: ask your teacher to unlock it")
 )
 
@@ -62,6 +64,7 @@ type visit struct {
 type run struct {
 	t        Tutorial
 	id       string
+	try      int // which try this run is (D-206)
 	current  int
 	reached  int
 	finished *time.Time
@@ -134,12 +137,12 @@ func (r *run) passed(p Page) bool {
 
 func (s *Service) loadRun(ctx context.Context, t Tutorial, userID string, start bool) (*run, error) {
 	r := &run{t: t}
-	err := s.pool.QueryRow(ctx, `SELECT id, current, reached, finished_at FROM tutorial.runs WHERE tutorial_id=$1 AND user_id=$2`, t.ID, userID).
-		Scan(&r.id, &r.current, &r.reached, &r.finished)
+	err := s.pool.QueryRow(ctx, `SELECT id, try, current, reached, finished_at FROM tutorial.runs WHERE tutorial_id=$1 AND user_id=$2 AND superseded_at IS NULL`, t.ID, userID).
+		Scan(&r.id, &r.try, &r.current, &r.reached, &r.finished)
 	if errors.Is(err, pgx.ErrNoRows) && start {
 		err = s.pool.QueryRow(ctx, `INSERT INTO tutorial.runs(tutorial_id, user_id) VALUES ($1,$2)
-			ON CONFLICT (tutorial_id, user_id) DO UPDATE SET updated_at=now() RETURNING id, current, reached, finished_at`, t.ID, userID).
-			Scan(&r.id, &r.current, &r.reached, &r.finished)
+			ON CONFLICT (tutorial_id, user_id) WHERE superseded_at IS NULL DO UPDATE SET updated_at=now() RETURNING id, try, current, reached, finished_at`, t.ID, userID).
+			Scan(&r.id, &r.try, &r.current, &r.reached, &r.finished)
 	}
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, httpx.ErrNotFound
@@ -333,6 +336,25 @@ type RunView struct {
 	Page     *PageView       `json:"page,omitempty"`
 	Score    *Score          `json:"score,omitempty"`
 	Review   *grading.Review `json:"review,omitempty"` // D-140
+	// Tries (D-206): this try, how many are allowed (0 = no limit), which
+	// counts, and whether they may start again now.
+	Try        int    `json:"try"`
+	Tries      int    `json:"tries"`
+	TriesCount string `json:"tries_count"`
+	CanRetry   bool   `json:"can_retry"`
+}
+
+// retryProblem says why the student may not start again now, or nil.
+func (r *run) retryProblem(now time.Time) error {
+	switch {
+	case r.finished == nil:
+		return errNotFinished
+	case r.pastDue(now):
+		return errPastDue
+	case r.t.Tries > 0 && r.try >= r.t.Tries:
+		return errNoTriesLeft
+	}
+	return nil
 }
 
 func feedbackText(q quiz.Question, a answer) string {
@@ -404,6 +426,7 @@ func (s *Service) view(r *run, page int) RunView {
 	v.Tutorial.AllowBack, v.Tutorial.Feedback, v.Tutorial.DueAt = r.t.AllowBack, r.t.Feedback, r.t.DueAt
 	now := s.now()
 	v.Current, v.Reached, v.Finished, v.ReadOnly, v.PastDue = r.current, r.reached, r.finished != nil, r.readOnly(now), r.pastDue(now)
+	v.Try, v.Tries, v.TriesCount, v.CanRetry = r.try, r.t.Tries, r.t.TriesCount, r.retryProblem(now) == nil
 	v.Pages = make([]PageSummary, len(r.pages))
 	for i, p := range r.pages {
 		done := true
@@ -651,6 +674,37 @@ func (s *Service) Finish(ctx context.Context, userID, id string) (RunView, error
 	return s.view(r, r.current), nil
 }
 
+// Retry starts a new try after a finished one, while tries are left and it
+// isn't past due (D-206). The old run and its answers are kept.
+func (s *Service) Retry(ctx context.Context, userID, id string) (RunView, error) {
+	t, err := s.student(ctx, userID, id)
+	if err != nil {
+		return RunView{}, err
+	}
+	r, err := s.loadRun(ctx, t, userID, false)
+	if err != nil {
+		return RunView{}, err
+	}
+	if err := r.retryProblem(s.now()); err != nil {
+		return RunView{}, err
+	}
+	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx, `UPDATE tutorial.runs SET superseded_at=now() WHERE id=$1 AND superseded_at IS NULL`, r.id)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() == 0 {
+			return errNotFinished // someone else started it already
+		}
+		_, err = tx.Exec(ctx, `INSERT INTO tutorial.runs(tutorial_id, user_id, try) VALUES ($1,$2,$3)`, t.ID, userID, r.try+1)
+		return err
+	})
+	if err != nil {
+		return RunView{}, err
+	}
+	return s.Open(ctx, userID, id)
+}
+
 // MyTutorial is a published tutorial in a student's list.
 type MyTutorial struct {
 	ID          string     `json:"id"`
@@ -674,7 +728,7 @@ func (s *Service) Mine(ctx context.Context, userID string) ([]MyTutorial, error)
 		JOIN content.modules m ON m.id = tp.module_id
 		JOIN content.classrooms c ON c.id = m.classroom_id AND c.archived_at IS NULL
 		JOIN content.enrolments e ON e.classroom_id = c.id AND e.user_id = $1 AND e.status = 'active'
-		LEFT JOIN tutorial.runs r ON r.tutorial_id = t.id AND r.user_id = $1
+		LEFT JOIN tutorial.runs r ON r.tutorial_id = t.id AND r.user_id = $1 AND r.superseded_at IS NULL
 		WHERE t.status = 'published'
 		ORDER BY (r.finished_at IS NOT NULL), t.due_at NULLS LAST, t.published_at DESC LIMIT 200`, userID)
 	if err != nil {

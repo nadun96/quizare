@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { averageRange, reportSessions, rollup, type ReportMark, classReportCSV, markTone, draftFrom, draftProblem, draftWeightTotal, finalRange, groupSheets, groupsCSV, groupsProblem, individualSheet, reviewParts, setAllPicks, pickWord, setupPayload, splitIntoGroups, toMinutes, ungrouped, weightText, type ClassReport, type ReportItem } from './classReport';
+import { averageRange, reportSessions, rollup, type ReportMark, classReportCSV, markTone, draftFrom, draftProblem, draftWeightTotal, finalRange, groupSheets, groupsCSV, groupsProblem, individualSheet, reviewParts, setAllPicks, pickWord, hasTries, setupPayload, splitIntoGroups, toMinutes, ungrouped, weightText, type ClassReport, type ReportItem } from './classReport';
 
 const item = (more: Partial<ReportItem>): ReportItem => ({ group_rule: 'average', kind: 'quiz', id: 'q1', title: 'Cells', topic: 'T', module: 'M', included: true, weight: 0.2, pick: 'high', detail: '', review_minutes: 0, taken: 1, avg: 80, high: 80, low: 80, max_marks: 10, ...more });
 const report = (): ClassReport => ({
@@ -33,12 +33,13 @@ describe('the class report (D-140)', () => {
 		expect(p.exceptions[0]).toEqual({ kind: 'quiz', id: 'q1', user_id: 'u1', detail: '', review_minutes: 90 });
 	});
 
-	it('sets highest or lowest on every quiz at once, and leaves tutorials', () => {
+	it('sets the counted try on every quiz and tutorial at once (D-206)', () => {
 		const d = draftFrom(report());
 		setAllPicks(d, 'low');
 		expect(d.items['quiz:q1'].pick).toBe('low');
 		expect(d.items['quiz:q2'].pick).toBe('low');
-		expect(d.items['tutorial:t1'].pick).toBe('high');
+		expect(d.items['tutorial:t1'].pick).toBe('low');
+		expect(hasTries('tutorial') && hasTries('quiz') && !hasTries('poll')).toBe(true);
 	});
 
 	it('totals only the weights of items in the report', () => {
