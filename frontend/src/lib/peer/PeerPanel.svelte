@@ -10,7 +10,7 @@
 	import { fromLocalInput, toLocalInput } from '../tutorial/tutorial';
 	import Icon from '../ui/Icon.svelte';
 	import { toast } from '../ui/toast.svelte';
-	import { blankRound, blendText, COUNTS, criteriaFor, formsFor, peerState, progressText, ROUND_RELEASES, roundProblem, windowLine, type PeerForm, type PeerKind, type Round, type RoundView } from './peer';
+	import { blankRound, blendText, COUNTS, criteriaFor, formsFor, peerState, progressText, ROUND_RELEASES, roundInput, roundProblem, windowLine, type PeerForm, type PeerKind, type Round, type RoundView } from './peer';
 
 	let { kind, itemId, group = false }: { kind: PeerKind; itemId: string; group?: boolean } = $props();
 	const forms = $derived(formsFor(kind, group));
@@ -52,7 +52,7 @@
 		if (problem) return toast(problem, 'error');
 		busy = true;
 		try {
-			await api.put<Round>(url, { ...next, reviews_each: contrib ? 0 : Number(next.reviews_each) || 0, blend_weight: Number(next.blend_weight) || 0, factor_min: Number(next.factor_min), factor_max: Number(next.factor_max) });
+			await api.put<Round>(url, roundInput(next, form));
 			toast(done);
 			await load();
 		} catch (e) {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { blankRound, markPicks, peerState, progressText, roundProblem, windowLine, type Round } from './peer';
+import { blankRound, roundInput, markPicks, peerState, progressText, roundProblem, windowLine, type Round } from './peer';
 
 const now = new Date('2026-12-22T10:00:00');
 const at = (h: number) => new Date(now.getTime() + h * 3600_000).toISOString();
@@ -75,5 +75,19 @@ describe('contribution and blend (D-209)', () => {
 		expect(blendText({ form: 'work', counts: 'blend', blend_weight: 0.3, factor_min: 0.5, factor_max: 1.5 })).toBe('The mark counts 70% yours and 30% classmates’');
 		expect(blendText({ form: 'contribution', counts: 'blend', blend_weight: 0, factor_min: 0.5, factor_max: 1.5 })).toMatch(/×0.5 and ×1.5/);
 		expect(blendText({ form: 'work', counts: 'separate', blend_weight: 0, factor_min: 0.5, factor_max: 1.5 })).toBe('');
+	});
+});
+
+describe('roundInput (the body of PUT peer-review)', () => {
+	it('sends only what the teacher sets, as numbers', () => {
+		const r = round({ id: 'r1', title: 'T', allocated_at: 'x', reviews_each: '2' as unknown as number, blend_weight: '0.3' as unknown as number, factor_min: '0.5' as unknown as number, factor_max: 1.5 });
+		const body = roundInput(r, 'work');
+		expect(Object.keys(body).sort()).toEqual(['blend_weight', 'closes_at', 'combine', 'counts', 'criteria', 'factor_max', 'factor_min', 'opens_at', 'per_criterion', 'questions', 'release', 'released_at', 'reviewers', 'reviews_each', 'self_rating', 'show_comments', 'show_names']);
+		expect(body.reviews_each).toBe(2);
+		expect(body.blend_weight).toBe(0.3);
+		expect(body.factor_min).toBe(0.5);
+	});
+	it('shares nothing out for contribution', () => {
+		expect(roundInput(round({ reviews_each: 3 }), 'contribution').reviews_each).toBe(0);
 	});
 });

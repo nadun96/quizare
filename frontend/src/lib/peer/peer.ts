@@ -103,6 +103,29 @@ export function windowLine(r: Dates, now = new Date()): string {
 	return r.closes_at ? tr("Open until {0}", [when(r.closes_at)]) : tr("Open, no closing time");
 }
 
+/** The body of PUT /api/teacher/peer-review: only what the teacher sets, numbers as numbers. */
+export function roundInput(r: Round, form: PeerForm) {
+	return {
+		criteria: r.criteria.map((c) => ({ ...c, max: Number(c.max) || 0 })),
+		combine: r.combine,
+		show_names: r.show_names,
+		per_criterion: r.per_criterion,
+		show_comments: r.show_comments,
+		release: r.release,
+		released_at: r.released_at,
+		reviews_each: form === 'contribution' ? 0 : Number(r.reviews_each) || 0,
+		reviewers: r.reviewers,
+		opens_at: r.opens_at,
+		closes_at: r.closes_at,
+		counts: r.counts,
+		questions: r.questions,
+		blend_weight: Number(r.blend_weight) || 0,
+		self_rating: r.self_rating,
+		factor_min: Number(r.factor_min),
+		factor_max: Number(r.factor_max)
+	};
+}
+
 /** What is wrong with the settings, or ''. */
 export function roundProblem(r: Round): string {
 	if (r.criteria.some((c) => !c.name.trim())) return tr("Give every criterion a name");
