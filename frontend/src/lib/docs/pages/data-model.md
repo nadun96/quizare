@@ -69,6 +69,12 @@ Migrations live in `backend/migrations/NNNN_*.sql` and are embedded into the bin
 | `0073_gradebook_kinds.sql` | The Results tab weights every marked kind (D-177): `grading.weights` accepts `poll`, `presentation` and `peer` |
 | `0084_identity.sql` | Username, alias and avatar (D-201): `username` (unique; a trigger gives one to every new account), `alias` and `figure` on `auth.users`; live links of a quiz session may show aliases |
 | `0085_group_figure.sql` | Group avatars (D-203): `figure` on `content.categories`, an emoji shown on the group's colour; polls and quiz teams made from a course group read it from there |
+| `0086_tries_count.sql` | Which try counts (D-204): `grading.report_items.pick` may also be `average` or `latest`; with no saved pick the report follows the quiz's `tries_count` setting |
+| `0087_self_paced.sql` | Self-paced questionnaires (D-205): `opens_at` and `closes_at` on `live.sessions`; a session with `closes_at` is self-paced and ends at that time |
+| `0088_tutorial_tries.sql` | Tutorial tries (D-206): `tries` and `tries_count` on `tutorial.tutorials`; `try` and `superseded_at` on `tutorial.runs`, unique per try, one current run per student |
+| `0089_peer_engine.sql` | Peer engine (D-207): `grading.peer_rounds` (an activity's review: criteria, reviews each, who reviews, dates, combine, what students see, how it counts), `grading.peer_allocations` (who reviews what) and `grading.peer_marks` (each review, which the teacher can leave out); function `grading.peer_owners`; D-174's `peer_configs`/`peer_scores` moved in and dropped |
+| `0090_peer_answers.sql` | Answer review (D-208): `questions` on `grading.peer_rounds`, kind `poll`; `source_id` and `question_id` on `grading.peer_allocations` with target kinds `participant` and `answer`; `peer_owners` and the delete triggers cover them |
+| `0091_peer_contribution.sql` | Contribution and blend (D-209): `self_rating`, `factor_min` (0 to 1, default 0.5) and `factor_max` (1 to 5, default 1.5) on `grading.peer_rounds`; form `contribution` and counts `blend` |
 | `0083_presenter_notes.sql` | Presenter notes (D-200): `presentation.notes`, one for each slide number |
 | `0082_local_ai_teachers.sql` | The school's AI server for chosen teachers (D-194): `llm.local.selected_only` and `llm.local_teachers` |
 | `0081_group_purposes.sql` | Groups under purposes (D-192): `content.group_sets.forming` may be `manual`, `content.group_set_topics` (a purpose attached to topics), and group names unique within a purpose instead of the whole classroom |

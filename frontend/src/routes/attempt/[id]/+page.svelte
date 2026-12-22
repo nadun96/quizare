@@ -24,6 +24,7 @@
 	import { flyIn, scaleIn } from '$lib/ui/motion';
 	import { prefs } from '$lib/ui/prefs.svelte';
 	import GroupBadge from '$lib/classroom/GroupBadge.svelte';
+	import { tryLine } from '$lib/tries';
 
 	const id = $derived(page.params.id ?? '');
 	let st = $state<StudentState | null>(null);
@@ -403,7 +404,7 @@
 				<div class="state-icon bg-success/15 text-success" in:scaleIn={{ start: 0.5, duration: 350 }}><Icon name="check" size={34} /></div>
 				<h1>{tr("Submitted")}</h1>
 				<p class="lead">{tr("Your answers are in. Results appear when your teacher releases them.")}</p>
-				{#if (st.tries ?? 1) > 1}<p class="small muted m-0">{tr("Try {0} of {1}. Your best try counts.", [st.try, st.tries])}</p>{/if}
+				{#if tryLine(st.try ?? 1, st.tries ?? 1, st.tries_count)}<p class="small muted m-0">{tryLine(st.try ?? 1, st.tries ?? 1, st.tries_count)}</p>{/if}
 				<div class="flex flex-wrap justify-center gap-2">
 					{#if st.can_retry}<button class="btn btn-primary" disabled={retrying} onclick={retry}><Icon name="undo" size={16} />{tr("Try again from the start")}</button>{/if}
 					<a class="btn" class:btn-primary={!st.can_retry} href="/my">{tr("My quizzes")}</a>

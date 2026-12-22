@@ -9,6 +9,11 @@ describe('a poll as an exam (D-181)', () => {
 		expect(examSettings(PRESETS.strict)).not.toHaveProperty('allowed_warnings');
 		expect(examSettings({ ...PRESETS.standard, warnings: 0, minutes: 1.5 })).toMatchObject({ allowed_warnings: 1, quiz_time_limit_sec: 90 });
 	});
+	it('allows unlimited tries (D-204)', () => {
+		expect(examSettings({ ...PRESETS.relaxed, tries: 0 }).tries).toBe(0);
+		expect(examSettings({ ...PRESETS.relaxed, tries: 80 }).tries).toBe(50);
+		expect(examSettings({ ...PRESETS.relaxed, tries: Number.NaN }).tries).toBe(1);
+	});
 	it('knows when a preset was changed', () => {
 		expect(presetOf({ ...PRESETS.relaxed })).toBe('relaxed');
 		expect(presetOf({ ...PRESETS.relaxed, tries: 2 })).toBeNull();

@@ -92,7 +92,7 @@ func (s *Service) Progress(ctx context.Context, teacherID, id string) (Progress,
 		FROM tutorial.runs r LEFT JOIN tutorial.answers a ON a.run_id = r.id
 		LEFT JOIN LATERAL (SELECT sum(seconds)::int AS seconds, sum(leaves)::int AS leaves, count(locked_at)::int AS locked
 			FROM tutorial.visits WHERE run_id = r.id) v ON true
-		WHERE r.tutorial_id=$1 GROUP BY r.id, v.seconds, v.leaves, v.locked`, id)
+		WHERE r.tutorial_id=$1 AND r.superseded_at IS NULL GROUP BY r.id, v.seconds, v.leaves, v.locked`, id)
 	if err != nil {
 		return Progress{}, err
 	}

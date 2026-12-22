@@ -113,7 +113,8 @@ export type StudentState = {
 	invalid_reason?: string;
 	/** Retries (D-131): this try, the tries allowed, whether the student may start again, and the newer try that replaced this one. */
 	try?: number;
-	tries?: number;
+	tries?: number; // 0: no limit (D-204)
+	tries_count?: string;
 	can_retry?: boolean;
 	next_attempt_id?: string;
 };
@@ -141,7 +142,7 @@ export type Quiz = {
 export type PoolRule = { source: 'quiz' | 'bank' | 'class'; category: string; count: number };
 export type PoolCount = { category: string; count: number; marks: number };
 export type PoolInfo = { pools: PoolRule[]; quiz: PoolCount[]; bank: PoolCount[]; bank_id: string; class: PoolCount[]; class_pool_id: string };
-export type Session = { id: string; quiz_id: string; classroom_id?: string; title: string; join_code: string; join_url: string; status: string; settings: Overrides; extension_sec: number; created_at: string; results_released_at?: string; started_at?: string };
+export type Session = { id: string; quiz_id: string; classroom_id?: string; title: string; join_code: string; join_url: string; status: string; settings: Overrides; extension_sec: number; created_at: string; results_released_at?: string; started_at?: string; opens_at?: string; closes_at?: string };
 export type DashboardRow = {
 	/** Which try this is (D-131). */
 	try?: number;

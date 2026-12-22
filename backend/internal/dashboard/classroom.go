@@ -40,14 +40,15 @@ type Done struct {
 	At     *time.Time `json:"at,omitempty"`
 	Status string     `json:"status"` // submitted, invalidated, finished
 	// The mark, once the student may see it.
-	Released bool     `json:"released"`
-	Score    *float64 `json:"score,omitempty"`
-	Max      *float64 `json:"max,omitempty"`
-	Pct      *float64 `json:"pct,omitempty"`
-	Passed   *bool    `json:"passed,omitempty"`
-	Pending  bool     `json:"pending,omitempty"` // still being marked
-	Tries    int      `json:"tries,omitempty"`   // of a quiz, when more than one
-	Href     string   `json:"href,omitempty"`
+	Released   bool     `json:"released"`
+	Score      *float64 `json:"score,omitempty"`
+	Max        *float64 `json:"max,omitempty"`
+	Pct        *float64 `json:"pct,omitempty"`
+	Passed     *bool    `json:"passed,omitempty"`
+	Pending    bool     `json:"pending,omitempty"`     // still being marked
+	Tries      int      `json:"tries,omitempty"`       // of a quiz, when more than one
+	TriesCount string   `json:"tries_count,omitempty"` // average or latest; empty: the best try (D-204)
+	Href       string   `json:"href,omitempty"`
 	// Where it sits, for results by topic and module (D-185); empty outside them.
 	TopicID  string `json:"topic_id,omitempty"`
 	Topic    string `json:"topic,omitempty"`
@@ -205,12 +206,26 @@ func (s *Service) completedQuizzes(ctx context.Context, userID, classroomID stri
 			WHERE o.id::text = $1`, q.AttemptID).Scan(&d.Tries); err != nil {
 			return err
 		}
+		if d.Tries > 1 {
+			if err := s.pool.QueryRow(ctx, `SELECT coalesce(se.settings->>'tries_count',
+					(SELECT l->>'tries_count' FROM jsonb_array_elements(se.snapshot->'layers') WITH ORDINALITY x (l, n) WHERE l ? 'tries_count' ORDER BY n DESC LIMIT 1),
+					se.snapshot->'base'->>'tries_count', '')
+				FROM live.attempts o JOIN live.sessions se ON se.id = o.session_id WHERE o.id::text = $1`, q.AttemptID).Scan(&d.TriesCount); err != nil {
+				return err
+			}
+			if d.TriesCount == "highest" {
+				d.TriesCount = ""
+			}
+		}
 		if q.Released {
 			d.Href = "/my/results/" + q.AttemptID
 			var score, max, pct float64
 			var passed, complete bool
 			err := s.pool.QueryRow(ctx, `SELECT score::float8, max_score::float8, pct::float8, passed, complete FROM eval.results WHERE attempt_id::text = $1`, q.AttemptID).
 				Scan(&score, &max, &pct, &passed, &complete)
+			if err == nil && d.TriesCount != "" {
+				err = s.countedTries(ctx, q.AttemptID, d.TriesCount, &score, &max, &pct, &passed, &complete)
+			}
 			switch {
 			case errors.Is(err, pgx.ErrNoRows) || (err == nil && !complete):
 				d.Pending = true
@@ -225,19 +240,33 @@ func (s *Service) completedQuizzes(ctx context.Context, userID, classroomID stri
 	return nil
 }
 
+// countedTries replaces the best try's mark with the average of the marked
+// tries, or the latest try's mark, when the teacher chose so (D-204).
+func (s *Service) countedTries(ctx context.Context, attemptID, count string, score, max, pct *float64, passed, complete *bool) error {
+	var q string
+	if count == "average" {
+		q = `SELECT avg(r.score)::float8, max(r.max_score)::float8, avg(r.pct)::float8, avg(r.pct) >= max(r.pass_mark_pct), true
+			FROM live.attempts o JOIN live.attempts a ON a.session_id = o.session_id AND a.user_id = o.user_id
+			JOIN eval.results r ON r.attempt_id = a.id AND r.complete WHERE o.id::text = $1 HAVING count(*) > 0`
+	} else {
+		q = `SELECT r.score::float8, r.max_score::float8, r.pct::float8, r.passed, r.complete
+			FROM live.attempts o JOIN live.attempts a ON a.session_id = o.session_id AND a.user_id = o.user_id
+			JOIN eval.results r ON r.attempt_id = a.id WHERE o.id::text = $1 ORDER BY coalesce(a.submitted_at, a.created_at) DESC LIMIT 1`
+	}
+	err := s.pool.QueryRow(ctx, q, attemptID).Scan(score, max, pct, passed, complete)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil // no marked try yet: keep the shown one
+	}
+	return err
+}
+
 // completedLessons adds finished tutorials and presentations. A tutorial's
 // score shows unless the teacher releases marks and hasn't yet.
 func (s *Service) completedLessons(ctx context.Context, userID, classroomID string, w *ClassroomWork) error {
-	rows, err := s.pool.Query(ctx, `SELECT 'tutorial', t.id::text, t.title, r.finished_at,
-			t.feedback <> 'release' OR t.released_at IS NOT NULL,
-			coalesce((SELECT sum(a.score) FROM tutorial.answers a WHERE a.run_id = r.id), 0)::float8,
-			coalesce((SELECT sum(x.marks) FROM quiz.questions x WHERE x.quiz_id = t.quiz_id), 0)::float8,
-			EXISTS (SELECT 1 FROM tutorial.answers a WHERE a.run_id = r.id AND a.status = 'pending')
-		FROM tutorial.runs r JOIN tutorial.tutorials t ON t.id = r.tutorial_id
-		JOIN content.topics tp ON tp.id = t.topic_id JOIN content.modules m ON m.id = tp.module_id
-		WHERE r.user_id = $1 AND m.classroom_id::text = $2 AND r.finished_at IS NOT NULL
-		UNION ALL
-		SELECT 'presentation', p.id::text, p.title, v.finished_at, false, 0, 0, false
+	if err := s.completedTutorials(ctx, userID, classroomID, w); err != nil {
+		return err
+	}
+	rows, err := s.pool.Query(ctx, `SELECT p.id::text, p.title, v.finished_at
 		FROM presentation.viewers v JOIN presentation.presentations p ON p.id = v.presentation_id
 		JOIN content.topics tp ON tp.id = p.topic_id JOIN content.modules m ON m.id = tp.module_id
 		WHERE v.user_id = $1 AND m.classroom_id::text = $2 AND v.finished_at IS NOT NULL
@@ -246,30 +275,125 @@ func (s *Service) completedLessons(ctx context.Context, userID, classroomID stri
 		return err
 	}
 	return each(rows, func(r pgx.Rows) error {
-		d := Done{Status: "finished"}
+		d := Done{Kind: "presentation", Status: "finished"}
 		var at time.Time
-		var score, max float64
-		var pending bool
-		if err := r.Scan(&d.Kind, &d.ID, &d.Title, &at, &d.Released, &score, &max, &pending); err != nil {
+		if err := r.Scan(&d.ID, &d.Title, &at); err != nil {
 			return err
 		}
-		d.At = &at
-		if d.Kind == "tutorial" {
-			d.Href = "/learn/" + d.ID
-			if d.Released && max > 0 {
-				if pending {
-					d.Pending = true
-				} else {
-					pct := float64(int64(score/max*1000+0.5)) / 10
-					d.Score, d.Max, d.Pct = &score, &max, &pct
-				}
-			}
-		} else {
-			d.Href = "/slides/" + d.ID
-		}
+		d.At, d.Href = &at, "/slides/"+d.ID
 		w.Completed = append(w.Completed, d)
 		return nil
 	})
+}
+
+// tutorialTry is one finished run of a tutorial.
+type tutorialTry struct {
+	score   float64
+	pending bool
+	at      time.Time
+}
+
+// countedTry is the mark that counts over a student's finished tries
+// (D-206): the highest, the average or the latest. Tries still being marked
+// count only when nothing else is marked; then the result is pending.
+func countedTry(tries []tutorialTry, count string) (score float64, at time.Time, pending bool) {
+	var marked []tutorialTry
+	for _, t := range tries {
+		if t.at.After(at) {
+			at = t.at
+		}
+		if !t.pending {
+			marked = append(marked, t)
+		}
+	}
+	if count == "latest" {
+		for _, t := range tries {
+			if t.at.Equal(at) {
+				return t.score, at, t.pending
+			}
+		}
+	}
+	if len(marked) == 0 {
+		return 0, at, true
+	}
+	if count == "average" {
+		for _, t := range marked {
+			score += t.score
+		}
+		return score / float64(len(marked)), at, false
+	}
+	for _, t := range marked {
+		score = max(score, t.score)
+	}
+	return score, at, false
+}
+
+// completedTutorials adds each finished tutorial once, with the mark that
+// counts over the student's tries. The mark shows unless the teacher releases
+// marks and hasn't yet.
+func (s *Service) completedTutorials(ctx context.Context, userID, classroomID string, w *ClassroomWork) error {
+	rows, err := s.pool.Query(ctx, `SELECT t.id::text, t.title, r.finished_at, t.feedback <> 'release' OR t.released_at IS NOT NULL,
+			coalesce((SELECT sum(a.score) FROM tutorial.answers a WHERE a.run_id = r.id), 0)::float8,
+			coalesce((SELECT sum(x.marks) FROM quiz.questions x WHERE x.quiz_id = t.quiz_id), 0)::float8,
+			EXISTS (SELECT 1 FROM tutorial.answers a WHERE a.run_id = r.id AND a.status = 'pending'), t.tries_count
+		FROM tutorial.runs r JOIN tutorial.tutorials t ON t.id = r.tutorial_id
+		JOIN content.topics tp ON tp.id = t.topic_id JOIN content.modules m ON m.id = tp.module_id
+		WHERE r.user_id = $1 AND m.classroom_id::text = $2 AND r.finished_at IS NOT NULL
+		ORDER BY t.id, r.try LIMIT 2000`, userID, classroomID)
+	if err != nil {
+		return err
+	}
+	type acc struct {
+		d     Done
+		max   float64
+		count string
+		tries []tutorialTry
+	}
+	var order []string
+	byID := map[string]*acc{}
+	if err := each(rows, func(r pgx.Rows) error {
+		var d Done
+		var x tutorialTry
+		var mx float64
+		var count string
+		if err := r.Scan(&d.ID, &d.Title, &x.at, &d.Released, &x.score, &mx, &x.pending, &count); err != nil {
+			return err
+		}
+		a := byID[d.ID]
+		if a == nil {
+			d.Kind, d.Status, d.Href = "tutorial", "finished", "/learn/"+d.ID
+			a = &acc{d: d, max: mx, count: count}
+			byID[d.ID] = a
+			order = append(order, d.ID)
+		}
+		a.tries = append(a.tries, x)
+		return nil
+	}); err != nil {
+		return err
+	}
+	for _, id := range order {
+		a := byID[id]
+		d := a.d
+		score, at, pending := countedTry(a.tries, a.count)
+		d.At = &at
+		if n := len(a.tries); n > 1 {
+			d.Tries = n
+			if a.count != "highest" {
+				d.TriesCount = a.count
+			}
+		}
+		if d.Released && a.max > 0 {
+			if pending {
+				d.Pending = true
+			} else {
+				mx := a.max
+				pct := float64(int64(score/mx*1000+0.5)) / 10
+				d.Score, d.Max, d.Pct = &score, &mx, &pct
+			}
+		}
+		w.Completed = append(w.Completed, d)
+	}
+	return nil
 }
 
 // offline adds offline assignments (D-159): ones still to come are due by

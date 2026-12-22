@@ -68,12 +68,12 @@ var (
 )
 
 const tutorialCols = `t.id, t.teacher_id, t.topic_id, t.quiz_id, t.title, t.description, t.status, t.allow_back, t.lock_answers, t.feedback,
-	t.released_at, t.opens_at, t.due_at, t.published_at, t.created_at, t.updated_at, (SELECT count(*) FROM tutorial.pages p WHERE p.tutorial_id=t.id)`
+	t.released_at, t.opens_at, t.due_at, t.published_at, t.created_at, t.updated_at, (SELECT count(*) FROM tutorial.pages p WHERE p.tutorial_id=t.id), t.tries, t.tries_count`
 
 func scanTutorial(r pgx.Row) (Tutorial, error) {
 	var t Tutorial
 	err := r.Scan(&t.ID, &t.TeacherID, &t.TopicID, &t.QuizID, &t.Title, &t.Description, &t.Status, &t.AllowBack, &t.LockAnswers, &t.Feedback,
-		&t.ReleasedAt, &t.OpensAt, &t.DueAt, &t.PublishedAt, &t.CreatedAt, &t.UpdatedAt, &t.Pages)
+		&t.ReleasedAt, &t.OpensAt, &t.DueAt, &t.PublishedAt, &t.CreatedAt, &t.UpdatedAt, &t.Pages, &t.Tries, &t.TriesCount)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return t, httpx.ErrNotFound
 	}
@@ -104,7 +104,13 @@ func (s *Service) Create(ctx context.Context, teacherID, topicID string, in Tuto
 	}
 	var id string
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		if err := tx.QueryRow(ctx, `INSERT INTO tutorial.tutorials(topic_id, teacher_id, quiz_id, title, description) VALUES ($1,$2,$3,$4,$5) RETURNING id`,
+		// Tries default from the course's settings (D-206).
+		if err := tx.QueryRow(ctx, `INSERT INTO tutorial.tutorials(topic_id, teacher_id, quiz_id, title, description, tries, tries_count)
+			SELECT $1,$2,$3,$4,$5,
+				CASE WHEN c.settings->>'tries' ~ '^[0-9]+$' AND (c.settings->>'tries')::int BETWEEN 0 AND 50 THEN (c.settings->>'tries')::int ELSE 1 END,
+				CASE WHEN c.settings->>'tries_count' IN ('highest', 'average', 'latest') THEN c.settings->>'tries_count' ELSE 'highest' END
+			FROM content.topics tp JOIN content.modules m ON m.id = tp.module_id JOIN content.classrooms c ON c.id = m.classroom_id
+			WHERE tp.id = $1 RETURNING id`,
 			topicID, teacherID, q.ID, title, desc).Scan(&id); err != nil {
 			return err
 		}
@@ -167,6 +173,18 @@ func (s *Service) Update(ctx context.Context, teacherID, id string, in TutorialI
 	if in.ClearDates {
 		t.OpensAt, t.DueAt = nil, nil
 	}
+	if in.Tries != nil {
+		t.Tries = *in.Tries
+		if t.Tries < 0 || t.Tries > 50 {
+			f["tries"] = "0 (no limit) to 50"
+		}
+	}
+	if in.TriesCount != nil {
+		t.TriesCount = *in.TriesCount
+		if t.TriesCount != "highest" && t.TriesCount != "average" && t.TriesCount != "latest" {
+			f["tries_count"] = "choose highest, average or latest"
+		}
+	}
 	if in.OpensAt != nil {
 		t.OpensAt = in.OpensAt
 	}
@@ -188,8 +206,8 @@ func (s *Service) Update(ctx context.Context, teacherID, id string, in TutorialI
 			return t, errFeedbackX
 		}
 	}
-	_, err = s.pool.Exec(ctx, `UPDATE tutorial.tutorials SET title=$2, description=$3, allow_back=$4, lock_answers=$5, feedback=$6, opens_at=$7, due_at=$8, updated_at=now() WHERE id=$1`,
-		id, t.Title, t.Description, t.AllowBack, t.LockAnswers, t.Feedback, t.OpensAt, t.DueAt)
+	_, err = s.pool.Exec(ctx, `UPDATE tutorial.tutorials SET title=$2, description=$3, allow_back=$4, lock_answers=$5, feedback=$6, opens_at=$7, due_at=$8, tries=$9, tries_count=$10, updated_at=now() WHERE id=$1`,
+		id, t.Title, t.Description, t.AllowBack, t.LockAnswers, t.Feedback, t.OpensAt, t.DueAt, t.Tries, t.TriesCount)
 	if err != nil {
 		return t, err
 	}

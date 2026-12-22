@@ -5,7 +5,7 @@ import { i18n, t, type Key } from '../i18n/i18n.svelte';
 
 export type ListName = 'live' | 'upcoming' | 'overdue' | 'pending';
 export type Item = {
-	kind: 'quiz' | 'tutorial' | 'presentation' | 'meeting' | 'poll' | 'marking' | 'enrolment';
+	kind: 'quiz' | 'tutorial' | 'presentation' | 'meeting' | 'poll' | 'marking' | 'enrolment' | 'peer_review';
 	id: string;
 	title: string;
 	classroom: string;
@@ -13,6 +13,8 @@ export type Item = {
 	status: string;
 	detail?: string;
 	href: string;
+	/** A quiz session open between two dates (D-205). */
+	self_paced?: boolean;
 };
 export type Summary = { role: string; counts: Record<ListName, number> };
 
@@ -31,7 +33,8 @@ export const KIND: Record<Item['kind'], { label: Key; icon: IconName }> = {
 	meeting: { label: 'kind.meeting', icon: 'video' },
 	poll: { label: 'kind.poll', icon: 'chart' },
 	marking: { label: 'kind.marking', icon: 'pencil' },
-	enrolment: { label: 'kind.enrolment', icon: 'users' }
+	enrolment: { label: 'kind.enrolment', icon: 'users' },
+	peer_review: { label: 'kind.peer_review', icon: 'users' } // D-207
 };
 
 /** The words for an item's status and date: "Due tomorrow, 3:00 PM", "Missed on 28 Oct". */
