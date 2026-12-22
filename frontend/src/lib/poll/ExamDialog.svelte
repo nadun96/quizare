@@ -115,7 +115,7 @@
 					{#if rules.leaving === 'warn_then_invalidate'}<label>{tr("Warnings")}<input class="input input-sm w-full" type="number" min="1" max="20" bind:value={rules.warnings} /></label>{/if}
 					<label>{tr("Starts")}<select class="select select-sm w-full" bind:value={rules.start}><option value="teacher">{tr("When I start it, for everyone")}</option><option value="countdown">{tr("As each student is let in")}</option></select></label>
 					<label>{tr("Results")}<select class="select select-sm w-full" bind:value={rules.release}><option value="manual">{tr("When I release them")}</option><option value="on_session_end">{tr("When the session ends")}</option><option value="immediate">{tr("Right after handing in")}</option></select></label>
-					<label>{tr("Tries")}<input class="input input-sm w-full" type="number" min="1" max="20" bind:value={rules.tries} /></label>
+					<label>{tr("Tries")}<span class="input input-sm w-full"><input type="number" min="0" max="50" bind:value={rules.tries} /><span class="muted">{tr("0 = no limit")}</span></span></label>
 				</div>
 				<div class="rules">
 					<label class="check"><input type="checkbox" class="toggle toggle-sm" bind:checked={rules.one_way} />{tr("No going back to a question")}</label>

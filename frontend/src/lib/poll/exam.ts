@@ -33,7 +33,7 @@ export function examSettings(r: ExamRules): Record<string, string | number | boo
 		...(r.leaving === 'warn_then_invalidate' ? { allowed_warnings: Math.max(1, Math.round(Number(r.warnings) || 1)) } : {}),
 		question_order: r.shuffle_questions ? 'shuffled' : 'fixed',
 		option_order: r.shuffle_options ? 'shuffled' : 'fixed',
-		tries: Math.max(1, Math.round(Number(r.tries) || 1)),
+		tries: Number.isFinite(Number(r.tries)) ? Math.min(50, Math.max(0, Math.round(Number(r.tries)))) : 1, // 0: no limit (D-204)
 		start_mode: r.start,
 		results_release: r.release,
 		results_show_correct: r.show_correct
