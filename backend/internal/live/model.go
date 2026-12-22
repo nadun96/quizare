@@ -62,8 +62,15 @@ type Session struct {
 	// StartedAt is when the teacher started the quiz for everyone (D-53).
 	// From then on, students admitted later count down by themselves.
 	StartedAt *time.Time `json:"started_at,omitempty"`
-	Snapshot  *Snapshot  `json:"-"`
+	// OpensAt and ClosesAt make a self-paced questionnaire (D-205): students
+	// start on their own between the two, and it ends at ClosesAt.
+	OpensAt  *time.Time `json:"opens_at,omitempty"`
+	ClosesAt *time.Time `json:"closes_at,omitempty"`
+	Snapshot *Snapshot  `json:"-"`
 }
+
+// SelfPaced reports whether this is a questionnaire open between two dates (D-205).
+func (s Session) SelfPaced() bool { return s.ClosesAt != nil }
 
 // Effective resolves configuration for this session, optionally for one
 // question and one student (BA §7 resolution order: … Quiz < Question <

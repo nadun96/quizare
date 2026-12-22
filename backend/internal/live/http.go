@@ -49,6 +49,18 @@ func (s *Service) TeacherRoutes(r chi.Router) {
 		httpx.JSON(w, 200, d)
 		return nil
 	}))
+	r.Method("PUT", "/sessions/{id}/window", httpx.Handler(func(w http.ResponseWriter, r *http.Request) error {
+		var in Window
+		if err := httpx.Decode(w, r, &in); err != nil {
+			return err
+		}
+		sess, err := s.SetWindow(r.Context(), uid(r), pid(r), in)
+		if err != nil {
+			return err
+		}
+		httpx.JSON(w, 200, sess)
+		return nil
+	}))
 	r.Method("PUT", "/sessions/{id}/settings", httpx.Handler(func(w http.ResponseWriter, r *http.Request) error {
 		var o settings.Overrides
 		if err := httpx.Decode(w, r, &o); err != nil {
