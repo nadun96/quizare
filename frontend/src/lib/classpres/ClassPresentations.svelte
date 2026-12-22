@@ -252,7 +252,7 @@
 			{/if}
 		</section>
 		<PeerReviewSetup taskId={t.id} />
-		<PeerPanel kind="presentation" itemId={t.id} />
+		<PeerPanel kind="presentation" itemId={t.id} title={tr("Teammates’ contribution")} />
 
 		{#if preview}
 			{@const pv = preview}

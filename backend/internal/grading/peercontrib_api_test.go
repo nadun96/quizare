@@ -124,3 +124,26 @@ func TestPeerBlend(t *testing.T) {
 		t.Fatalf("blended %v", got)
 	}
 }
+
+// D-209: a group presentation task's members rate each other; its work
+// review stays on D-174's own routes.
+func TestPeerContributionPresentation(t *testing.T) {
+	f := newReportFx(t)
+	amaya, ben := f.student(t), f.student(t)
+	f.classGroup(t, "Lions", amaya, ben)
+	var task grading.PresTask
+	f.teacher.Call("POST", "/api/teacher/classrooms/"+f.class.ID+"/presentation-tasks", map[string]any{"title": "Talks", "out_of": 10}, 201, &task)
+	url := "/api/teacher/peer-review/presentation/" + task.ID
+	f.teacher.Call("GET", url+"?form=work", nil, 404, nil)
+	var v struct {
+		Round   grading.Round
+		Targets []struct{ Label string }
+	}
+	f.teacher.Call("GET", url+"?form=contribution", nil, 200, &v)
+	if v.Round.Form != "contribution" || len(v.Round.Criteria) != 1 || len(v.Targets) != 2 {
+		t.Fatalf("view %+v", v)
+	}
+	var r grading.Round
+	f.teacher.Call("PUT", url+"?form=contribution", map[string]any{"criteria": v.Round.Criteria, "combine": "average", "release": "immediate", "counts": "feedback", "reviewers": "takers"}, 200, &r)
+	amaya.Call("PUT", "/api/my/peer-rounds/"+r.ID+"/targets/"+ben.User.ID, map[string]any{"scores": map[string]float64{v.Round.Criteria[0].ID: 4}}, 204, nil)
+}
