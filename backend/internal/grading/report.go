@@ -359,12 +359,19 @@ func (s *Service) ScopedReport(ctx context.Context, teacherID, classroomID, scop
 			LEFT JOIN content.topics tp ON tp.id = t.topic_id LEFT JOIN content.modules m ON m.id = tp.module_id
 			WHERE t.classroom_id = $1 AND t.out_of > 0 AND EXISTS (SELECT 1 FROM grading.pres_submissions x WHERE x.task_id = t.id AND x.mark IS NOT NULL)
 			UNION ALL
-			-- Peer marks of a presentation task, once someone has reviewed (D-174).
-			SELECT 'peer', t.id, t.title, coalesce(tp.name, ''), coalesce(m.name, ''), coalesce(t.due_at, t.created_at),
-				coalesce(tp.id::text, ''), coalesce(m.id::text, '')
-			FROM grading.pres_tasks t JOIN grading.peer_configs pc ON pc.task_id = t.id AND jsonb_array_length(pc.criteria) > 0
-			LEFT JOIN content.topics tp ON tp.id = t.topic_id LEFT JOIN content.modules m ON m.id = tp.module_id
-			WHERE t.classroom_id = $1 AND EXISTS (SELECT 1 FROM grading.peer_scores ps JOIN grading.pres_submissions x ON x.id = ps.submission_id WHERE x.task_id = t.id)
+			-- Peer review rounds that count on their own (D-174, D-207), once someone has reviewed.
+			SELECT 'peer', r.id, coalesce(pt.title, tu.title, oa.title, ls.title), coalesce(tp.name, ''), coalesce(m.name, ''),
+				coalesce(pt.due_at, oa.due_at, ls.created_at, tu.published_at, r.created_at), coalesce(tp.id::text, ''), coalesce(m.id::text, '')
+			FROM grading.peer_rounds r
+			LEFT JOIN grading.pres_tasks pt ON r.kind = 'presentation' AND pt.id = r.item_id
+			LEFT JOIN tutorial.tutorials tu ON r.kind = 'tutorial' AND tu.id = r.item_id
+			LEFT JOIN grading.offline_assignments oa ON r.kind = 'offline' AND oa.id = r.item_id
+			LEFT JOIN live.sessions ls ON r.kind = 'session' AND ls.id = r.item_id
+			LEFT JOIN quiz.quizzes lq ON lq.id = ls.quiz_id
+			LEFT JOIN content.topics tp ON tp.id = coalesce(pt.topic_id, tu.topic_id, oa.topic_id, lq.topic_id)
+			LEFT JOIN content.modules m ON m.id = tp.module_id
+			WHERE r.classroom_id = $1 AND r.counts = 'separate' AND jsonb_array_length(r.criteria) > 0 AND coalesce(pt.id, tu.id, oa.id, ls.id) IS NOT NULL
+				AND EXISTS (SELECT 1 FROM grading.peer_allocations a JOIN grading.peer_marks pm ON pm.allocation_id = a.id WHERE a.round_id = r.id AND NOT pm.excluded)
 		)
 		SELECT i.kind, i.id::text, i.title, i.topic, i.module, coalesce(ri.included, true),
 			coalesce(ri.weight, 0)::float8, coalesce(ri.pick, ''), coalesce(ri.detail, ''), coalesce(ri.review_minutes, 0), coalesce(ri.group_rule, 'average'), i.at, coalesce(ri.participation, 0)::float8,
@@ -448,17 +455,18 @@ func (s *Service) ScopedReport(ctx context.Context, teacherID, classroomID, scop
 		JOIN content.enrolment_categories ec ON ec.category_id = x.category_id JOIN content.enrolments e ON e.id = ec.enrolment_id
 		WHERE t.classroom_id = $1 AND x.mark IS NOT NULL AND t.out_of > 0
 		UNION ALL
-		SELECT e.user_id::text, 'peer:' || t.id::text,
-			CASE WHEN pc.combine = 'sum' THEN pm.total ELSE pm.avg END,
-			CASE WHEN pc.combine = 'sum' THEN pm.mx * pm.n ELSE pm.mx END,
+		SELECT o.user_id::text, 'peer:' || r.id::text,
+			CASE WHEN r.combine = 'sum' THEN pm.total ELSE pm.avg END,
+			CASE WHEN r.combine = 'sum' THEN pm.mx * pm.n ELSE pm.mx END,
 			100 * pm.avg / pm.mx, true, now()
-		FROM grading.pres_tasks t JOIN grading.peer_configs pc ON pc.task_id = t.id
-		JOIN grading.pres_submissions x ON x.task_id = t.id
-		CROSS JOIN LATERAL (SELECT sum(ps.total)::float8 AS total, avg(ps.total)::float8 AS avg, count(*)::float8 AS n,
-				(SELECT sum((c->>'max')::numeric) FROM jsonb_array_elements(pc.criteria) c)::float8 AS mx
-			FROM grading.peer_scores ps WHERE ps.submission_id = x.id) pm
-		JOIN content.enrolment_categories ec ON ec.category_id = x.category_id JOIN content.enrolments e ON e.id = ec.enrolment_id
-		WHERE t.classroom_id = $1 AND pm.n > 0 AND pm.mx > 0`, classroomID, rep.Scope.SessionID())
+		FROM grading.peer_rounds r
+		JOIN (SELECT DISTINCT round_id, target_kind, target_id FROM grading.peer_allocations) t ON t.round_id = r.id
+		CROSS JOIN LATERAL (SELECT sum(pk.total)::float8 AS total, avg(pk.total)::float8 AS avg, count(*)::float8 AS n,
+				(SELECT sum((c->>'max')::numeric) FROM jsonb_array_elements(r.criteria) c)::float8 AS mx
+			FROM grading.peer_allocations a JOIN grading.peer_marks pk ON pk.allocation_id = a.id
+			WHERE a.round_id = r.id AND a.target_id = t.target_id AND NOT pk.excluded) pm
+		CROSS JOIN LATERAL grading.peer_owners(t.target_kind, t.target_id) o (user_id)
+		WHERE r.classroom_id = $1 AND r.counts = 'separate' AND pm.n > 0 AND pm.mx > 0`, classroomID, rep.Scope.SessionID())
 	if err != nil {
 		return rep, err
 	}

@@ -91,7 +91,8 @@ func defaultPeer() PeerConfig {
 func (s *Service) peerConfig(ctx context.Context, taskID string) (PeerConfig, error) {
 	c := defaultPeer()
 	var raw []byte
-	err := s.pool.QueryRow(ctx, `SELECT criteria, combine, show_names, per_criterion, show_comments, release, released_at FROM grading.peer_configs WHERE task_id::text = $1`, taskID).
+	// A presentation task's review is the work round with the task's id (D-207).
+	err := s.pool.QueryRow(ctx, `SELECT criteria, combine, show_names, per_criterion, show_comments, release, released_at FROM grading.peer_rounds WHERE id::text = $1 AND kind = 'presentation'`, taskID).
 		Scan(&raw, &c.Combine, &c.ShowNames, &c.PerCriterion, &c.ShowComments, &c.Release, &c.ReleasedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return c, nil
@@ -157,17 +158,15 @@ func (s *Service) SetPeerConfig(ctx context.Context, teacherID, taskID string, i
 	}
 	raw, _ := json.Marshal(in.Criteria)
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `INSERT INTO grading.peer_configs (task_id, criteria, combine, show_names, per_criterion, show_comments, release, released_at)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-			ON CONFLICT (task_id) DO UPDATE SET criteria = $2, combine = $3, show_names = $4, per_criterion = $5, show_comments = $6, release = $7,
+		if _, err := tx.Exec(ctx, `INSERT INTO grading.peer_rounds (id, classroom_id, kind, item_id, form, criteria, reviews_each, reviewers, combine,
+				show_names, per_criterion, show_comments, release, released_at, counts)
+			SELECT t.id, t.classroom_id, 'presentation', t.id, 'work', $2, 0, 'course', $3, $4, $5, $6, $7, $8, 'separate' FROM grading.pres_tasks t WHERE t.id = $1
+			ON CONFLICT (id) DO UPDATE SET criteria = $2, combine = $3, show_names = $4, per_criterion = $5, show_comments = $6, release = $7,
 				released_at = $8, updated_at = now()`,
 			taskID, raw, in.Combine, in.ShowNames, in.PerCriterion, in.ShowComments, in.Release, in.ReleasedAt); err != nil {
 			return err
 		}
-		// Totals follow the criteria: scores on a removed one no longer count.
-		if _, err := tx.Exec(ctx, `UPDATE grading.peer_scores ps SET total = coalesce((SELECT sum(least((ps.scores->>(c->>'id'))::numeric, (c->>'max')::numeric))
-				FROM jsonb_array_elements($2::jsonb) c WHERE ps.scores ? (c->>'id')), 0)
-			FROM grading.pres_submissions x WHERE x.id = ps.submission_id AND x.task_id = $1`, taskID, raw); err != nil {
+		if err := retotal(ctx, tx, taskID, raw); err != nil {
 			return err
 		}
 		return audit.Log(ctx, tx, teacherID, "peer_review_set", "pres_task", taskID, in)
@@ -180,6 +179,8 @@ func (s *Service) SetPeerConfig(ctx context.Context, teacherID, taskID string, i
 
 // PeerReview is one reviewer's marks for a presentation.
 type PeerReview struct {
+	ID         string             `json:"id,omitempty"` // the allocation, for the teacher (D-207)
+	Excluded   bool               `json:"excluded,omitempty"`
 	Reviewer   string             `json:"reviewer,omitempty"` // a name, when it may be shown
 	ReviewerID string             `json:"reviewer_id,omitempty"`
 	Scores     map[string]float64 `json:"scores,omitempty"`
@@ -202,19 +203,48 @@ type PeerResult struct {
 }
 
 func (s *Service) reviewsOf(ctx context.Context, submissionID string) ([]PeerReview, error) {
-	rows, err := s.pool.Query(ctx, `SELECT coalesce(u.name, ''), ps.reviewer_id::text, ps.scores, ps.total::float8, ps.comment, ps.updated_at
-		FROM grading.peer_scores ps LEFT JOIN auth.users u ON u.id = ps.reviewer_id WHERE ps.submission_id = $1 ORDER BY ps.updated_at`, submissionID)
+	return s.marksOn(ctx, submissionID, false)
+}
+
+// marksOn are the reviews of a target, oldest first; excluded ones only when asked.
+func (s *Service) marksOn(ctx context.Context, targetID string, excluded bool) ([]PeerReview, error) {
+	rows, err := s.pool.Query(ctx, `SELECT m.allocation_id::text, coalesce(u.name, ''), a.reviewer_id::text, m.scores, m.total::float8, m.comment, m.excluded, m.updated_at
+		FROM grading.peer_allocations a JOIN grading.peer_marks m ON m.allocation_id = a.id LEFT JOIN auth.users u ON u.id = a.reviewer_id
+		WHERE a.target_id::text = $1 AND ($2 OR NOT m.excluded) ORDER BY m.created_at`, targetID, excluded)
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (PeerReview, error) {
 		var p PeerReview
 		var raw []byte
-		if err := r.Scan(&p.Reviewer, &p.ReviewerID, &raw, &p.Total, &p.Comment, &p.UpdatedAt); err != nil {
+		if err := r.Scan(&p.ID, &p.Reviewer, &p.ReviewerID, &raw, &p.Total, &p.Comment, &p.Excluded, &p.UpdatedAt); err != nil {
 			return p, err
 		}
 		return p, json.Unmarshal(raw, &p.Scores)
 	})
+}
+
+// retotal makes every review's total follow the round's criteria: scores on a
+// removed criterion no longer count.
+func retotal(ctx context.Context, tx pgx.Tx, roundID string, criteria []byte) error {
+	_, err := tx.Exec(ctx, `UPDATE grading.peer_marks m SET total = coalesce((SELECT sum(least((m.scores->>(c->>'id'))::numeric, (c->>'max')::numeric))
+			FROM jsonb_array_elements($2::jsonb) c WHERE m.scores ? (c->>'id')), 0)
+		FROM grading.peer_allocations a WHERE a.id = m.allocation_id AND a.round_id::text = $1`, roundID, criteria)
+	return err
+}
+
+// saveMark keeps a reviewer's marks for a target, making the allocation when
+// the round lets everyone review everything.
+func saveMark(ctx context.Context, q interface {
+	QueryRow(context.Context, string, ...any) pgx.Row
+}, roundID, reviewerID, targetKind, targetID string, scores map[string]float64, total float64, comment string) error {
+	raw, _ := json.Marshal(scores)
+	return q.QueryRow(ctx, `WITH a AS (
+			INSERT INTO grading.peer_allocations (round_id, reviewer_id, target_kind, target_id) VALUES ($1, $2, $3, $4)
+			ON CONFLICT (round_id, reviewer_id, target_id) DO UPDATE SET target_kind = EXCLUDED.target_kind RETURNING id)
+		INSERT INTO grading.peer_marks (allocation_id, scores, total, comment) SELECT id, $5, $6, $7 FROM a
+		ON CONFLICT (allocation_id) DO UPDATE SET scores = $5, total = $6, comment = $7, updated_at = now() RETURNING allocation_id`,
+		roundID, reviewerID, targetKind, targetID, raw, round(total, 2), comment).Scan(new(string))
 }
 
 func (s *Service) result(ctx context.Context, c PeerConfig, x GroupPres) (PeerResult, error) {
@@ -324,10 +354,7 @@ func (s *Service) Review(ctx context.Context, userID, submissionID string, in Pe
 	if len(bad) > 0 {
 		return httpx.Invalid(bad)
 	}
-	raw, _ := json.Marshal(clean)
-	_, err = s.pool.Exec(ctx, `INSERT INTO grading.peer_scores (submission_id, reviewer_id, scores, total, comment) VALUES ($1, $2, $3, $4, $5)
-		ON CONFLICT (submission_id, reviewer_id) DO UPDATE SET scores = $3, total = $4, comment = $5, updated_at = now()`, x.ID, userID, raw, round(total, 2), in.Comment)
-	return err
+	return saveMark(ctx, s.pool, t.ID, userID, "submission", x.ID, clean, total, in.Comment)
 }
 
 // MyPeer is a student's side of a task's peer review: what to review, and
@@ -404,7 +431,7 @@ func (s *Service) MyPeerOf(ctx context.Context, userID, taskID string) (MyPeer, 
 			} else {
 				for i := range res.Reviews {
 					rv := &res.Reviews[i]
-					rv.ReviewerID = ""
+					rv.ReviewerID, rv.ID = "", ""
 					if !v.Config.ShowNames {
 						rv.Reviewer = ""
 					}
@@ -420,13 +447,14 @@ func (s *Service) MyPeerOf(ctx context.Context, userID, taskID string) (MyPeer, 
 			continue
 		}
 		tr := PeerToReview{SubmissionID: r.x.ID, Group: r.x.Group, Title: r.x.Title, Open: r.x.PresentedAt != nil || r.onStage}
-		reviews, err := s.reviewsOf(ctx, r.x.ID)
+		reviews, err := s.marksOn(ctx, r.x.ID, true)
 		if err != nil {
 			return v, err
 		}
 		for i := range reviews {
 			if reviews[i].ReviewerID == userID {
 				mine := reviews[i]
+				mine.ID = ""
 				tr.Mine = &mine
 			}
 		}

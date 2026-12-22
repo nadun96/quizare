@@ -99,13 +99,14 @@ func (s *Service) groupWork(ctx context.Context, userID, classroomID string, w *
 	// Classmates' presentations to peer review: shown, not the student's group's, not reviewed yet.
 	rows, err = s.pool.Query(ctx, `SELECT x.id::text, t.title, coalesce(c.public_name, c.name)
 		FROM grading.pres_submissions x JOIN grading.pres_tasks t ON t.id = x.task_id
-		JOIN grading.peer_configs pc ON pc.task_id = t.id AND jsonb_array_length(pc.criteria) > 0
+		JOIN grading.peer_rounds pc ON pc.id = t.id AND jsonb_array_length(pc.criteria) > 0
 		JOIN content.categories c ON c.id = x.category_id
 		JOIN content.enrolments e ON e.classroom_id = t.classroom_id AND e.user_id = $1 AND e.status = 'active'
 		WHERE t.classroom_id::text = $2
 			AND (x.presented_at IS NOT NULL OR EXISTS (SELECT 1 FROM grading.pres_stage st WHERE st.submission_id = x.id))
 			AND NOT EXISTS (SELECT 1 FROM content.enrolment_categories ec WHERE ec.enrolment_id = e.id AND ec.category_id = x.category_id)
-			AND NOT EXISTS (SELECT 1 FROM grading.peer_scores ps WHERE ps.submission_id = x.id AND ps.reviewer_id = $1)
+			AND NOT EXISTS (SELECT 1 FROM grading.peer_allocations pa JOIN grading.peer_marks pm ON pm.allocation_id = pa.id
+				WHERE pa.round_id = t.id AND pa.target_id = x.id AND pa.reviewer_id = $1)
 		ORDER BY x.presented_at DESC NULLS FIRST LIMIT 200`, userID, classroomID)
 	if err != nil {
 		return err
