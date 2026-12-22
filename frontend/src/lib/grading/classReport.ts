@@ -6,7 +6,12 @@ import { numberCSV, numberSheet } from './reportView';
 import type { AttendanceSummary } from './grading';
 import { DEFAULT_BANDS, toneFor, type Bands, type Sheet, type Tone } from './reportPdf';
 
-export type Pick = 'high' | 'low';
+export type Pick = 'high' | 'low' | 'average' | 'latest';
+
+/** The counted try in words (D-204). */
+export function pickWord(p: Pick): string {
+	return p === 'low' ? 'lowest' : p === 'average' ? 'average' : p === 'latest' ? 'latest' : 'highest';
+}
 export type Detail = '' | 'marks' | 'correctness' | 'answers';
 export type Unit = 'minutes' | 'hours' | 'days';
 export type GroupRule = 'average' | 'total' | 'highest' | 'lowest';
@@ -299,7 +304,7 @@ export function classReportCSV(r: ClassReport, students: ReportStudent[] = r.stu
 	if (!cols.some(rolled)) rows.push(['Out of (marks)', '', ...per((it) => it.max_marks || '')]);
 	rows.push(['Weight', '', ...per((it) => it.weight)]);
 	if (o.dates) rows.push(['Date', '', ...per((it) => (it.date ? it.date.slice(0, 10) : ''))]);
-	rows.push(['Mark used', '', ...per((it) => (rolled(it) ? '' : it.kind === 'tutorial' ? 'only one' : it.pick === 'low' ? 'lowest' : 'highest'))]);
+	rows.push(['Mark used', '', ...per((it) => (rolled(it) ? '' : it.kind === 'tutorial' ? 'only one' : pickWord(it.pick)))]);
 	return toCSV(numberCSV(rows, students.length));
 }
 

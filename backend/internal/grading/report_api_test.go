@@ -510,3 +510,34 @@ func TestReportExtras(t *testing.T) {
 		t.Fatalf("thrown out: %+v", m)
 	}
 }
+
+// D-204: a quiz whose tries are averaged is averaged in the report too,
+// unless the teacher saved another choice there.
+func TestReportTriesAverage(t *testing.T) {
+	f := newReportFx(t)
+	f.teacher.Call("PATCH", "/api/teacher/classrooms/"+f.class.ID, map[string]any{"settings": map[string]any{"tries_count": "average"}}, 200, nil)
+	q := f.quiz(t, "Cells")
+	amaya := f.student(t)
+	f.take(t, amaya, q, 1) // 50 %
+	f.take(t, amaya, q, 2) // then 100 %
+	url := "/api/teacher/classrooms/" + f.class.ID + "/class-report"
+	mark := func(r grading.ClassReport) float64 {
+		t.Helper()
+		if len(r.Students) != 1 {
+			t.Fatalf("students: %+v", r.Students)
+		}
+		return r.Students[0].Marks["quiz:"+q].Pct
+	}
+	var r grading.ClassReport
+	f.teacher.Call("GET", url, nil, 200, &r)
+	if len(r.Items) != 1 || r.Items[0].Pick != grading.PickAverage || mark(r) != 75 {
+		t.Fatalf("by the setting: pick %q, mark %v", r.Items[0].Pick, mark(r))
+	}
+	for pick, want := range map[string]float64{grading.PickLatest: 100, grading.PickLow: 50, grading.PickHigh: 100} {
+		r2 := grading.ClassReport{}
+		f.teacher.Call("PUT", url, setupFor(r, func(x *grading.ReportItemInput) { x.Pick = pick }), 200, &r2)
+		if r2.Items[0].Pick != pick || mark(r2) != want {
+			t.Fatalf("saved %s: pick %q, mark %v", pick, r2.Items[0].Pick, mark(r2))
+		}
+	}
+}
