@@ -75,8 +75,24 @@ func (s *Service) Tick(ctx context.Context) error {
 		}
 	}
 
-	// Auto-end idle sessions whose attempts are all finished.
-	due, err = ids(`SELECT s.id FROM live.sessions s WHERE s.status='live'
+	// Questionnaires end at their closing time (D-205), handing in open attempts.
+	due, err = ids(`SELECT id FROM live.sessions WHERE status <> 'ended' AND closes_at <= $1`, now)
+	if err != nil {
+		return err
+	}
+	for _, id := range due {
+		sess, err := s.session(ctx, id)
+		if err != nil {
+			return err
+		}
+		if err := s.endSession(ctx, sess, ""); err != nil && err != errSessionEnded {
+			return err
+		}
+	}
+
+	// Auto-end idle sessions whose attempts are all finished; questionnaires
+	// wait for their closing time instead.
+	due, err = ids(`SELECT s.id FROM live.sessions s WHERE s.status='live' AND s.closes_at IS NULL
 		AND EXISTS (SELECT 1 FROM live.attempts a WHERE a.session_id=s.id)
 		AND NOT EXISTS (SELECT 1 FROM live.attempts a WHERE a.session_id=s.id AND a.state IN ('waiting','admitted','in_progress','paused'))
 		AND (SELECT max(updated_at) FROM live.attempts a WHERE a.session_id=s.id) <= $1`, now.Add(-AutoEndQuiet))

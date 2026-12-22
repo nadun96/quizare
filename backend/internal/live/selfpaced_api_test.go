@@ -63,3 +63,39 @@ func TestSelfPacedSession(t *testing.T) {
 		t.Fatalf("the teacher's policy should win: %v", p)
 	}
 }
+
+// D-205: a questionnaire doesn't end when it goes quiet; it ends at its
+// closing time, handing in attempts still open so they are marked.
+func TestSelfPacedEndsAtClose(t *testing.T) {
+	f := setup(t, nil, nil, nil)
+	closes := f.clk.now().Add(time.Hour)
+	f.sess = f.selfPaced(t, map[string]any{"closes_at": closes})
+	done, st := f.join(t)
+	done.Call("POST", "/api/attempts/"+st.AttemptID+"/submit", nil, 200, nil)
+	f.e.TakeJobs("evaluate_attempt")
+	status := func() string {
+		var d live.Dashboard
+		f.teacher.Call("GET", "/api/teacher/sessions/"+f.sess.ID, nil, 200, &d)
+		return d.Session.Status
+	}
+	f.clk.add(live.AutoEndQuiet + time.Minute) // everyone finished and quiet
+	f.tick(t)
+	if s := status(); s != "live" {
+		t.Fatalf("ended before closing: %s", s)
+	}
+	_, open := f.join(t)
+	f.clk.add(time.Hour)
+	f.tick(t)
+	if s := status(); s != "ended" {
+		t.Fatalf("still %s after closing", s)
+	}
+	found := false
+	for _, r := range sessionResults(t, f) {
+		if r.AttemptID == open.AttemptID {
+			found = r.State == live.StateSubmitted
+		}
+	}
+	if !found || len(f.e.TakeJobs("evaluate_attempt")) == 0 {
+		t.Fatal("the open attempt wasn't handed in and marked")
+	}
+}
