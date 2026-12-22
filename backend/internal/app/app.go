@@ -355,6 +355,19 @@ func Build(cfg config.Config, log *slog.Logger, pool *pgxpool.Pool, opt Options)
 	a.Tutorial = tutorial.NewService(pool, a.Content, a.Quiz, a.Auth)
 	a.Tutorial.SetResultAccess(a.Grading.ResultAccess) // what students see of their results (D-140)
 	a.Eval.SetResultAccess(a.Grading.ResultAccess)
+	// What a classmate sees of a piece of work in peer review (D-207).
+	a.Grading.SetPeerWork("attempt", func(ctx context.Context, id string) ([]grading.PeerAnswer, error) {
+		d, err := a.Live.MarkingData(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		out := make([]grading.PeerAnswer, 0, len(d.Items))
+		for _, it := range d.Items {
+			out = append(out, grading.PeerAnswer{Question: it.Question.StudentView(), Response: it.Response})
+		}
+		return out, nil
+	})
+	a.Grading.SetPeerWork("run", a.Tutorial.RunWork)
 	a.Tutorial.SetLLM(a.LLM) // AI marking of written answers (D-75)
 	a.LLM.SetTutorials(a.Tutorial)
 	a.Slides = presentation.NewService(pool, a.Content, a.Auth, cfg.BaseURL)

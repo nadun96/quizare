@@ -21,6 +21,7 @@ type Service struct {
 	convert SlideConverter // PowerPoint through Drive, for group presentations (D-166)
 	// What groups have in quiz sessions and polls, for the standings (D-195).
 	sessionScores, pollScores TeamScores
+	peerWork                  map[string]PeerWork // how to read a piece of work for peer review (D-207)
 }
 
 func NewService(pool *pgxpool.Pool) *Service { return &Service{pool: pool} }

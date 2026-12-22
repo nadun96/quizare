@@ -595,6 +595,26 @@ paths:
       summary: 'Leave a review out, or put it back; left out it does not count and students do not see it'
       requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { excluded: { type: boolean } } } } } }
       responses: { '204': { description: 'Done' }, '404': { $ref: '#/components/responses/NotFound' } }
+  /api/my/peer-rounds/{id}:
+    parameters: [{ $ref: '#/components/parameters/id' }]
+    get:
+      operationId: getMyPeerRound
+      tags: [student]
+      summary: "A student's side of a peer review (D-207): the work they review, without names, and the reviews of their own work once released"
+      responses: { '200': { description: 'OK', content: { application/json: { schema: { type: object } } } }, '404': { $ref: '#/components/responses/NotFound' } }
+  /api/my/peer-rounds/{id}/targets/{target}:
+    parameters: [{ $ref: '#/components/parameters/id' }, { name: target, in: path, required: true, schema: { type: string, format: uuid } }]
+    get:
+      operationId: getMyPeerTarget
+      tags: [student]
+      summary: 'A piece of work to review: its questions and answers, and the review given so far'
+      responses: { '200': { description: 'OK', content: { application/json: { schema: { type: object } } } }, '403': { description: 'Their own work' }, '404': { $ref: '#/components/responses/NotFound' } }
+    put:
+      operationId: putMyPeerTarget
+      tags: [student]
+      summary: 'Review a piece of work while the review is open: a mark for each criterion and a comment'
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { scores: { type: object, additionalProperties: { type: number } }, comment: { type: string, maxLength: 1000 } } } } } }
+      responses: { '204': { description: 'Done' }, '403': { description: 'Their own work' }, '404': { $ref: '#/components/responses/NotFound' }, '409': { description: 'The review is not open' }, '422': { $ref: '#/components/responses/Invalid' } }
   /api/lecture-polls/{id}:
     parameters: [{ $ref: '#/components/parameters/id' }]
     get:

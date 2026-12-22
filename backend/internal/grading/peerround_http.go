@@ -36,3 +36,22 @@ func (s *Service) peerRoundRoutes(r chi.Router) {
 		return done(w, s.ExcludeMark(r.Context(), uid(r), chi.URLParam(r, "id"), in.Excluded))
 	}))
 }
+
+// myPeerRoundRoutes are a student's peer reviews (D-207).
+func (s *Service) myPeerRoundRoutes(r chi.Router) {
+	r.Method("GET", "/my/peer-rounds/{id}", httpx.Handler(func(w http.ResponseWriter, r *http.Request) error {
+		v, err := s.MyRoundOf(r.Context(), uid(r), chi.URLParam(r, "id"))
+		return jsonOr(w, http.StatusOK, v, err)
+	}))
+	r.Method("GET", "/my/peer-rounds/{id}/targets/{target}", httpx.Handler(func(w http.ResponseWriter, r *http.Request) error {
+		v, err := s.MyTargetWork(r.Context(), uid(r), chi.URLParam(r, "id"), chi.URLParam(r, "target"))
+		return jsonOr(w, http.StatusOK, v, err)
+	}))
+	r.Method("PUT", "/my/peer-rounds/{id}/targets/{target}", httpx.Handler(func(w http.ResponseWriter, r *http.Request) error {
+		var in PeerInput
+		if err := httpx.Decode(w, r, &in); err != nil {
+			return err
+		}
+		return done(w, s.ReviewTarget(r.Context(), uid(r), chi.URLParam(r, "id"), chi.URLParam(r, "target"), in))
+	}))
+}
