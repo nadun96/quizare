@@ -63,6 +63,21 @@ func TestPeerContribution(t *testing.T) {
 	if v.Round.Form != "contribution" {
 		t.Fatalf("form %q", v.Round.Form)
 	}
+	// The teacher's progress: each member owes a rating of each other member.
+	var tv struct {
+		Reviewers []struct {
+			ID   string
+			Owed int
+		}
+	}
+	f.teacher.Call("GET", url, nil, 200, &tv)
+	owed := map[string]int{}
+	for _, x := range tv.Reviewers {
+		owed[x.ID] = x.Owed
+	}
+	if owed[amaya.User.ID] != 2 || owed[chen.User.ID] != 0 {
+		t.Fatalf("owed %v", owed)
+	}
 	for _, x := range v.ToReview {
 		ids[x.Label] = x.TargetID
 	}
