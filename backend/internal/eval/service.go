@@ -377,8 +377,9 @@ type AttemptResult struct {
 	Invalidated   bool       `json:"invalidated"`
 	Marks         []MarkView `json:"marks"`
 	// Retries (D-131): the try shown, the best that counts, and how many the student took.
-	Try   int `json:"try"`
-	Tries int `json:"tries"`
+	Try        int    `json:"try"`
+	Tries      int    `json:"tries"`
+	TriesCount string `json:"tries_count"` // which try counts (D-204)
 	// The student's name, and how many integrity violations they had (D-161).
 	Name       string `json:"name"`
 	Violations int    `json:"violations"`
@@ -433,7 +434,7 @@ func (s *Service) loadMarks(ctx context.Context, attemptID string) (map[string]M
 }
 
 func (s *Service) result(ctx context.Context, d *live.MarkingData) (AttemptResult, error) {
-	r := AttemptResult{AttemptID: d.AttemptID, UserID: d.UserID, StudentNumber: d.StudentNumber, State: d.State, Marks: []MarkView{}, Try: d.Try, Tries: 1}
+	r := AttemptResult{AttemptID: d.AttemptID, UserID: d.UserID, StudentNumber: d.StudentNumber, State: d.State, Marks: []MarkView{}, Try: d.Try, Tries: 1, TriesCount: d.Session.TriesCount}
 	err := s.pool.QueryRow(ctx, `SELECT score, max_score, pct, pass_mark_pct, passed, complete, invalidated FROM eval.results WHERE attempt_id=$1`, d.AttemptID).
 		Scan(&r.Score, &r.MaxScore, &r.Pct, &r.PassMarkPct, &r.Passed, &r.Complete, &r.Invalidated)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
@@ -690,6 +691,8 @@ type StudentResult struct {
 	Questions     []StudentQuestion `json:"questions"`
 	Review        grading.Review    `json:"review"`         // what the teacher lets them see, and until when (D-140)
 	Team          *StudentTeam      `json:"team,omitempty"` // D-44
+	Try           int               `json:"try"`            // which try this is (D-131)
+	TriesCount    string            `json:"tries_count"`    // which try counts: highest, average or latest (D-204)
 }
 
 type StudentQuestion struct {
@@ -722,7 +725,7 @@ func (s *Service) StudentResult(ctx context.Context, userID, attemptID string) (
 	eff := d.Session
 	out := StudentResult{AttemptID: d.AttemptID, SessionTitle: d.SessionTitle, QuizTitle: d.QuizTitle, State: d.State,
 		StudentNumber: d.StudentNumber, Score: full.Score, MaxScore: full.MaxScore, Pct: full.Pct, PassMarkPct: full.PassMarkPct,
-		Passed: full.Passed, Complete: full.Complete, Questions: []StudentQuestion{}}
+		Passed: full.Passed, Complete: full.Complete, Questions: []StudentQuestion{}, Try: d.Try, TriesCount: eff.TriesCount}
 	if s.access != nil {
 		a, err := s.access(ctx, "quiz", d.QuizID, userID)
 		if err != nil {
@@ -745,6 +748,9 @@ func (s *Service) StudentResult(ctx context.Context, userID, attemptID string) (
 		showKey := eff.ResultsShowCorrect
 		if out.Review.Detail != "" {
 			showKey = out.Review.Detail == grading.DetailAnswers
+		}
+		if eff.Tries == 0 && !d.SessionEnded {
+			showKey = false // unlimited tries: the key would give the next try away (D-204)
 		}
 		if showKey {
 			k := q.Key.Public()

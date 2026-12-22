@@ -219,7 +219,8 @@ type StudentState struct {
 	// Retries (D-131): this try, the tries allowed, whether the student may
 	// start again now, and the newer try that replaced this one.
 	Try           int    `json:"try"`
-	Tries         int    `json:"tries"`
+	Tries         int    `json:"tries"`       // 0: no limit (D-204)
+	TriesCount    string `json:"tries_count"` // which try counts: highest, average or latest
 	CanRetry      bool   `json:"can_retry,omitempty"`
 	NextAttemptID string `json:"next_attempt_id,omitempty"`
 }
@@ -236,7 +237,7 @@ func (s *Service) studentState(ctx context.Context, sess *Session, a *Attempt) (
 		QuestionRemainingMs: a.QuestionRemainingMs, Index: a.Current, Total: len(a.Order), OneWay: eff.OneWayNavigation,
 		Policy: eff.ViolationPolicy, Warnings: a.Warnings, AllowedWarnings: eff.AllowedWarnings,
 		BlurGraceMs: eff.BlurGraceMs, InvalidReason: a.InvalidReason, Captain: a.Captain,
-		Try: a.Try, Tries: eff.Tries,
+		Try: a.Try, Tries: eff.Tries, TriesCount: eff.TriesCount,
 	}
 	if a.SupersededAt != nil {
 		_ = s.pool.QueryRow(ctx, `SELECT id FROM live.attempts WHERE session_id=$1 AND user_id=$2 AND superseded_at IS NULL`, a.SessionID, a.UserID).Scan(&st.NextAttemptID)

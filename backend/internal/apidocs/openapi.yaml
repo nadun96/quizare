@@ -3295,7 +3295,7 @@ paths:
       tags: [student]
       summary: One classroom I'm enrolled in - what's on now, due (overdue first) and coming, and everything I've completed, with marks only once I may see them (D-138). Tutoring sessions come from the tutoring service
       parameters: [{ $ref: '#/components/parameters/id' }]
-      responses: { '200': { description: 'OK', content: { application/json: { schema: { type: object, properties: { classroom_id: { type: string }, name: { type: string }, description: { type: string }, teacher: { type: string }, status: { type: string, enum: [active, pending] }, student_number: { type: string, nullable: true }, live: { type: array, items: { type: object } }, due: { type: array, items: { type: object } }, upcoming: { type: array, items: { type: object } }, completed: { type: array, items: { type: object, properties: { kind: { type: string }, id: { type: string }, title: { type: string }, at: { type: string, format: date-time }, status: { type: string }, released: { type: boolean }, score: { type: number }, max: { type: number }, pct: { type: number }, passed: { type: boolean }, pending: { type: boolean }, tries: { type: integer }, href: { type: string }, topic_id: { type: string }, topic: { type: string }, module_id: { type: string }, module: { type: string } } } } } } } } }, '404': { $ref: '#/components/responses/NotFound' } }
+      responses: { '200': { description: 'OK', content: { application/json: { schema: { type: object, properties: { classroom_id: { type: string }, name: { type: string }, description: { type: string }, teacher: { type: string }, status: { type: string, enum: [active, pending] }, student_number: { type: string, nullable: true }, live: { type: array, items: { type: object } }, due: { type: array, items: { type: object } }, upcoming: { type: array, items: { type: object } }, completed: { type: array, items: { type: object, properties: { kind: { type: string }, id: { type: string }, title: { type: string }, at: { type: string, format: date-time }, status: { type: string }, released: { type: boolean }, score: { type: number }, max: { type: number }, pct: { type: number }, passed: { type: boolean }, pending: { type: boolean }, tries: { type: integer }, tries_count: { type: string, enum: [average, latest], description: 'Set when the average or latest try counts; the mark then follows it (D-204)' }, href: { type: string }, topic_id: { type: string }, topic: { type: string }, module_id: { type: string }, module: { type: string } } } } } } } } }, '404': { $ref: '#/components/responses/NotFound' } }
   /api/my/classrooms/{id}/student-number:
     put:
       operationId: putMyClassroomsStudentNumber
@@ -4577,7 +4577,7 @@ components:
         group_rule: { type: string, enum: [average, total, highest, lowest] }
         included: { type: boolean }
         weight: { type: number, minimum: 0, maximum: 1, description: "a fraction: the final mark is the mark's percentage × this; 0 leaves it out of the total" }
-        pick: { type: string, enum: [high, low] }
+        pick: { type: string, enum: [high, low, average, latest], description: 'Which try counts; with none saved, the quiz''s tries_count (D-204)' }
         detail: { type: string, enum: ['', marks, correctness, answers], description: "empty: the item's own settings" }
         review_minutes: { type: integer, minimum: 0, description: '0: no limit' }
     ResultException:
@@ -5113,7 +5113,9 @@ components:
         results_view: { type: string, enum: [individual, question_pct, pass_rate], description: 'quiz, session' }
         results_release: { type: string, enum: [immediate, on_session_end, manual], description: 'quiz, session' }
         results_show_answers: { type: boolean, description: 'quiz, session' }
-        results_show_correct: { type: boolean, description: 'quiz, session' }
+        results_show_correct: { type: boolean, description: 'quiz, session. With unlimited tries the correct answers wait until the session ends (D-204)' }
+        tries: { type: integer, minimum: 0, maximum: 50, description: 'teacher, classroom, quiz, session. Tries a student may take; 0 = no limit (D-131, D-204)' }
+        tries_count: { type: string, enum: [highest, average, latest], description: 'teacher, classroom, quiz, session. Which try counts (D-204)' }
         results_show_feedback: { type: boolean, description: 'quiz, session' }
         pass_mark_pct: { type: integer, minimum: 0, maximum: 100, description: 'classroom, quiz' }
         student_id_required: { type: boolean, description: 'classroom' }
@@ -5474,6 +5476,7 @@ components:
         server_time: { type: integer, format: int64 }
         attempt_id: { type: string, format: uuid }
         session_id: { type: string, format: uuid }
+        tries_count: { type: string, enum: [highest, average, latest], description: 'Which try counts (D-204)' }
         session_title: { type: string }
         quiz_title: { type: string }
         session_status: { type: string, enum: [open, live, ended] }
@@ -5646,6 +5649,9 @@ components:
         complete: { type: boolean, description: 'False while LLM or manual marks are outstanding' }
         invalidated: { type: boolean }
         marks: { type: array, items: { $ref: '#/components/schemas/MarkView' } }
+        try: { type: integer, description: 'The try shown (D-131)' }
+        tries: { type: integer, description: 'Tries the student took' }
+        tries_count: { type: string, enum: [highest, average, latest], description: 'Which try counts (D-204)' }
     StudentAttempt:
       type: object
       properties:
@@ -5660,6 +5666,8 @@ components:
     StudentResult:
       type: object
       properties:
+        try: { type: integer, description: 'Which try this is (D-131)' }
+        tries_count: { type: string, enum: [highest, average, latest], description: 'Which try counts (D-204)' }
         attempt_id: { type: string, format: uuid }
         session_title: { type: string }
         quiz_title: { type: string }

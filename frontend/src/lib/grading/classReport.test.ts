@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { averageRange, reportSessions, rollup, type ReportMark, classReportCSV, markTone, draftFrom, draftProblem, draftWeightTotal, finalRange, groupSheets, groupsCSV, groupsProblem, individualSheet, reviewParts, setAllPicks, setupPayload, splitIntoGroups, toMinutes, ungrouped, weightText, type ClassReport, type ReportItem } from './classReport';
+import { averageRange, reportSessions, rollup, type ReportMark, classReportCSV, markTone, draftFrom, draftProblem, draftWeightTotal, finalRange, groupSheets, groupsCSV, groupsProblem, individualSheet, reviewParts, setAllPicks, pickWord, setupPayload, splitIntoGroups, toMinutes, ungrouped, weightText, type ClassReport, type ReportItem } from './classReport';
 
 const item = (more: Partial<ReportItem>): ReportItem => ({ group_rule: 'average', kind: 'quiz', id: 'q1', title: 'Cells', topic: 'T', module: 'M', included: true, weight: 0.2, pick: 'high', detail: '', review_minutes: 0, taken: 1, avg: 80, high: 80, low: 80, max_marks: 10, ...more });
 const report = (): ClassReport => ({
@@ -285,5 +285,12 @@ describe('one Results report (D-184)', () => {
 		expect(lines[1].startsWith('1,Ann,,40,8,50,10,')).toBe(true);
 		expect(reportSessions(science([0, 0, 0])).map((x) => x.id)).toEqual(['s1']);
 		expect(reportSessions({ ...science([0, 0, 0]), scope: { kind: 'session', id: 's2', label: '' } }).map((x) => x.id)).toEqual(['s2']);
+	});
+});
+
+describe('pickWord (D-204)', () => {
+	it('names every counted try', () => {
+		expect(['high', 'low', 'average', 'latest'].map((p) => pickWord(p as never))).toEqual(['highest', 'lowest', 'average', 'latest']);
+		expect(pickWord(undefined as never)).toBe('highest');
 	});
 });

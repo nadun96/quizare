@@ -113,7 +113,8 @@ export type StudentState = {
 	invalid_reason?: string;
 	/** Retries (D-131): this try, the tries allowed, whether the student may start again, and the newer try that replaced this one. */
 	try?: number;
-	tries?: number;
+	tries?: number; // 0: no limit (D-204)
+	tries_count?: string;
 	can_retry?: boolean;
 	next_attempt_id?: string;
 };

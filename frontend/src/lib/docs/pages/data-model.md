@@ -69,6 +69,7 @@ Migrations live in `backend/migrations/NNNN_*.sql` and are embedded into the bin
 | `0073_gradebook_kinds.sql` | The Results tab weights every marked kind (D-177): `grading.weights` accepts `poll`, `presentation` and `peer` |
 | `0084_identity.sql` | Username, alias and avatar (D-201): `username` (unique; a trigger gives one to every new account), `alias` and `figure` on `auth.users`; live links of a quiz session may show aliases |
 | `0085_group_figure.sql` | Group avatars (D-203): `figure` on `content.categories`, an emoji shown on the group's colour; polls and quiz teams made from a course group read it from there |
+| `0086_tries_count.sql` | Which try counts (D-204): `grading.report_items.pick` may also be `average` or `latest`; with no saved pick the report follows the quiz's `tries_count` setting |
 | `0083_presenter_notes.sql` | Presenter notes (D-200): `presentation.notes`, one for each slide number |
 | `0082_local_ai_teachers.sql` | The school's AI server for chosen teachers (D-194): `llm.local.selected_only` and `llm.local_teachers` |
 | `0081_group_purposes.sql` | Groups under purposes (D-192): `content.group_sets.forming` may be `manual`, `content.group_set_topics` (a purpose attached to topics), and group names unique within a purpose instead of the whole classroom |

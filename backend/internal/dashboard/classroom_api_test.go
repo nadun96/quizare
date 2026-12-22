@@ -164,6 +164,9 @@ func TestStudentClassroomView(t *testing.T) {
 	if d == nil || !d.Released || d.Score == nil || *d.Score != 4 || *d.Pct != 100 || d.Tries != 2 || d.Href != "/my/results/"+st.AttemptID {
 		t.Fatalf("quiz after release = %+v", d)
 	}
+	if d.TriesCount != "" {
+		t.Fatalf("the best try counts by default: %q", d.TriesCount)
+	}
 	n := 0
 	for _, x := range w.Completed {
 		if x.Title == "Cells test" {
@@ -172,6 +175,20 @@ func TestStudentClassroomView(t *testing.T) {
 	}
 	if n != 1 {
 		t.Fatalf("%d rows for one quiz", n)
+	}
+
+	// D-204: tries averaged: the course page shows the average and says so.
+	var avg live.Session
+	teacher.Call("POST", "/api/teacher/quizzes/"+q.ID+"/sessions", map[string]any{"title": "Cells average", "settings": map[string]any{"tries": 0, "tries_count": "average", "results_release": "immediate"}}, 201, &avg)
+	var first live.StudentState
+	student.Call("POST", "/api/join/sessions/"+avg.JoinCode, map[string]string{}, 200, &first)
+	teacher.Call("POST", "/api/teacher/sessions/"+avg.ID+"/admit", map[string]any{"all": true}, 200, nil)
+	take(first.AttemptID, "o1")
+	var second live.StudentState
+	student.Call("POST", "/api/attempts/"+first.AttemptID+"/retry", nil, 200, &second)
+	take(second.AttemptID, "o2")
+	if d = byTitle(view(), "Cells average"); d == nil || d.TriesCount != "average" || d.Tries != 2 || d.Score == nil || *d.Score != 2 || *d.Max != 4 || *d.Pct != 50 {
+		t.Fatalf("averaged = %+v", d)
 	}
 
 	// Only their own classrooms; a pending student sees it's pending, and nothing else.

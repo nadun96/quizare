@@ -12,6 +12,7 @@ import (
 
 	"github.com/nadun96/quizplatform/internal/platform/audit"
 	"github.com/nadun96/quizplatform/internal/platform/httpx"
+	"github.com/nadun96/quizplatform/internal/settings"
 )
 
 // The class report (D-140): the teacher chooses which quizzes and tutorials
@@ -20,8 +21,10 @@ import (
 // see of each item's results, and for how long.
 
 const (
-	PickHigh = "high"
-	PickLow  = "low"
+	PickHigh    = "high"
+	PickLow     = "low"
+	PickAverage = "average" // of all the student's marks on it (D-204)
+	PickLatest  = "latest"  // the newest
 
 	DetailMarks       = "marks"       // the score only
 	DetailCorrectness = "correctness" // and whether each answer was right
@@ -182,6 +185,7 @@ type ClassReport struct {
 type submission struct {
 	score, max, pct float64
 	complete        bool
+	at              time.Time // when it was handed in, for "latest"
 }
 
 // exactPct is the mark as a percentage from its marks, within 0 to 100.
@@ -197,6 +201,9 @@ func (x submission) exactPct() float64 {
 // used only when there's no other: its mark isn't final, so it would look like
 // the lowest.
 func pickMark(list []submission, pick string) submission {
+	if pick == PickAverage {
+		return averageMark(list)
+	}
 	var best submission
 	found := false
 	for _, x := range list {
@@ -204,11 +211,55 @@ func pickMark(list []submission, pick string) submission {
 		case !found, x.complete && !best.complete:
 			best, found = x, true
 		case x.complete != best.complete:
-		case pick == PickLow && x.pct < best.pct, pick != PickLow && x.pct > best.pct:
+		case pick == PickLatest && x.at.After(best.at),
+			pick == PickLow && x.pct < best.pct,
+			pick != PickLow && pick != PickLatest && x.pct > best.pct:
 			best = x
 		}
 	}
 	return best
+}
+
+// averageMark is the mean of the complete marks, or of them all when none
+// is complete yet.
+func averageMark(list []submission) submission {
+	use := []submission{}
+	for _, x := range list {
+		if x.complete {
+			use = append(use, x)
+		}
+	}
+	if len(use) == 0 {
+		use = list
+	}
+	var out submission
+	if len(use) == 0 {
+		return out
+	}
+	out.complete = use[0].complete
+	for _, x := range use {
+		out.score += x.score
+		out.max += x.max
+		out.pct += x.pct
+		if x.at.After(out.at) {
+			out.at = x.at
+		}
+	}
+	n := float64(len(use))
+	out.score, out.max, out.pct = out.score/n, out.max/n, out.pct/n
+	return out
+}
+
+// defaultPick is the report's choice for a quiz that doesn't have one saved:
+// what the quiz's tries setting says counts (D-204).
+func defaultPick(triesCount string) string {
+	switch triesCount {
+	case settings.CountAverage:
+		return PickAverage
+	case settings.CountLatest:
+		return PickLatest
+	}
+	return PickHigh
 }
 
 // loadReportExtras fills in the options and each student's violations.
@@ -316,8 +367,14 @@ func (s *Service) ScopedReport(ctx context.Context, teacherID, classroomID, scop
 			WHERE t.classroom_id = $1 AND EXISTS (SELECT 1 FROM grading.peer_scores ps JOIN grading.pres_submissions x ON x.id = ps.submission_id WHERE x.task_id = t.id)
 		)
 		SELECT i.kind, i.id::text, i.title, i.topic, i.module, coalesce(ri.included, true),
-			coalesce(ri.weight, 0)::float8, coalesce(ri.pick, 'high'), coalesce(ri.detail, ''), coalesce(ri.review_minutes, 0), coalesce(ri.group_rule, 'average'), i.at, coalesce(ri.participation, 0)::float8,
-			i.topic_id, i.module_id
+			coalesce(ri.weight, 0)::float8, coalesce(ri.pick, ''), coalesce(ri.detail, ''), coalesce(ri.review_minutes, 0), coalesce(ri.group_rule, 'average'), i.at, coalesce(ri.participation, 0)::float8,
+			i.topic_id, i.module_id,
+			-- What the quiz's newest session says counts (D-204): its own setting, else the
+			-- course's, topic's or quiz's from the snapshot, else the base.
+			CASE WHEN i.kind = 'quiz' THEN (SELECT coalesce(se.settings->>'tries_count',
+					(SELECT l->>'tries_count' FROM jsonb_array_elements(se.snapshot->'layers') WITH ORDINALITY x (l, n) WHERE l ? 'tries_count' ORDER BY n DESC LIMIT 1),
+					se.snapshot->'base'->>'tries_count')
+				FROM live.sessions se WHERE se.quiz_id::text = i.id::text AND se.classroom_id = $1 ORDER BY se.created_at DESC LIMIT 1) END
 		FROM items i
 		LEFT JOIN grading.report_items ri ON ri.classroom_id = $1 AND ri.kind = i.kind AND ri.item_id = i.id
 		ORDER BY i.at, i.id`, classroomID)
@@ -326,7 +383,12 @@ func (s *Service) ScopedReport(ctx context.Context, teacherID, classroomID, scop
 	}
 	if rep.Items, err = pgx.CollectRows(rows, func(r pgx.CollectableRow) (ReportItem, error) {
 		var it ReportItem
-		return it, r.Scan(&it.Kind, &it.ID, &it.Title, &it.Topic, &it.Module, &it.Included, &it.Weight, &it.Pick, &it.Detail, &it.ReviewMinutes, &it.GroupRule, &it.Date, &it.Participation, &it.TopicID, &it.ModuleID)
+		var counts *string
+		err := r.Scan(&it.Kind, &it.ID, &it.Title, &it.Topic, &it.Module, &it.Included, &it.Weight, &it.Pick, &it.Detail, &it.ReviewMinutes, &it.GroupRule, &it.Date, &it.Participation, &it.TopicID, &it.ModuleID, &counts)
+		if it.Pick == "" { // nothing saved: what its tries setting says
+			it.Pick = defaultPick(deref(counts))
+		}
+		return it, err
 	}); err != nil {
 		return rep, err
 	}
@@ -338,21 +400,22 @@ func (s *Service) ScopedReport(ctx context.Context, teacherID, classroomID, scop
 	// what a signed-in student scored on a poll.
 	subs := map[string]map[string][]submission{}
 	rows, err = s.pool.Query(ctx, `
-		SELECT r.user_id::text, 'quiz:' || se.quiz_id::text, r.score::float8, r.max_score::float8, r.pct::float8, r.complete
-		FROM eval.results r JOIN live.sessions se ON se.id = r.session_id
+		SELECT r.user_id::text, 'quiz:' || se.quiz_id::text, r.score::float8, r.max_score::float8, r.pct::float8, r.complete,
+			coalesce(a.submitted_at, a.created_at)
+		FROM eval.results r JOIN live.sessions se ON se.id = r.session_id JOIN live.attempts a ON a.id = r.attempt_id
 		WHERE se.classroom_id = $1 AND NOT r.invalidated AND ($2 = '' OR se.id::text = $2)
 		UNION ALL
 		SELECT ru.user_id::text, 'tutorial:' || t.id::text,
 			coalesce((SELECT sum(a.score) FROM tutorial.answers a WHERE a.run_id = ru.id), 0)::float8, mx.marks::float8,
 			100 * coalesce((SELECT sum(a.score) FROM tutorial.answers a WHERE a.run_id = ru.id), 0)::float8 / mx.marks::float8,
-			NOT EXISTS (SELECT 1 FROM tutorial.answers a WHERE a.run_id = ru.id AND a.status = 'pending')
+			NOT EXISTS (SELECT 1 FROM tutorial.answers a WHERE a.run_id = ru.id AND a.status = 'pending'), ru.finished_at
 		FROM tutorial.runs ru JOIN tutorial.tutorials t ON t.id = ru.tutorial_id
 		JOIN content.topics tp ON tp.id = t.topic_id JOIN content.modules m ON m.id = tp.module_id
 		CROSS JOIN LATERAL (SELECT sum(x.marks) AS marks FROM quiz.questions x WHERE x.quiz_id = t.quiz_id) mx
 		WHERE m.classroom_id = $1 AND ru.finished_at IS NOT NULL AND mx.marks > 0
 		UNION ALL
 		SELECT pa.user_id::text, 'poll:' || p.id::text, coalesce(sum(r.score) FILTER (WHERE NOT r.hidden), 0)::float8, mx.points::float8,
-			100 * coalesce(sum(r.score) FILTER (WHERE NOT r.hidden), 0)::float8 / mx.points::float8, true
+			100 * coalesce(sum(r.score) FILTER (WHERE NOT r.hidden), 0)::float8 / mx.points::float8, true, now()
 		FROM poll.polls p
 		JOIN poll.participants pa ON pa.poll_id = p.id AND pa.user_id IS NOT NULL
 		JOIN poll.responses r ON r.participant_id = pa.id
@@ -361,16 +424,16 @@ func (s *Service) ScopedReport(ctx context.Context, teacherID, classroomID, scop
 		GROUP BY pa.user_id, p.id, mx.points
 		UNION ALL
 		-- Earlier runs of the poll, kept when they ended (D-173).
-		SELECT pe->>'user_id', 'poll:' || p.id::text, (pe->>'score')::float8, mx.points::float8, 100 * (pe->>'score')::float8 / mx.points::float8, true
+		SELECT pe->>'user_id', 'poll:' || p.id::text, (pe->>'score')::float8, mx.points::float8, 100 * (pe->>'score')::float8 / mx.points::float8, true, coalesce(ru.ended_at, now())
 		FROM poll.polls p JOIN poll.runs ru ON ru.poll_id = p.id AND ru.snapshot IS NOT NULL
 		CROSS JOIN LATERAL jsonb_array_elements(ru.snapshot->'people') pe
 		CROSS JOIN LATERAL (SELECT sum(x.points) AS points FROM poll.questions x WHERE x.poll_id = p.id AND x.key IS NOT NULL) mx
 		WHERE p.classroom_id = $1 AND p.scoring AND p.identity <> 'anonymous' AND p.status <> 'draft' AND mx.points > 0 AND pe->>'user_id' IS NOT NULL
 		UNION ALL
-		SELECT o.user_id, 'offline:' || o.assignment_id, o.score, o.max_marks, 100 * o.score / o.max_marks, true
+		SELECT o.user_id, 'offline:' || o.assignment_id, o.score, o.max_marks, 100 * o.score / o.max_marks, true, now()
 		FROM (`+offlineMarksSQL+`) o
 		UNION ALL
-		SELECT m.user_id, 'presentation:' || x.poll_id::text, x.mark::float8, ps.out_of::float8, 100 * x.mark::float8 / ps.out_of::float8, true
+		SELECT m.user_id, 'presentation:' || x.poll_id::text, x.mark::float8, ps.out_of::float8, 100 * x.mark::float8 / ps.out_of::float8, true, now()
 		FROM poll.submissions x JOIN poll.pres_settings ps ON ps.poll_id = x.poll_id JOIN poll.polls p ON p.id = x.poll_id
 		CROSS JOIN LATERAL (
 			SELECT pa.user_id::text AS user_id FROM poll.participants pa WHERE x.owner_kind = 'student' AND pa.id = x.owner_id AND pa.user_id IS NOT NULL
@@ -379,7 +442,7 @@ func (s *Service) ScopedReport(ctx context.Context, teacherID, classroomID, scop
 				WHERE x.owner_kind = 'class_group' AND ec.category_id = x.owner_id) m
 		WHERE p.classroom_id = $1 AND x.mark IS NOT NULL AND ps.out_of > 0
 		UNION ALL
-		SELECT e.user_id::text, 'presentation:' || t.id::text, x.mark::float8, t.out_of::float8, 100 * x.mark::float8 / t.out_of::float8, true
+		SELECT e.user_id::text, 'presentation:' || t.id::text, x.mark::float8, t.out_of::float8, 100 * x.mark::float8 / t.out_of::float8, true, now()
 		FROM grading.pres_submissions x JOIN grading.pres_tasks t ON t.id = x.task_id
 		JOIN content.enrolment_categories ec ON ec.category_id = x.category_id JOIN content.enrolments e ON e.id = ec.enrolment_id
 		WHERE t.classroom_id = $1 AND x.mark IS NOT NULL AND t.out_of > 0
@@ -387,7 +450,7 @@ func (s *Service) ScopedReport(ctx context.Context, teacherID, classroomID, scop
 		SELECT e.user_id::text, 'peer:' || t.id::text,
 			CASE WHEN pc.combine = 'sum' THEN pm.total ELSE pm.avg END,
 			CASE WHEN pc.combine = 'sum' THEN pm.mx * pm.n ELSE pm.mx END,
-			100 * pm.avg / pm.mx, true
+			100 * pm.avg / pm.mx, true, now()
 		FROM grading.pres_tasks t JOIN grading.peer_configs pc ON pc.task_id = t.id
 		JOIN grading.pres_submissions x ON x.task_id = t.id
 		CROSS JOIN LATERAL (SELECT sum(ps.total)::float8 AS total, avg(ps.total)::float8 AS avg, count(*)::float8 AS n,
@@ -401,7 +464,7 @@ func (s *Service) ScopedReport(ctx context.Context, teacherID, classroomID, scop
 	for rows.Next() {
 		var user, key string
 		var x submission
-		if err := rows.Scan(&user, &key, &x.score, &x.max, &x.pct, &x.complete); err != nil {
+		if err := rows.Scan(&user, &key, &x.score, &x.max, &x.pct, &x.complete, &x.at); err != nil {
 			rows.Close()
 			return rep, err
 		}
@@ -593,8 +656,8 @@ func (s *Service) SetClassReport(ctx context.Context, teacherID, classroomID str
 			bad["items"] = fmt.Sprintf("a weight must be between 0 and %d, such as 0.4", maxReportWeight)
 		case it.Participation < 0 || it.Participation > 100:
 			bad["items"] = "marks for taking part are 0 to 100 percent"
-		case it.Pick != PickHigh && it.Pick != PickLow:
-			bad["items"] = "choose the highest or the lowest mark"
+		case it.Pick != PickHigh && it.Pick != PickLow && it.Pick != PickAverage && it.Pick != PickLatest:
+			bad["items"] = "choose the highest, lowest, average or latest mark"
 		case !validDetail(it.Detail):
 			bad["items"] = "choose what students see"
 		case it.ReviewMinutes < 0 || it.ReviewMinutes > maxReviewMinutes:
