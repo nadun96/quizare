@@ -123,30 +123,7 @@ func (s *Service) SetPeerConfig(ctx context.Context, teacherID, taskID string, i
 		return in, err
 	}
 	bad := map[string]string{}
-	if len(in.Criteria) > 20 {
-		bad["criteria"] = "at most 20 criteria"
-	}
-	seen := map[string]bool{}
-	for i := range in.Criteria {
-		c := &in.Criteria[i]
-		c.Name = strings.TrimSpace(c.Name)
-		c.ID = strings.TrimSpace(c.ID)
-		if c.ID == "" {
-			c.ID = fmt.Sprintf("c%d", time.Now().UnixNano()%1e9+int64(i))
-		}
-		switch {
-		case c.Name == "" || utf8.RuneCountInString(c.Name) > 100:
-			bad[fmt.Sprintf("criteria.%d.name", i)] = "a name of at most 100 characters"
-		case c.Max <= 0 || c.Max > 1000 || c.Max != round(c.Max, 2):
-			bad[fmt.Sprintf("criteria.%d.max", i)] = "more than 0 and at most 1000"
-		case seen[c.ID]:
-			bad[fmt.Sprintf("criteria.%d", i)] = "twice"
-		}
-		seen[c.ID] = true
-	}
-	if in.Criteria == nil {
-		in.Criteria = []Criterion{}
-	}
+	in.Criteria = checkCriteria(in.Criteria, bad)
 	if in.Combine != CombineSum && in.Combine != CombineAverage && in.Combine != CombinePercent {
 		bad["combine"] = "sum, average or percent"
 	}
@@ -177,6 +154,36 @@ func (s *Service) SetPeerConfig(ctx context.Context, teacherID, taskID string, i
 	return s.peerConfig(ctx, taskID)
 }
 
+// checkCriteria trims and checks a peer review's criteria, giving new ones an
+// id; problems go into bad.
+func checkCriteria(list []Criterion, bad map[string]string) []Criterion {
+	if len(list) > 20 {
+		bad["criteria"] = "at most 20 criteria"
+	}
+	seen := map[string]bool{}
+	for i := range list {
+		c := &list[i]
+		c.Name = strings.TrimSpace(c.Name)
+		c.ID = strings.TrimSpace(c.ID)
+		if c.ID == "" {
+			c.ID = fmt.Sprintf("c%d", time.Now().UnixNano()%1e9+int64(i))
+		}
+		switch {
+		case c.Name == "" || utf8.RuneCountInString(c.Name) > 100:
+			bad[fmt.Sprintf("criteria.%d.name", i)] = "a name of at most 100 characters"
+		case c.Max <= 0 || c.Max > 1000 || c.Max != round(c.Max, 2):
+			bad[fmt.Sprintf("criteria.%d.max", i)] = "more than 0 and at most 1000"
+		case seen[c.ID]:
+			bad[fmt.Sprintf("criteria.%d", i)] = "twice"
+		}
+		seen[c.ID] = true
+	}
+	if list == nil {
+		list = []Criterion{}
+	}
+	return list
+}
+
 // PeerReview is one reviewer's marks for a presentation.
 type PeerReview struct {
 	ID         string             `json:"id,omitempty"` // the allocation, for the teacher (D-207)
@@ -202,15 +209,15 @@ type PeerResult struct {
 	OutOf        float64      `json:"out_of"`
 }
 
-func (s *Service) reviewsOf(ctx context.Context, submissionID string) ([]PeerReview, error) {
-	return s.marksOn(ctx, submissionID, false)
+func (s *Service) reviewsOf(ctx context.Context, taskID, submissionID string) ([]PeerReview, error) {
+	return s.marksOn(ctx, taskID, submissionID, false)
 }
 
 // marksOn are the reviews of a target, oldest first; excluded ones only when asked.
-func (s *Service) marksOn(ctx context.Context, targetID string, excluded bool) ([]PeerReview, error) {
+func (s *Service) marksOn(ctx context.Context, roundID, targetID string, excluded bool) ([]PeerReview, error) {
 	rows, err := s.pool.Query(ctx, `SELECT m.allocation_id::text, coalesce(u.name, ''), a.reviewer_id::text, m.scores, m.total::float8, m.comment, m.excluded, m.updated_at
 		FROM grading.peer_allocations a JOIN grading.peer_marks m ON m.allocation_id = a.id LEFT JOIN auth.users u ON u.id = a.reviewer_id
-		WHERE a.target_id::text = $1 AND ($2 OR NOT m.excluded) ORDER BY m.created_at`, targetID, excluded)
+		WHERE a.round_id::text = $1 AND a.target_id::text = $2 AND ($3 OR NOT m.excluded) ORDER BY m.created_at`, roundID, targetID, excluded)
 	if err != nil {
 		return nil, err
 	}
@@ -249,7 +256,7 @@ func saveMark(ctx context.Context, q interface {
 
 func (s *Service) result(ctx context.Context, c PeerConfig, x GroupPres) (PeerResult, error) {
 	res := PeerResult{SubmissionID: x.ID, GroupID: x.GroupID, Group: x.Group, Title: x.Title, Presented: x.PresentedAt != nil}
-	reviews, err := s.reviewsOf(ctx, x.ID)
+	reviews, err := s.reviewsOf(ctx, x.TaskID, x.ID)
 	if err != nil {
 		return res, err
 	}
@@ -447,7 +454,7 @@ func (s *Service) MyPeerOf(ctx context.Context, userID, taskID string) (MyPeer, 
 			continue
 		}
 		tr := PeerToReview{SubmissionID: r.x.ID, Group: r.x.Group, Title: r.x.Title, Open: r.x.PresentedAt != nil || r.onStage}
-		reviews, err := s.marksOn(ctx, r.x.ID, true)
+		reviews, err := s.marksOn(ctx, taskID, r.x.ID, true)
 		if err != nil {
 			return v, err
 		}

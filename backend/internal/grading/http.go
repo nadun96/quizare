@@ -18,6 +18,7 @@ func (s *Service) TeacherRoutes(r chi.Router) {
 	s.presTeacherRoutes(r) // group presentations (D-166)
 	s.assessmentRoutes(r)  // a course's assessments (D-172)
 	s.peerRoutes(r)        // peer-reviewed presentations (D-174)
+	s.peerRoundRoutes(r)   // peer review of any activity (D-207)
 	s.standingsRoutes(r)   // groups ranked over their assessments (D-195)
 	r.Method("GET", "/classrooms/{id}/class-report", httpx.Handler(func(w http.ResponseWriter, r *http.Request) error {
 		rep, err := s.ScopedReport(r.Context(), uid(r), chi.URLParam(r, "id"), r.URL.Query().Get("scope"), r.URL.Query().Get("attended"))
