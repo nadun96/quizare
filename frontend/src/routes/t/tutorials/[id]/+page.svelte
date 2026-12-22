@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PeerPanel from '$lib/peer/PeerPanel.svelte';
 	import { tr } from '$lib/i18n/i18n.svelte';
 	import MathText from '$lib/richtext/MathText.svelte';
 	// A tutorial's editor (D-74): its pages (content, questions, checkpoints,
@@ -71,7 +72,7 @@
 	const ready = requireRole('teacher');
 	const id = $derived(appPage.params.id ?? '');
 	let ed = $state<Editor | null>(null);
-	let tab = $state<'pages' | 'settings' | 'students' | 'analytics'>('pages');
+	let tab = $state<'pages' | 'settings' | 'students' | 'analytics' | 'peer'>('pages');
 	let fromBank = $state(false);
 	let sel = $state(0);
 	let draft = $state<Page | null>(null);
@@ -312,7 +313,7 @@
 			{:else}<button class="btn btn-primary" onclick={() => setStatus('published')}><Icon name="check" size={16} />{tr("Publish to the class")}</button>{/if}
 		</div>
 		<div class="tabs tabs-border" role="tablist">
-			{#each [['pages', `Pages (${ed.pages.length})`], ['settings', 'Settings'], ['students', 'Students'], ['analytics', 'Analytics']] as [k, l] (k)}
+			{#each [['pages', `Pages (${ed.pages.length})`], ['settings', 'Settings'], ['students', 'Students'], ['analytics', 'Analytics'], ['peer', 'Peer review']] as [k, l] (k)}
 				<button class="tab" role="tab" aria-selected={tab === k} class:tab-active={tab === k} onclick={() => (tab = k as typeof tab)}>{l}</button>
 			{/each}
 		</div>
@@ -561,6 +562,8 @@
 			{/if}
 		{:else if tab === 'analytics'}
 			<TutorialAnalytics tutorialId={id} />
+		{:else if tab === 'peer'}
+			<PeerPanel kind="tutorial" itemId={id} />
 		{/if}
 	{/if}
 </div>
