@@ -13,10 +13,11 @@
 	import Celebration from '$lib/progress/Celebration.svelte';
 	import { news, progress, quizXP, type Badge } from '$lib/progress/progress.svelte';
 	import GroupBadge from '$lib/classroom/GroupBadge.svelte';
+	import { countText } from '$lib/tries';
 
 	type Q = { question: StudentQuestion; response?: Response; correct_answer?: Key; score: number | null; max_score: number; status: string; correct: boolean | null; feedback?: string; ai_feedback?: string; ai_marked: boolean; criteria?: CriterionMark[]; feedback_resources?: Resource[] };
 	type Team = { name: string; color: number; figure?: string; rank: number; of: number; pct: number; members: number; finished: number; complete: boolean };
-	type Result = { review?: Review; session_title: string; score: number; max_score: number; pct: number; pass_mark_pct: number; passed: boolean; complete: boolean; state: string; questions: Q[]; team?: Team };
+	type Result = { review?: Review; session_title: string; score: number; max_score: number; pct: number; pass_mark_pct: number; passed: boolean; complete: boolean; state: string; questions: Q[]; team?: Team; try?: number; tries_count?: string };
 	let res = $state<Result | null>(null);
 	let error = $state('');
 	let celebrate = $state<{ levelUp: boolean; badges: Badge[] } | null>(null);
@@ -47,6 +48,7 @@
 			{:else if !res.complete}<span class="badge badge-soft badge-warning">{tr("Marking in progress")}</span>
 			{:else}<span class="badge badge-soft {res.passed ? 'ok' : 'danger'}">{tr("{0} (pass mark {1}%)", [res.passed ? tr("Passed") : tr("Not passed"), res.pass_mark_pct])}</span>
 				<a class="xp-gain" href="/my" title={tr("XP: 10 for taking part, your percentage, and 20 for passing")}>{tr("+{0} XP", [quizXP(res.pct, res.passed)])}</a>{/if}
+			{#if (res.try ?? 1) > 1 || res.tries_count === 'average' || res.tries_count === 'latest'}<p class="m-0 small muted w-full">{tr("Try {0}. {1}", [res.try ?? 1, countText(res.tries_count)])}</p>{/if}
 		</div>
 		{#if res.team}
 			<div class="card card-border bg-base-100 shadow-sm p-4 sm:p-6 row" aria-label={tr("Your team")}>

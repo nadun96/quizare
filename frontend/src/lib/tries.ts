@@ -25,3 +25,10 @@ export function countLine(c: TriesCount | string | undefined, n: number): string
 	if (c === 'latest') return tr(" · latest of {0} tries", [n]);
 	return tr(" · best of {0} tries", [n]);
 }
+
+/** The teacher's badge on a student's row, which shows one of their tries. */
+export function triesBadge(c: TriesCount | string | undefined, tries: number, shown: number): string {
+	if (c === 'average') return tr("average of {0} tries counts · try {1} shown", [tries, shown]);
+	if (c === 'latest') return tr("latest of {0} tries counts · try {1} shown", [tries, shown]);
+	return tr("best of {0} tries · try {1}", [tries, shown]);
+}

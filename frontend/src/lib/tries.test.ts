@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { countLine, countText, tryLine } from './tries';
+import { countLine, countText, triesBadge, tryLine } from './tries';
 
 // D-204: saying which try counts.
 describe('tries', () => {
@@ -19,5 +19,11 @@ describe('tries', () => {
 		expect(countLine('latest', 2)).toBe(' · latest of 2 tries');
 		expect(countLine(undefined, 4)).toBe(' · best of 4 tries');
 		expect(countLine('average', 1)).toBe('');
+	});
+	it('tells the teacher which try a row shows', () => {
+		expect(triesBadge('highest', 3, 2)).toBe('best of 3 tries · try 2');
+		expect(triesBadge(undefined, 2, 1)).toBe('best of 2 tries · try 1');
+		expect(triesBadge('average', 3, 2)).toBe('average of 3 tries counts · try 2 shown');
+		expect(triesBadge('latest', 4, 4)).toBe('latest of 4 tries counts · try 4 shown');
 	});
 });

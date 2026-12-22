@@ -232,3 +232,37 @@ func TestInvalidatedAttemptsMarkedAtSessionEnd(t *testing.T) {
 		t.Fatalf("invalidated result = %+v", r)
 	}
 }
+
+// D-204: with unlimited tries the correct answers wait until the session ends,
+// or the next try could be copied from them. A set number of tries shows them.
+func TestUnlimitedHidesKey(t *testing.T) {
+	f := setup(t, map[string]any{"results_release": "immediate", "results_show_correct": true, "tries": 0, "tries_count": "average"})
+	s, id := f.take(t, &quiz.Response{Selected: []string{"o1"}}, nil, nil)
+	f.evaluate(t)
+	var res eval.StudentResult
+	s.Call("GET", "/api/my/attempts/"+id+"/result", nil, 200, &res)
+	if res.Questions[0].Key != nil || res.Questions[0].Response == nil {
+		t.Fatalf("key during the session: %+v", res.Questions[0])
+	}
+	if res.TriesCount != "average" || res.Try != 1 {
+		t.Fatalf("tries_count %q try %d", res.TriesCount, res.Try)
+	}
+	if r := f.results(t)[id]; r.TriesCount != "average" {
+		t.Fatalf("teacher's row: tries_count %q", r.TriesCount)
+	}
+	f.teacher.Call("POST", "/api/teacher/sessions/"+f.sess.ID+"/end", nil, 204, nil)
+	res = eval.StudentResult{}
+	s.Call("GET", "/api/my/attempts/"+id+"/result", nil, 200, &res)
+	if res.Questions[0].Key == nil {
+		t.Fatal("key should show once the session has ended")
+	}
+
+	g := setup(t, map[string]any{"results_release": "immediate", "results_show_correct": true, "tries": 3})
+	s2, id2 := g.take(t, &quiz.Response{Selected: []string{"o1"}}, nil, nil)
+	g.evaluate(t)
+	res = eval.StudentResult{}
+	s2.Call("GET", "/api/my/attempts/"+id2+"/result", nil, 200, &res)
+	if res.Questions[0].Key == nil {
+		t.Fatal("three tries: the key shows at once")
+	}
+}

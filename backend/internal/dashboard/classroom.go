@@ -40,14 +40,15 @@ type Done struct {
 	At     *time.Time `json:"at,omitempty"`
 	Status string     `json:"status"` // submitted, invalidated, finished
 	// The mark, once the student may see it.
-	Released bool     `json:"released"`
-	Score    *float64 `json:"score,omitempty"`
-	Max      *float64 `json:"max,omitempty"`
-	Pct      *float64 `json:"pct,omitempty"`
-	Passed   *bool    `json:"passed,omitempty"`
-	Pending  bool     `json:"pending,omitempty"` // still being marked
-	Tries    int      `json:"tries,omitempty"`   // of a quiz, when more than one
-	Href     string   `json:"href,omitempty"`
+	Released   bool     `json:"released"`
+	Score      *float64 `json:"score,omitempty"`
+	Max        *float64 `json:"max,omitempty"`
+	Pct        *float64 `json:"pct,omitempty"`
+	Passed     *bool    `json:"passed,omitempty"`
+	Pending    bool     `json:"pending,omitempty"`     // still being marked
+	Tries      int      `json:"tries,omitempty"`       // of a quiz, when more than one
+	TriesCount string   `json:"tries_count,omitempty"` // average or latest; empty: the best try (D-204)
+	Href       string   `json:"href,omitempty"`
 	// Where it sits, for results by topic and module (D-185); empty outside them.
 	TopicID  string `json:"topic_id,omitempty"`
 	Topic    string `json:"topic,omitempty"`
@@ -205,12 +206,26 @@ func (s *Service) completedQuizzes(ctx context.Context, userID, classroomID stri
 			WHERE o.id::text = $1`, q.AttemptID).Scan(&d.Tries); err != nil {
 			return err
 		}
+		if d.Tries > 1 {
+			if err := s.pool.QueryRow(ctx, `SELECT coalesce(se.settings->>'tries_count',
+					(SELECT l->>'tries_count' FROM jsonb_array_elements(se.snapshot->'layers') WITH ORDINALITY x (l, n) WHERE l ? 'tries_count' ORDER BY n DESC LIMIT 1),
+					se.snapshot->'base'->>'tries_count', '')
+				FROM live.attempts o JOIN live.sessions se ON se.id = o.session_id WHERE o.id::text = $1`, q.AttemptID).Scan(&d.TriesCount); err != nil {
+				return err
+			}
+			if d.TriesCount == "highest" {
+				d.TriesCount = ""
+			}
+		}
 		if q.Released {
 			d.Href = "/my/results/" + q.AttemptID
 			var score, max, pct float64
 			var passed, complete bool
 			err := s.pool.QueryRow(ctx, `SELECT score::float8, max_score::float8, pct::float8, passed, complete FROM eval.results WHERE attempt_id::text = $1`, q.AttemptID).
 				Scan(&score, &max, &pct, &passed, &complete)
+			if err == nil && d.TriesCount != "" {
+				err = s.countedTries(ctx, q.AttemptID, d.TriesCount, &score, &max, &pct, &passed, &complete)
+			}
 			switch {
 			case errors.Is(err, pgx.ErrNoRows) || (err == nil && !complete):
 				d.Pending = true
@@ -223,6 +238,26 @@ func (s *Service) completedQuizzes(ctx context.Context, userID, classroomID stri
 		w.Completed = append(w.Completed, d)
 	}
 	return nil
+}
+
+// countedTries replaces the best try's mark with the average of the marked
+// tries, or the latest try's mark, when the teacher chose so (D-204).
+func (s *Service) countedTries(ctx context.Context, attemptID, count string, score, max, pct *float64, passed, complete *bool) error {
+	var q string
+	if count == "average" {
+		q = `SELECT avg(r.score)::float8, max(r.max_score)::float8, avg(r.pct)::float8, avg(r.pct) >= max(r.pass_mark_pct), true
+			FROM live.attempts o JOIN live.attempts a ON a.session_id = o.session_id AND a.user_id = o.user_id
+			JOIN eval.results r ON r.attempt_id = a.id AND r.complete WHERE o.id::text = $1 HAVING count(*) > 0`
+	} else {
+		q = `SELECT r.score::float8, r.max_score::float8, r.pct::float8, r.passed, r.complete
+			FROM live.attempts o JOIN live.attempts a ON a.session_id = o.session_id AND a.user_id = o.user_id
+			JOIN eval.results r ON r.attempt_id = a.id WHERE o.id::text = $1 ORDER BY coalesce(a.submitted_at, a.created_at) DESC LIMIT 1`
+	}
+	err := s.pool.QueryRow(ctx, q, attemptID).Scan(score, max, pct, passed, complete)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil // no marked try yet: keep the shown one
+	}
+	return err
 }
 
 // completedLessons adds finished tutorials and presentations. A tutorial's

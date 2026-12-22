@@ -16,6 +16,7 @@
 	import EmptyState from '$lib/ui/EmptyState.svelte';
 	import Icon from '$lib/ui/Icon.svelte';
 	import Skeleton from '$lib/ui/Skeleton.svelte';
+	import { countLine } from '$lib/tries';
 
 	const ready = requireLogin();
 	const id = $derived(page.params.id ?? '');
@@ -153,7 +154,7 @@
 									<span class="kind" title={tr(k.label)}><Icon name={k.icon} size={17} /></span>
 									<div class="grow min-w-0">
 										<p class="m-0 font-semibold truncate">{d.title}</p>
-										<p class="m-0 small muted">{tr(k.label)}{#if d.at}{' · '}{dateLine(d)}{/if}{#if (d.tries ?? 0) > 1}{tr(" · best of {0} tries", [d.tries])}{/if}</p>
+										<p class="m-0 small muted">{tr(k.label)}{#if d.at}{' · '}{dateLine(d)}{/if}{countLine(d.tries_count, d.tries ?? 0)}</p>
 									</div>
 									{#if markLine(d)}<span class="small tabular whitespace-nowrap" class:font-semibold={d.score != null}>{markLine(d)}</span>{/if}
 									{#if d.passed != null}<span class="badge badge-soft badge-sm {d.passed ? 'badge-success' : 'badge-warning'}">{d.passed ? tr("Passed") : tr("Not passed")}</span>{:else}<span class="badge badge-soft badge-sm whitespace-nowrap {s.tone}">{tr(s.label)}</span>{/if}
