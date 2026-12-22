@@ -71,6 +71,7 @@ Migrations live in `backend/migrations/NNNN_*.sql` and are embedded into the bin
 | `0085_group_figure.sql` | Group avatars (D-203): `figure` on `content.categories`, an emoji shown on the group's colour; polls and quiz teams made from a course group read it from there |
 | `0086_tries_count.sql` | Which try counts (D-204): `grading.report_items.pick` may also be `average` or `latest`; with no saved pick the report follows the quiz's `tries_count` setting |
 | `0087_self_paced.sql` | Self-paced questionnaires (D-205): `opens_at` and `closes_at` on `live.sessions`; a session with `closes_at` is self-paced and ends at that time |
+| `0088_tutorial_tries.sql` | Tutorial tries (D-206): `tries` and `tries_count` on `tutorial.tutorials`; `try` and `superseded_at` on `tutorial.runs`, unique per try, one current run per student |
 | `0083_presenter_notes.sql` | Presenter notes (D-200): `presentation.notes`, one for each slide number |
 | `0082_local_ai_teachers.sql` | The school's AI server for chosen teachers (D-194): `llm.local.selected_only` and `llm.local_teachers` |
 | `0081_group_purposes.sql` | Groups under purposes (D-192): `content.group_sets.forming` may be `manual`, `content.group_set_topics` (a purpose attached to topics), and group names unique within a purpose instead of the whole classroom |
