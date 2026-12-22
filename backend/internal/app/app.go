@@ -393,6 +393,14 @@ func Build(cfg config.Config, log *slog.Logger, pool *pgxpool.Pool, opt Options)
 		}
 		return out, nil
 	})
+	a.Dashboard.SetPeerOwed(func(ctx context.Context, userID, classroomID string) ([]dashboard.PeerOwed, error) {
+		list, err := a.Grading.Owed(ctx, userID, classroomID)
+		out := make([]dashboard.PeerOwed, len(list))
+		for i, x := range list {
+			out[i] = dashboard.PeerOwed{RoundID: x.RoundID, Title: x.Title, Classroom: x.Classroom, Left: x.Left, ClosesAt: x.ClosesAt}
+		}
+		return out, err
+	})
 	a.Mailing = mailing.NewService(pool, rc, cfg.BaseURL) // email to groups (D-102)
 	// The mail server set in the console takes over from the config file (D-104).
 	a.Mailing.SetServer(vault, mailer, mailing.ConfigInfo{Addr: cfg.SMTPAddr, From: cfg.SMTPFrom, User: cfg.SMTPUser})

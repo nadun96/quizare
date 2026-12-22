@@ -365,30 +365,36 @@ func (s *Service) ReviewTarget(ctx context.Context, userID, roundID, targetID st
 
 // PeerOwed is a round in which a student still has reviews to give.
 type PeerOwed struct {
-	RoundID  string     `json:"round_id"`
-	Kind     string     `json:"kind"`
-	Title    string     `json:"title"`
-	Left     int        `json:"left"`
-	ClosesAt *time.Time `json:"closes_at"`
+	RoundID   string     `json:"round_id"`
+	Kind      string     `json:"kind"`
+	Title     string     `json:"title"`
+	Classroom string     `json:"classroom"`
+	Left      int        `json:"left"`
+	ClosesAt  *time.Time `json:"closes_at"`
 }
 
-// Owed are the open rounds of the course in which the student has reviews left.
+// Owed are the open rounds of the course ("": every course of theirs) in
+// which the student has reviews left.
 func (s *Service) Owed(ctx context.Context, userID, classroomID string) ([]PeerOwed, error) {
 	out := []PeerOwed{}
-	rows, err := s.pool.Query(ctx, `SELECT r.id::text FROM grading.peer_rounds r
-		WHERE r.classroom_id::text = $1 AND r.kind <> 'presentation' AND r.form = 'work' AND jsonb_array_length(r.criteria) > 0
+	rows, err := s.pool.Query(ctx, `SELECT r.id::text, c.name FROM grading.peer_rounds r JOIN content.classrooms c ON c.id = r.classroom_id AND c.archived_at IS NULL
+		WHERE ($1 = '' OR r.classroom_id::text = $1) AND r.kind <> 'presentation' AND r.form = 'work' AND jsonb_array_length(r.criteria) > 0
 			AND (r.opens_at IS NULL OR r.opens_at <= now()) AND (r.closes_at IS NULL OR r.closes_at > now())
 			AND EXISTS (SELECT 1 FROM content.enrolments e WHERE e.classroom_id = r.classroom_id AND e.user_id = $2 AND e.status = 'active')
 		ORDER BY r.closes_at NULLS LAST, r.created_at`, classroomID, userID)
 	if err != nil {
 		return out, err
 	}
-	ids, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	type row struct{ id, classroom string }
+	list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (row, error) {
+		var x row
+		return x, r.Scan(&x.id, &x.classroom)
+	})
 	if err != nil {
 		return out, err
 	}
-	for _, id := range ids {
-		r, a, ts, err := s.studentRound(ctx, userID, id)
+	for _, x := range list {
+		r, a, ts, err := s.studentRound(ctx, userID, x.id)
 		if errors.Is(err, httpx.ErrNotFound) {
 			continue
 		}
@@ -406,7 +412,7 @@ func (s *Service) Owed(ctx context.Context, userID, classroomID string) ([]PeerO
 			}
 		}
 		if left > 0 {
-			out = append(out, PeerOwed{RoundID: r.ID, Kind: r.Kind, Title: r.Title, Left: left, ClosesAt: r.ClosesAt})
+			out = append(out, PeerOwed{RoundID: r.ID, Kind: r.Kind, Title: r.Title, Classroom: x.classroom, Left: left, ClosesAt: r.ClosesAt})
 		}
 	}
 	return out, nil

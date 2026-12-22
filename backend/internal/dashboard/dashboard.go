@@ -54,6 +54,46 @@ type Service struct {
 	pool     *pgxpool.Pool
 	now      func() time.Time
 	finished func(ctx context.Context, userID, classroomID string) ([]FinishedQuiz, error) // D-138
+	peerOwed func(ctx context.Context, userID, classroomID string) ([]PeerOwed, error)     // D-207
+}
+
+// PeerOwed is a peer review with reviews still to give (D-207).
+type PeerOwed struct {
+	RoundID   string
+	Title     string
+	Classroom string
+	Left      int
+	ClosesAt  *time.Time
+}
+
+// SetPeerOwed says how to find a student's peer reviews still to give; ""
+// is every course of theirs.
+func (s *Service) SetPeerOwed(f func(ctx context.Context, userID, classroomID string) ([]PeerOwed, error)) {
+	s.peerOwed = f
+}
+
+// peerReviews puts the reviews a student still owes in their lists.
+func (s *Service) peerReviews(ctx context.Context, uid, classroom string, out map[string][]Item) error {
+	if s.peerOwed == nil {
+		return nil
+	}
+	list, err := s.peerOwed(ctx, uid, classroom)
+	if err != nil {
+		return err
+	}
+	now := s.now()
+	for _, p := range list {
+		l, status, at := classify(now, nil, p.ClosesAt, false, false)
+		if l == ListOverdue { // closed rounds aren't owed
+			continue
+		}
+		detail := fmt.Sprintf("Review %d classmates' work", p.Left)
+		if p.Left == 1 {
+			detail = "Review 1 classmate's work"
+		}
+		out[l] = append(out[l], Item{Kind: "peer_review", ID: p.RoundID, Title: p.Title, Classroom: p.Classroom, At: at, Status: status, Detail: detail, Href: "/my/peer/" + p.RoundID})
+	}
+	return nil
 }
 
 func NewService(pool *pgxpool.Pool) *Service { return &Service{pool: pool, now: time.Now} }
@@ -123,6 +163,9 @@ func classify(now time.Time, opens, due *time.Time, started, finished bool) (lis
 // student fills the lists for a student, across their classrooms or in one (D-138).
 func (s *Service) student(ctx context.Context, uid, classroom string, out map[string][]Item) error {
 	now := s.now()
+	if err := s.peerReviews(ctx, uid, classroom, out); err != nil { // D-207
+		return err
+	}
 	// Quiz sessions open or live in their classrooms, unless they've finished.
 	rows, err := s.pool.Query(ctx, `SELECT s.id, s.title, c.name, coalesce(s.started_at, s.created_at), s.join_code, a.id, coalesce(a.state, ''), s.opens_at, s.closes_at
 		FROM live.sessions s
