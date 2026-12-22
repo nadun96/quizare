@@ -567,6 +567,54 @@ paths:
       summary: 'Review a classmates'''' presentation: a mark for each criterion and a comment'
       requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { scores: { type: object, additionalProperties: { type: number } }, comment: { type: string, maxLength: 1000 } } } } } }
       responses: { '204': { description: 'Done' }, '404': { $ref: '#/components/responses/NotFound' } }
+  /api/teacher/peer-review/{kind}/{id}:
+    parameters: [{ name: kind, in: path, required: true, schema: { type: string, enum: [session, tutorial, offline] } }, { $ref: '#/components/parameters/id' }]
+    get:
+      operationId: getTeacherPeerRound
+      tags: [classrooms]
+      summary: "An activity's peer review (D-207): the round, every piece of work with its reviews and reviewers' names, and each reviewer's progress. Shares the work out once the round is open."
+      responses: { '200': { description: 'OK', content: { application/json: { schema: { type: object } } } }, '404': { $ref: '#/components/responses/NotFound' }, '409': { description: 'The activity has no course' } }
+    put:
+      operationId: putTeacherPeerRound
+      tags: [classrooms]
+      summary: "Set an activity's peer review: criteria, how many each, who reviews, dates, how marks combine and count, and what students see"
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { criteria: { type: array, items: { type: object, properties: { id: { type: string }, name: { type: string }, max: { type: number } } } }, reviews_each: { type: integer, minimum: 0, maximum: 20 }, reviewers: { type: string, enum: [takers, course] }, opens_at: { type: string, format: date-time, nullable: true }, closes_at: { type: string, format: date-time, nullable: true }, combine: { type: string, enum: [sum, average, percent] }, counts: { type: string, enum: [feedback, separate] }, show_names: { type: boolean }, per_criterion: { type: boolean }, show_comments: { type: boolean }, release: { type: string, enum: [immediate, closed, manual] }, released_at: { type: string, format: date-time, nullable: true } } } } } }
+      responses: { '200': { description: 'OK', content: { application/json: { schema: { type: object } } } }, '404': { $ref: '#/components/responses/NotFound' }, '422': { $ref: '#/components/responses/Invalid' } }
+  /api/teacher/peer-review/{kind}/{id}/allocate:
+    parameters: [{ name: kind, in: path, required: true, schema: { type: string, enum: [session, tutorial, offline] } }, { $ref: '#/components/parameters/id' }]
+    post:
+      operationId: postTeacherPeerRoundAllocate
+      tags: [classrooms]
+      summary: 'Share the work out again: reviews not given yet are handed out afresh to everyone who reviews now'
+      responses: { '200': { description: 'OK', content: { application/json: { schema: { type: object } } } }, '404': { $ref: '#/components/responses/NotFound' }, '409': { description: 'No peer review set up' } }
+  /api/teacher/peer-marks/{id}/excluded:
+    parameters: [{ $ref: '#/components/parameters/id' }]
+    put:
+      operationId: putTeacherPeerMarkExcluded
+      tags: [classrooms]
+      summary: 'Leave a review out, or put it back; left out it does not count and students do not see it'
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { excluded: { type: boolean } } } } } }
+      responses: { '204': { description: 'Done' }, '404': { $ref: '#/components/responses/NotFound' } }
+  /api/my/peer-rounds/{id}:
+    parameters: [{ $ref: '#/components/parameters/id' }]
+    get:
+      operationId: getMyPeerRound
+      tags: [student]
+      summary: "A student's side of a peer review (D-207): the work they review, without names, and the reviews of their own work once released"
+      responses: { '200': { description: 'OK', content: { application/json: { schema: { type: object } } } }, '404': { $ref: '#/components/responses/NotFound' } }
+  /api/my/peer-rounds/{id}/targets/{target}:
+    parameters: [{ $ref: '#/components/parameters/id' }, { name: target, in: path, required: true, schema: { type: string, format: uuid } }]
+    get:
+      operationId: getMyPeerTarget
+      tags: [student]
+      summary: 'A piece of work to review: its questions and answers, and the review given so far'
+      responses: { '200': { description: 'OK', content: { application/json: { schema: { type: object } } } }, '403': { description: 'Their own work' }, '404': { $ref: '#/components/responses/NotFound' } }
+    put:
+      operationId: putMyPeerTarget
+      tags: [student]
+      summary: 'Review a piece of work while the review is open: a mark for each criterion and a comment'
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { scores: { type: object, additionalProperties: { type: number } }, comment: { type: string, maxLength: 1000 } } } } } }
+      responses: { '204': { description: 'Done' }, '403': { description: 'Their own work' }, '404': { $ref: '#/components/responses/NotFound' }, '409': { description: 'The review is not open' }, '422': { $ref: '#/components/responses/Invalid' } }
   /api/lecture-polls/{id}:
     parameters: [{ $ref: '#/components/parameters/id' }]
     get:

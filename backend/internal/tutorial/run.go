@@ -758,3 +758,56 @@ func (s *Service) withByline(ctx context.Context) func(RunView, error) (RunView,
 		return v, nil
 	}
 }
+
+// RunWork is a run's questions and answers, for a classmate's peer review
+// (D-207): the questions on its pages, without their keys, page by page.
+func (s *Service) RunWork(ctx context.Context, runID string) ([]grading.PeerAnswer, error) {
+	var quizID, tutorialID string
+	if err := s.pool.QueryRow(ctx, `SELECT t.quiz_id::text, t.id::text FROM tutorial.runs r JOIN tutorial.tutorials t ON t.id = r.tutorial_id WHERE r.id = $1`, runID).Scan(&quizID, &tutorialID); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, httpx.ErrNotFound
+		}
+		return nil, err
+	}
+	qs, _, err := s.questions.TutorialQuestions(ctx, quizID)
+	if err != nil {
+		return nil, err
+	}
+	answers := map[string]*quiz.Response{}
+	rows, err := s.pool.Query(ctx, `SELECT question_id::text, response FROM tutorial.answers WHERE run_id = $1`, runID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id string
+		var raw []byte
+		if err := rows.Scan(&id, &raw); err != nil {
+			return nil, err
+		}
+		var r quiz.Response
+		if json.Unmarshal(raw, &r) == nil {
+			answers[id] = &r
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	byID := map[string]quiz.Question{}
+	for _, q := range qs {
+		byID[q.ID] = q
+	}
+	pages, err := s.pages(ctx, tutorialID)
+	if err != nil {
+		return nil, err
+	}
+	out := []grading.PeerAnswer{}
+	for _, p := range pages {
+		for _, id := range p.QuestionIDs {
+			if q, ok := byID[id]; ok {
+				out = append(out, grading.PeerAnswer{Question: q.StudentView(), Response: answers[id]})
+			}
+		}
+	}
+	return out, nil
+}

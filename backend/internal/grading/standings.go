@@ -120,7 +120,7 @@ func (s *Service) GroupStandings(ctx context.Context, teacherID, classroomID, se
 			coalesce((SELECT jsonb_agg(jsonb_build_object('group_id', x.category_id, 'score', x.mark, 'max', t.out_of)) FROM grading.pres_submissions x WHERE x.task_id = t.id AND x.mark IS NOT NULL), '[]')
 		FROM grading.pres_tasks t WHERE t.classroom_id = $1 AND t.out_of > 0 AND t.group_set_id::text IS NOT DISTINCT FROM $2
 		UNION ALL SELECT 'peer', t.id::text, t.title, t.created_at, false, '[]'
-		FROM grading.pres_tasks t JOIN grading.peer_configs p ON p.task_id = t.id
+		FROM grading.pres_tasks t JOIN grading.peer_rounds p ON p.id = t.id
 		WHERE t.classroom_id = $1 AND jsonb_array_length(p.criteria) > 0 AND t.group_set_id::text IS NOT DISTINCT FROM $2
 		UNION ALL SELECT 'session', s.id::text, s.title, s.created_at, s.status = 'live', '[]'
 		FROM live.sessions s WHERE s.classroom_id = $1 AND EXISTS (SELECT 1 FROM live.teams m WHERE m.session_id = s.id AND m.category_id::text = ANY($3))

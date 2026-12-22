@@ -355,6 +355,19 @@ func Build(cfg config.Config, log *slog.Logger, pool *pgxpool.Pool, opt Options)
 	a.Tutorial = tutorial.NewService(pool, a.Content, a.Quiz, a.Auth)
 	a.Tutorial.SetResultAccess(a.Grading.ResultAccess) // what students see of their results (D-140)
 	a.Eval.SetResultAccess(a.Grading.ResultAccess)
+	// What a classmate sees of a piece of work in peer review (D-207).
+	a.Grading.SetPeerWork("attempt", func(ctx context.Context, id string) ([]grading.PeerAnswer, error) {
+		d, err := a.Live.MarkingData(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		out := make([]grading.PeerAnswer, 0, len(d.Items))
+		for _, it := range d.Items {
+			out = append(out, grading.PeerAnswer{Question: it.Question.StudentView(), Response: it.Response})
+		}
+		return out, nil
+	})
+	a.Grading.SetPeerWork("run", a.Tutorial.RunWork)
 	a.Tutorial.SetLLM(a.LLM) // AI marking of written answers (D-75)
 	a.LLM.SetTutorials(a.Tutorial)
 	a.Slides = presentation.NewService(pool, a.Content, a.Auth, cfg.BaseURL)
@@ -379,6 +392,14 @@ func Build(cfg config.Config, log *slog.Logger, pool *pgxpool.Pool, opt Options)
 			out[i] = dashboard.FinishedQuiz{AttemptID: x.AttemptID, Title: x.SessionTitle, State: x.State, Released: x.Released, At: x.SubmittedAt}
 		}
 		return out, nil
+	})
+	a.Dashboard.SetPeerOwed(func(ctx context.Context, userID, classroomID string) ([]dashboard.PeerOwed, error) {
+		list, err := a.Grading.Owed(ctx, userID, classroomID)
+		out := make([]dashboard.PeerOwed, len(list))
+		for i, x := range list {
+			out[i] = dashboard.PeerOwed{RoundID: x.RoundID, Title: x.Title, Classroom: x.Classroom, Left: x.Left, ClosesAt: x.ClosesAt}
+		}
+		return out, err
 	})
 	a.Mailing = mailing.NewService(pool, rc, cfg.BaseURL) // email to groups (D-102)
 	// The mail server set in the console takes over from the config file (D-104).

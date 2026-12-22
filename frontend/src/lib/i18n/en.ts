@@ -165,6 +165,7 @@ export const en = {
 	'kind.poll': 'Poll',
 	'kind.marking': 'Marking',
 	'kind.enrolment': 'Joining',
+	'kind.peer_review': 'Peer review',
 	'when.today': 'today, {time}',
 	'when.tomorrow': 'tomorrow, {time}',
 	'when.yesterday': 'yesterday, {time}',

@@ -21,6 +21,7 @@
 	import Pager from '$lib/ui/Pager.svelte';
 	import Icon from '$lib/ui/Icon.svelte';
 	import { countText, triesBadge } from '$lib/tries';
+	import PeerPanel from '$lib/peer/PeerPanel.svelte';
 
 	type Mark = { question_id: string; code: string; type: QType; text: string; body: Body; response: Response | null; key: Key; method: string; status: string; score: number | null; max_score: number; correct: boolean | null; feedback: string; ai_feedback: string; ai_rationale?: string; ai_marked: boolean; ai_waiting?: boolean; criteria?: CriterionMark[]; flagged: boolean; flag_reason?: string };
 	type Result = { name?: string; violations?: number; attempt_id: string; user_id: string; student_number: string | null; state: string; score: number; max_score: number; pct: number; passed: boolean; complete: boolean; invalidated: boolean; marks: Mark[]; try?: number; tries?: number; tries_count?: string };
@@ -29,7 +30,7 @@
 
 	const ready = requireRole('teacher');
 	const id = $derived(page.params.id ?? '');
-	let tab = $state<'marking' | 'analytics' | 'share' | 'log'>('marking');
+	let tab = $state<'marking' | 'analytics' | 'share' | 'log' | 'peer'>('marking');
 	let session = $state<Session | null>(null);
 	let filter = $state<'all' | 'review'>(Paged.fromUrl(urlState, 'review', 'res') === '0' ? 'all' : 'review');
 	let kind = $state(Paged.fromUrl(urlState, 'kind', 'log'));
@@ -140,6 +141,7 @@
 			<button class="tab" role="tab" aria-selected={tab === 'analytics'} class:tab-active={tab === 'analytics'} onclick={() => openTab('analytics')}>{tr("Analytics")}</button>
 			<button class="tab" role="tab" aria-selected={tab === 'share'} class:tab-active={tab === 'share'} onclick={() => openTab('share')}>{tr("Public links")}</button>
 			<button class="tab" role="tab" aria-selected={tab === 'log'} class:tab-active={tab === 'log'} onclick={() => openTab('log')}>{tr("Integrity log")}</button>
+			{#if session.classroom_id}<button class="tab" role="tab" aria-selected={tab === 'peer'} class:tab-active={tab === 'peer'} onclick={() => openTab('peer')}>{tr("Peer review")}</button>{/if}
 		</div>
 
 		{#if tab === 'marking'}
@@ -191,6 +193,8 @@
 				</div>
 			{:else}<p class="muted">{!results.loaded ? tr("Loading…") : results.q || show ? tr("No results match.") : filter === 'review' ? tr("Nothing needs review.") : tr("No finished attempts yet.")}</p>{/each}
 			<Pager list={results} label={tr("Results")} />
+		{:else if tab === 'peer'}
+			<PeerPanel kind="session" itemId={id} />
 		{:else if tab === 'analytics'}
 			{#if stats}<AnalyticsView cls={stats.class} questions={stats.questions} students={stats.students} />{:else}<Skeleton lines={4} />{/if}
 		{:else if tab === 'share'}

@@ -1,0 +1,44 @@
+import { describe, expect, it } from 'vitest';
+import { blankRound, markPicks, peerState, progressText, roundProblem, windowLine, type Round } from './peer';
+
+const now = new Date('2026-12-22T10:00:00');
+const at = (h: number) => new Date(now.getTime() + h * 3600_000).toISOString();
+const round = (r: Partial<Round>): Round => ({ ...blankRound('session', 's1'), criteria: [{ id: 'q', name: 'Quality', max: 10 }], ...r });
+
+describe('peer review helpers (D-207)', () => {
+	it('knows whether a round is off, waiting, open or closed', () => {
+		expect(peerState(round({ criteria: [] }), now)).toBe('off');
+		expect(peerState(round({ opens_at: at(1) }), now)).toBe('waiting');
+		expect(peerState(round({ opens_at: at(-1), closes_at: at(1) }), now)).toBe('open');
+		expect(peerState(round({ closes_at: at(-1) }), now)).toBe('closed');
+		expect(peerState(round({}), now)).toBe('open');
+	});
+
+	it('describes the window', () => {
+		expect(windowLine(round({ criteria: [] }), now)).toBe('');
+		expect(windowLine(round({}), now)).toBe('Open, no closing time');
+		expect(windowLine(round({ opens_at: at(1), closes_at: at(5) }), now)).toMatch(/^Opens .* · closes /);
+		expect(windowLine(round({ closes_at: at(5) }), now)).toMatch(/^Open until /);
+		expect(windowLine(round({ closes_at: at(-5) }), now)).toMatch(/^Closed /);
+	});
+
+	it('checks the settings before saving', () => {
+		expect(roundProblem(round({ closes_at: at(5) }))).toBe('');
+		expect(roundProblem(round({ criteria: [{ id: 'a', name: ' ', max: 5 }] }))).toBe('Give every criterion a name');
+		expect(roundProblem(round({ criteria: [{ id: 'a', name: 'A', max: 0 }] }))).toBe('Each criterion is out of more than 0');
+		expect(roundProblem(round({ release: 'closed', closes_at: null }))).toBe('Choose when it closes, so reviews can be shown then');
+		expect(roundProblem(round({ release: 'immediate', opens_at: at(2), closes_at: at(1) }))).toBe('It must close after it opens');
+	});
+
+	it('counts reviews given', () => {
+		expect(progressText([{ id: 'a', name: 'A', done: 2, owed: 3 }, { id: 'b', name: 'B', done: 3, owed: 3 }])).toBe('5 of 6 reviews given');
+		expect(progressText([])).toBe('Nobody to review yet');
+	});
+
+	it('offers buttons for small whole-number marks only', () => {
+		expect(markPicks(5)).toEqual([0, 1, 2, 3, 4, 5]);
+		expect(markPicks(10)).toHaveLength(11);
+		expect(markPicks(20)).toBeNull();
+		expect(markPicks(2.5)).toBeNull();
+	});
+});

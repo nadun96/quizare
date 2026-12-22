@@ -16,6 +16,7 @@
 	import Skeleton from '$lib/ui/Skeleton.svelte';
 	import { toast } from '$lib/ui/toast.svelte';
 	import GroupBadge from '$lib/classroom/GroupBadge.svelte';
+	import PeerPanel from '$lib/peer/PeerPanel.svelte';
 
 	const ready = requireRole('teacher');
 	const id = $derived(page.params.id ?? '');
@@ -294,6 +295,8 @@
 				</table>
 			</div>
 		</section>
+
+		<PeerPanel kind="offline" itemId={sh.id} />
 
 		<div class="savebar rounded-box border border-base-300 bg-base-100 p-3 flex flex-row flex-wrap items-center gap-2">
 			<span class="small grow">{dirty ? (dirty === 1 ? tr("1 unsaved change") : tr("{0} unsaved changes", [dirty])) : tr("All marks saved")}{#if invalid} · <span class="text-error">{(invalid === 1 ? tr("1 mark to fix") : tr("{0} marks to fix", [invalid]))}</span>{/if}</span>
