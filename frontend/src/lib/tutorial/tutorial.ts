@@ -26,6 +26,9 @@ export type Tutorial = {
 	created_at: string;
 	updated_at: string;
 	page_count: number;
+	/** Tries a student may take (0 = no limit) and which one counts (D-206). */
+	tries: number;
+	tries_count: 'highest' | 'average' | 'latest';
 };
 
 export type Page = {
@@ -67,6 +70,11 @@ export type RunView = {
 	pages: { title: string; questions: number; done: boolean; open: boolean }[];
 	page?: PageView;
 	score?: { score: number; max: number; pending: number };
+	/** Tries (D-206): this try, the tries allowed (0 = no limit), which counts, and whether they may start again. */
+	try?: number;
+	tries?: number;
+	tries_count?: string;
+	can_retry?: boolean;
 };
 
 export type QuestionStats = { id: string; code: string; text: string; type: string; marks: number; answered: number; correct: number; pending: number; score_pct?: number; avg_tries: number };

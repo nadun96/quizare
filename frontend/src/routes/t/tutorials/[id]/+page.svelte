@@ -187,11 +187,11 @@
 	}
 
 	// ---- settings ----
-	let form = $state<{ title: string; description: string; allow_back: boolean; lock_answers: boolean; feedback: Tutorial['feedback']; opens: string; due: string } | null>(null);
+	let form = $state<{ title: string; description: string; allow_back: boolean; lock_answers: boolean; feedback: Tutorial['feedback']; opens: string; due: string; tries: number; tries_count: Tutorial['tries_count'] } | null>(null);
 	$effect(() => {
 		if (ed && !form) {
 			const t = ed.tutorial;
-			form = { title: t.title, description: t.description, allow_back: t.allow_back, lock_answers: t.lock_answers, feedback: t.feedback, opens: toLocalInput(t.opens_at), due: toLocalInput(t.due_at) };
+			form = { title: t.title, description: t.description, allow_back: t.allow_back, lock_answers: t.lock_answers, feedback: t.feedback, opens: toLocalInput(t.opens_at), due: toLocalInput(t.due_at), tries: t.tries ?? 1, tries_count: t.tries_count ?? 'highest' };
 		}
 	});
 	async function saveSettings(e: SubmitEvent) {
@@ -201,7 +201,8 @@
 		try {
 			ed.tutorial = await api.put<Tutorial>('/api/teacher/tutorials/' + id, {
 				title: form.title, description: form.description, allow_back: form.allow_back, lock_answers: form.lock_answers, feedback: form.feedback,
-				clear_dates: true, opens_at: fromLocalInput(form.opens), due_at: fromLocalInput(form.due)
+				clear_dates: true, opens_at: fromLocalInput(form.opens), due_at: fromLocalInput(form.due),
+				tries: Math.min(50, Math.max(0, Math.round(Number(form.tries) || 0))), tries_count: form.tries_count
 			});
 			toast(tr("Settings saved"));
 		} catch (err) {
@@ -461,6 +462,21 @@
 						<OptionGroup label={tr("Changing answers")} value={String(form.lock_answers)} onchange={(v) => form && (form.lock_answers = v === 'true')} options={[
 							{ v: 'false', label: 'Until they finish', icon: 'pencil', hint: 'Students can change an answer until they finish the tutorial.' },
 							{ v: 'true', label: 'Once checked', icon: 'check', hint: 'An answer is final once its page is checked.' }
+						]} />
+					</div>
+				{/if}
+				<div class="vstack gap-1">
+					<label for="ttries" class="font-semibold">{tr("Tries per student")}</label>
+					<div class="row"><input id="ttries" class="input w-28" class:input-error={errors.tries} type="number" min="0" max="50" bind:value={form.tries} /><span class="small muted">{tr("0 for no limit. After finishing, students can start again while tries are left and it isn't past due.")}</span></div>
+					{#if errors.tries}<p class="field-error m-0">{errors.tries}</p>{/if}
+				</div>
+				{#if Number(form.tries) !== 1}
+					<div class="vstack gap-1">
+						<span class="font-semibold">{tr("Which try counts")}</span>
+						<OptionGroup label={tr("Which try counts")} value={form.tries_count} onchange={(v) => form && (form.tries_count = v as Tutorial['tries_count'])} options={[
+							{ v: 'highest', label: 'Highest', icon: 'trophy', hint: 'Their best try counts.' },
+							{ v: 'average', label: 'Average of all tries', icon: 'chart', hint: 'Every try counts equally, so each one matters.' },
+							{ v: 'latest', label: 'Latest', icon: 'clock', hint: 'Their most recent try counts.' }
 						]} />
 					</div>
 				{/if}
