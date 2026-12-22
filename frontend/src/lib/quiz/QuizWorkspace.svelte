@@ -28,6 +28,8 @@
 	import ListSearch from '$lib/ui/ListSearch.svelte';
 	import Pager from '$lib/ui/Pager.svelte';
 	import SortHeader from '$lib/ui/SortHeader.svelte';
+	import AssignDialog from './AssignDialog.svelte';
+	import { windowText } from './selfPaced';
 	import { driveStatus, pickFiles, shareByLink } from '$lib/drive';
 	import { QTYPE_LABEL, type Overrides, type PoolInfo, type Question, type Quiz, type Session, type StudentQuestion } from '$lib/types';
 
@@ -40,6 +42,7 @@
 	// A quiz's sessions, newest first, one page at a time (PL-FR-02).
 	const sessions = new Paged<Session>(() => '/api/teacher/quizzes/' + id + '/sessions', 'sessions', { url: urlState, prefix: 'ses', sort: 'created', desc: true });
 	let readiness = $state<{ blocking: string[]; warnings: string[] }>({ blocking: [], warnings: [] });
+	let assigning = $state(false);
 	let tab = $state<'questions' | 'import' | 'pools' | 'settings' | 'sessions' | 'preview'>('questions');
 	// A question bank (D-66) or a classroom's pool (D-123): questions, import and preview only.
 	const bank = $derived(quiz?.kind === 'bank' || quiz?.kind === 'pool');
@@ -272,6 +275,7 @@ if (!(await confirmDialog({ title: tr("Delete this quiz?"), body: tr("If it has 
 			<button class="btn btn-sm" onclick={rename}>{tr("Rename")}</button>
 			{#if quiz.status === 'ready'}
 				<button class="btn btn-primary" onclick={newSession}>{tr("Start a session")}</button>
+				<button class="btn" onclick={() => (assigning = true)}>{tr("Assign as questionnaire")}</button>
 				<button class="btn btn-sm" onclick={() => setStatus('draft')}>{tr("Back to draft")}</button>
 			{:else}
 				<button class="btn btn-primary" onclick={() => setStatus('ready')} disabled={readiness.blocking.length > 0}>{tr("Mark Ready")}</button>
@@ -431,7 +435,7 @@ if (!(await confirmDialog({ title: tr("Delete this quiz?"), body: tr("If it has 
 				<table class="table"><thead><tr><th><SortHeader list={sessions} key="title" label={tr("Session")} /></th><th>{tr("Code")}</th><th><SortHeader list={sessions} key="status" label={tr("Status")} /></th><th><SortHeader list={sessions} key="created" label={tr("Started")} desc /></th><th><span class="sr-only">{tr("Actions")}</span></th></tr></thead><tbody>
 					{#each sessions.rows as s (s.id)}
 						<tr>
-							<td>{s.title}</td><td><strong>{s.join_code}</strong></td>
+							<td>{s.title}{#if s.closes_at}<br /><span class="small muted">{windowText(s)}</span>{/if}</td><td><strong>{s.join_code}</strong></td>
 							<td><span class="badge badge-soft {s.status === 'live' ? 'ok' : ''}">{s.status}</span></td>
 							<td class="small">{new Date(s.created_at).toLocaleString(localeTag())}</td>
 							<td class="row"><a class="btn btn-sm" href={'/t/sessions/' + s.id}>{tr("Dashboard")}</a><a class="btn btn-sm" href={'/t/sessions/' + s.id + '/results'}>{tr("Results")}</a></td>
@@ -449,6 +453,7 @@ if (!(await confirmDialog({ title: tr("Delete this quiz?"), body: tr("If it has 
 		{/if}
 	{/if}
 </div>
+{#if assigning && quiz}<AssignDialog quizId={id} title={quiz.title} tries={Number(quiz.effective?.tries ?? 1)} onclose={() => (assigning = false)} />{/if}
 
 <style>
 	.qlist { overflow: hidden; }

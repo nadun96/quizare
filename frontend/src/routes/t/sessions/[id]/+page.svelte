@@ -24,11 +24,31 @@
 	import { fadeIn, flyIn } from '$lib/ui/motion';
 	import { toast } from '$lib/ui/toast.svelte';
 	import GroupBadge from '$lib/classroom/GroupBadge.svelte';
+	import { windowProblem, windowText } from '$lib/quiz/selfPaced';
+	import { fromLocalInput, toLocalInput } from '$lib/tutorial/tutorial';
+	import type { Session } from '$lib/types';
 
 	type Alert = { attempt_id: string; student_name: string; student_number: string | null; kind: string; action: string; at: number };
 	const ready = requireRole('teacher');
 	const id = $derived(page.params.id ?? '');
 	let d = $state<Dashboard | null>(null);
+	// A questionnaire's dates (D-205).
+	let dates = $state<{ opens: string; closes: string; error: string } | null>(null);
+	async function saveDates(e: SubmitEvent) {
+		e.preventDefault();
+		if (!dates || !d) return;
+		dates.error = windowProblem(dates.opens, dates.closes);
+		if (dates.error) return;
+		try {
+			const s = await api.put<Session>('/api/teacher/sessions/' + id + '/window', { opens_at: fromLocalInput(dates.opens) ?? null, closes_at: fromLocalInput(dates.closes) });
+			d.session.opens_at = s.opens_at;
+			d.session.closes_at = s.closes_at;
+			dates = null;
+			toast(tr("Dates saved"), 'success');
+		} catch (err) {
+			if (dates) dates.error = err instanceof ApiError ? err.message : tr("That didn’t work");
+		}
+	}
 	let alerts = $state<Alert[]>([]);
 	let selected = $state<Set<string>>(new Set());
 	let connected = $state(false);
@@ -204,6 +224,20 @@
 				{#if d.session.classroom_id}<a class="btn" href={`/t/classrooms/${d.session.classroom_id}?tab=results&scope=session:${id}`}><Icon name="table" size={16} />{tr("Course results")}</a>{/if}
 				{#if !ended}<button class="btn btn-error btn-outline" onclick={end}>{tr("End session")}</button>{/if}
 			</div>
+			{#if d.session.closes_at}
+				<div class="row small">
+					<Icon name="clock" size={16} /><span>{windowText(d.session)}</span>
+					{#if !ended && !dates}<button class="btn btn-xs" onclick={() => (dates = { opens: toLocalInput(d?.session.opens_at), closes: toLocalInput(d?.session.closes_at), error: '' })}>{tr("Change dates")}</button>{/if}
+				</div>
+				{#if dates}
+					<form class="row items-end small" onsubmit={saveDates}>
+						<label class="vstack gap-1">{tr("Opens (empty: now)")}<input class="input input-sm w-auto" type="datetime-local" bind:value={dates.opens} /></label>
+						<label class="vstack gap-1">{tr("Closes")}<input class="input input-sm w-auto" type="datetime-local" required bind:value={dates.closes} /></label>
+						<button class="btn btn-sm btn-primary">{tr("Save")}</button><button type="button" class="btn btn-sm" onclick={() => (dates = null)}>{tr("Cancel")}</button>
+						{#if dates.error}<span class="text-error" role="alert">{dates.error}</span>{/if}
+					</form>
+				{/if}
+			{/if}
 
 			<div class="stats-grid" role="list" aria-label={tr("Session counts")}>
 				<StatCounter label={tr("Joined")} value={total} icon="users" />
