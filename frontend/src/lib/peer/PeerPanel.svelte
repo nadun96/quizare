@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { tr } from '$lib/i18n/i18n.svelte';
 	// An activity's peer review, for its teacher (D-207): criteria, how many
 	// pieces of work each student reviews, who reviews, when, how marks
@@ -9,16 +10,20 @@
 	import { fromLocalInput, toLocalInput } from '../tutorial/tutorial';
 	import Icon from '../ui/Icon.svelte';
 	import { toast } from '../ui/toast.svelte';
-	import { blankRound, COUNTS, criteriaFor, peerState, progressText, ROUND_RELEASES, roundProblem, windowLine, type PeerForm, type PeerKind, type Round, type RoundView } from './peer';
+	import { blankRound, blendText, COUNTS, criteriaFor, formsFor, peerState, progressText, ROUND_RELEASES, roundProblem, windowLine, type PeerForm, type PeerKind, type Round, type RoundView } from './peer';
 
-	let { kind, itemId }: { kind: PeerKind; itemId: string } = $props();
+	let { kind, itemId, group = false }: { kind: PeerKind; itemId: string; group?: boolean } = $props();
+	const forms = $derived(formsFor(kind, group));
+	const FORM_LABEL: Record<PeerForm, string> = { work: 'Whole work', answers: 'Single answers', contribution: 'Teammates’ contribution' };
 	let v = $state<RoundView | null>(null);
 	let r = $state<Round>(blankRound('session', ''));
 	let opens = $state('');
 	let closes = $state('');
 	let busy = $state(false);
+	let loadErr = $state('');
 	let open = $state('');
-	let form = $state<PeerForm>('work');
+	let form = $state<PeerForm>(untrack(() => formsFor(kind, group)[0]));
+	const contrib = $derived(form === 'contribution');
 	const base = $derived(`/api/teacher/peer-review/${kind}/${itemId}`);
 	const url = $derived(`${base}?form=${form}`);
 
@@ -33,7 +38,8 @@
 	}
 	$effect(() => {
 		void form;
-		if (itemId) load().catch(() => (v = null));
+		loadErr = '';
+		if (itemId) load().catch((e) => ((v = null), (loadErr = e instanceof ApiError ? e.message : tr("That didn’t work. Try again."))));
 	});
 
 	function fail(e: unknown) {
@@ -46,7 +52,7 @@
 		if (problem) return toast(problem, 'error');
 		busy = true;
 		try {
-			await api.put<Round>(url, { ...next, reviews_each: Number(next.reviews_each) || 0 });
+			await api.put<Round>(url, { ...next, reviews_each: contrib ? 0 : Number(next.reviews_each) || 0, blend_weight: Number(next.blend_weight) || 0, factor_min: Number(next.factor_min), factor_max: Number(next.factor_max) });
 			toast(done);
 			await load();
 		} catch (e) {
@@ -92,14 +98,14 @@
 		{#if v && v.round.id}<span class="badge badge-soft" class:badge-success={phase === 'open'}>{windowLine(v.round) || tr("Off")}</span>{/if}
 	</div>
 	<p class="m-0 small muted">{tr("Classmates mark each other’s work on your criteria, without seeing names. With no criteria, there’s no peer review.")}</p>
-	{#if kind !== 'offline'}
+	{#if forms.length > 1}
 		<div class="join" role="tablist" aria-label={tr("What classmates review")}>
-			<button class="btn btn-sm join-item" class:btn-primary={form === 'work'} role="tab" aria-selected={form === 'work'} onclick={() => (form = 'work')}>{tr("Whole work")}</button>
-			<button class="btn btn-sm join-item" class:btn-primary={form === 'answers'} role="tab" aria-selected={form === 'answers'} onclick={() => (form = 'answers')}>{tr("Single answers")}</button>
+			{#each forms as f (f)}<button class="btn btn-sm join-item" class:btn-primary={form === f} role="tab" aria-selected={form === f} onclick={() => (form = f)}>{tr(FORM_LABEL[f])}</button>{/each}
 		</div>
 	{/if}
+	{#if contrib}<p class="m-0 small muted">{tr("Each member rates the others in their group on how much they gave to the group’s work.")}</p>{/if}
 	{#if !v}
-		<p class="m-0 small muted">{tr("Loading…")}</p>
+		<p class="m-0 small muted">{loadErr || tr("Loading…")}</p>
 	{:else}
 		{#if form === 'answers'}
 			<fieldset class="vstack gap-1">
@@ -121,6 +127,7 @@
 		</div>
 		{#if r.criteria.length}
 			<div class="grid gap-2 sm:grid-cols-2">
+				{#if !contrib}
 				<label class="vstack gap-1 small">{form === 'answers' ? tr("For each question, each student reviews") : tr("Each student reviews")}
 					<select class="select select-sm w-full" bind:value={r.reviews_each}>
 						{#each [1, 2, 3, 4, 5, 6, 8, 10] as n (n)}<option value={n}>{form === 'answers' ? (n === 1 ? tr("1 classmate’s answer") : tr("{0} classmates’ answers", [n])) : n === 1 ? tr("1 classmate’s work") : tr("{0} classmates’ work", [n])}</option>{/each}
@@ -133,13 +140,23 @@
 						<option value="course">{tr("Everyone in the course")}</option>
 					</select>
 				</label>
+				{/if}
 				<label class="vstack gap-1 small">{tr("Opens")}<input class="input input-sm w-full" type="datetime-local" bind:value={opens} /><span class="text-xs muted">{tr("Empty: as soon as you save")}</span></label>
 				<label class="vstack gap-1 small">{tr("Closes")}<input class="input input-sm w-full" type="datetime-local" bind:value={closes} /></label>
 				<label class="vstack gap-1 small">{tr("A piece of work’s peer mark")}<select class="select select-sm w-full" bind:value={r.combine}>{#each COMBINES as o (o.v)}<option value={o.v}>{tr(o.label)}</option>{/each}</select></label>
 				<label class="vstack gap-1 small">{tr("How it counts")}<select class="select select-sm w-full" bind:value={r.counts}>{#each COUNTS as o (o.v)}<option value={o.v}>{tr(o.label)}</option>{/each}</select></label>
+				{#if r.counts === 'blend' && !contrib}
+					<label class="vstack gap-1 small">{tr("Classmates’ share of the mark")}<select class="select select-sm w-full" bind:value={r.blend_weight}>{#each [0.1, 0.2, 0.25, 0.3, 0.4, 0.5, 0.6, 0.75, 1] as w (w)}<option value={w}>{Math.round(w * 100)}%</option>{/each}</select></label>
+				{/if}
+				{#if r.counts === 'blend' && contrib}
+					<label class="vstack gap-1 small">{tr("Lowest share (× the group’s mark)")}<input class="input input-sm w-full tabular" type="number" min="0" max="1" step="0.05" bind:value={r.factor_min} /></label>
+					<label class="vstack gap-1 small">{tr("Highest share (× the group’s mark)")}<input class="input input-sm w-full tabular" type="number" min="1" max="5" step="0.05" bind:value={r.factor_max} /></label>
+				{/if}
 				<label class="vstack gap-1 small">{tr("Students see the reviews of their work")}<select class="select select-sm w-full" bind:value={r.release}>{#each ROUND_RELEASES as o (o.v)}<option value={o.v}>{tr(o.label)}</option>{/each}</select></label>
 			</div>
+			{#if blendText({ ...r, form })}<p class="m-0 small muted">{blendText({ ...r, form })}</p>{/if}
 			<div class="flex flex-wrap gap-x-4 gap-y-1 small">
+				{#if contrib}<label class="flex items-center gap-2"><input type="checkbox" class="checkbox checkbox-sm" bind:checked={r.self_rating} />{tr("Members rate themselves too")}</label>{/if}
 				<label class="flex items-center gap-2"><input type="checkbox" class="checkbox checkbox-sm" bind:checked={r.show_names} />{tr("Show who gave each review")}</label>
 				<label class="flex items-center gap-2"><input type="checkbox" class="checkbox checkbox-sm" bind:checked={r.per_criterion} />{tr("Show each criterion’s marks")}</label>
 				<label class="flex items-center gap-2"><input type="checkbox" class="checkbox checkbox-sm" bind:checked={r.show_comments} />{tr("Show comments")}</label>
@@ -165,7 +182,7 @@
 			</div>
 			<div class="table-wrap">
 				<table class="table table-sm">
-					<thead><tr><th>{tr("Work of")}</th><th>{tr("Reviews")}</th><th>{tr("Peer mark")}</th></tr></thead>
+					<thead><tr><th>{contrib ? tr("Member") : tr("Work of")}</th><th>{tr("Reviews")}</th><th>{tr("Peer mark")}</th></tr></thead>
 					<tbody>
 						{#each v.targets as t (t.target_id)}
 							<tr><td><button class="link text-left" onclick={() => (open = open === t.target_id ? '' : t.target_id)} aria-expanded={open === t.target_id}>{tr(t.label)}</button></td><td class="tabular">{t.count}</td><td class="tabular">{peerMarkText(t, v.round.combine)}</td></tr>

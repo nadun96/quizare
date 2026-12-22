@@ -5,8 +5,8 @@ import type { Criterion, PeerReview } from '$lib/classpres/peer';
 // teacher's criteria.
 
 export type { Criterion, PeerReview };
-export type PeerKind = 'session' | 'tutorial' | 'offline' | 'poll';
-export type PeerForm = 'work' | 'answers';
+export type PeerKind = 'session' | 'tutorial' | 'offline' | 'poll' | 'presentation';
+export type PeerForm = 'work' | 'answers' | 'contribution';
 export type PeerQuestion = { id: string; text: string; type: string; marks: number; criteria: Criterion[] };
 export type Round = {
 	id: string;
@@ -26,8 +26,12 @@ export type Round = {
 	reviewers: 'takers' | 'course';
 	opens_at: string | null;
 	closes_at: string | null;
-	counts: 'feedback' | 'separate';
+	counts: 'feedback' | 'separate' | 'blend';
 	allocated_at: string | null;
+	blend_weight: number;
+	self_rating: boolean;
+	factor_min: number;
+	factor_max: number;
 };
 export type TeacherReview = PeerReview & { id: string; excluded?: boolean };
 export type RoundTarget = { target_id: string; label: string; reviews: TeacherReview[]; count: number; mark: number; out_of: number };
@@ -35,7 +39,7 @@ export type RoundReviewer = { id: string; name: string; done: number; owed: numb
 export type RoundView = { round: Round; targets: RoundTarget[]; reviewers: RoundReviewer[]; questions: PeerQuestion[] };
 
 export type MyRound = {
-	round: { id: string; kind: PeerKind; title: string; criteria: Criterion[]; opens_at: string | null; closes_at: string | null; open: boolean; classroom_id: string };
+	round: { id: string; kind: PeerKind; form?: PeerForm; title: string; criteria: Criterion[]; opens_at: string | null; closes_at: string | null; open: boolean; classroom_id: string };
 	to_review: { target_id: string; label: string; done: boolean; mine: PeerReview | null }[];
 	received: { released: boolean; count: number; mark: number; out_of: number; reviews: (PeerReview & { about?: string })[] } | null;
 };
@@ -43,7 +47,8 @@ export type TargetWork = { target_id: string; label: string; answers: { question
 
 export const blankRound = (kind: PeerKind, item: string): Round => ({
 	id: '', kind, item_id: item, form: 'work', title: '', questions: [], criteria: [], combine: 'average', show_names: false, per_criterion: true, show_comments: true,
-	release: 'closed', released_at: null, reviews_each: 3, reviewers: 'takers', opens_at: null, closes_at: null, counts: 'feedback', allocated_at: null
+	release: 'closed', released_at: null, reviews_each: 3, reviewers: 'takers', opens_at: null, closes_at: null, counts: 'feedback', allocated_at: null,
+	blend_weight: 0.3, self_rating: false, factor_min: 0.5, factor_max: 1.5
 });
 
 export const ROUND_RELEASES = [
@@ -54,8 +59,24 @@ export const ROUND_RELEASES = [
 
 export const COUNTS = [
 	{ v: 'feedback', label: 'Feedback only: no mark changes' },
-	{ v: 'separate', label: 'A mark of its own in Results' }
+	{ v: 'separate', label: 'A mark of its own in Results' },
+	{ v: 'blend', label: 'Blended into the activity’s mark' }
 ] as const;
+
+/** The forms of peer review an activity offers. */
+export function formsFor(kind: PeerKind, group = false): PeerForm[] {
+	if (kind === 'presentation') return ['contribution'];
+	if (kind === 'offline') return group ? ['work', 'contribution'] : ['work'];
+	return ['work', 'answers'];
+}
+
+/** "The mark is 70% yours, 30% classmates'" or, for contribution, how members' shares move. */
+export function blendText(r: Pick<Round, 'form' | 'counts' | 'blend_weight' | 'factor_min' | 'factor_max'>): string {
+	if (r.counts !== 'blend') return '';
+	if (r.form === 'contribution') return tr("Each member’s mark is the group’s mark × their rating ÷ the group’s average rating, kept between ×{0} and ×{1}", [r.factor_min, r.factor_max]);
+	const w = Math.round((Number(r.blend_weight) || 0) * 100);
+	return tr("The mark counts {0}% yours and {1}% classmates’", [100 - w, w]);
+}
 
 type Dates = Pick<Round, 'criteria' | 'opens_at' | 'closes_at'>;
 

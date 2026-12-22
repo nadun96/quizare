@@ -1,5 +1,6 @@
 <script lang="ts">
 	import PeerReviewSetup from './PeerReviewSetup.svelte';
+	import PeerPanel from '$lib/peer/PeerPanel.svelte';
 	import { localeTag, tr } from '$lib/i18n/i18n.svelte';
 	// A classroom's group presentations, for its teachers (D-166): tasks, each
 	// group's upload, letting a group present, what's on the screen, marks,
@@ -251,6 +252,7 @@
 			{/if}
 		</section>
 		<PeerReviewSetup taskId={t.id} />
+		<PeerPanel kind="presentation" itemId={t.id} />
 
 		{#if preview}
 			{@const pv = preview}

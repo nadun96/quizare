@@ -10,6 +10,7 @@ import (
 	"math/rand"
 	"net/http"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -32,11 +33,13 @@ const (
 	PeerPresentation = "presentation"
 	PeerPoll         = "poll"
 
-	FormWork    = "work"
-	FormAnswers = "answers"
+	FormWork         = "work"
+	FormAnswers      = "answers"
+	FormContribution = "contribution"
 
 	CountsFeedback = "feedback"
 	CountsSeparate = "separate"
+	CountsBlend    = "blend"
 )
 
 // Round is an activity's peer review.
@@ -54,7 +57,11 @@ type Round struct {
 	ClosesAt    *time.Time `json:"closes_at"`
 	Counts      string     `json:"counts"` // feedback or separate
 	AllocatedAt *time.Time `json:"allocated_at"`
-	Questions   []string   `json:"questions"` // answer review: the questions reviewed (D-208)
+	Questions   []string   `json:"questions"`    // answer review: the questions reviewed (D-208)
+	BlendWeight float64    `json:"blend_weight"` // blended: the peer mark's share of the activity's mark (D-209)
+	SelfRating  bool       `json:"self_rating"`  // contribution: members rate themselves too
+	FactorMin   float64    `json:"factor_min"`   // contribution blended: the factor is held within these
+	FactorMax   float64    `json:"factor_max"`
 }
 
 // Open says whether reviews may be given at t.
@@ -84,6 +91,10 @@ type RoundInput struct {
 	ClosesAt    *time.Time `json:"closes_at"`
 	Counts      string     `json:"counts"`
 	Questions   []string   `json:"questions"`
+	BlendWeight float64    `json:"blend_weight"`
+	SelfRating  bool       `json:"self_rating"`
+	FactorMin   *float64   `json:"factor_min"`
+	FactorMax   *float64   `json:"factor_max"`
 }
 
 // activity is what a round belongs to.
@@ -107,6 +118,8 @@ func (s *Service) activity(ctx context.Context, kind, id string) (activity, erro
 			JOIN content.modules m ON m.id = tp.module_id WHERE t.id = $1`
 	case PeerOffline:
 		q = `SELECT classroom_id::text, title, mode = 'group', group_set_id::text FROM grading.offline_assignments WHERE id = $1`
+	case PeerPresentation: // contribution only: its work review has its own routes (D-174)
+		q = `SELECT classroom_id::text, title, true, group_set_id::text FROM grading.pres_tasks WHERE id = $1`
 	case PeerPoll:
 		var anonymous bool
 		err := s.pool.QueryRow(ctx, `SELECT coalesce(classroom_id::text, ''), title, identity = 'anonymous' FROM poll.polls WHERE id = $1`, id).Scan(&a.classroomID, &a.title, &anonymous)
@@ -140,13 +153,15 @@ func (s *Service) teacherActivity(ctx context.Context, teacherID, kind, id strin
 }
 
 const roundCols = `r.id::text, r.classroom_id::text, r.kind, r.item_id::text, r.form, r.criteria, r.combine, r.show_names, r.per_criterion, r.show_comments,
-	r.release, r.released_at, r.reviews_each, r.reviewers, r.opens_at, r.closes_at, r.counts, r.allocated_at, r.questions::text[]`
+	r.release, r.released_at, r.reviews_each, r.reviewers, r.opens_at, r.closes_at, r.counts, r.allocated_at, r.questions::text[],
+	r.blend_weight::float8, r.self_rating, r.factor_min::float8, r.factor_max::float8`
 
 func scanRound(row pgx.Row) (Round, error) {
 	var r Round
 	var raw []byte
 	err := row.Scan(&r.ID, &r.ClassroomID, &r.Kind, &r.ItemID, &r.Form, &raw, &r.Combine, &r.ShowNames, &r.PerCriterion, &r.ShowComments,
-		&r.Release, &r.ReleasedAt, &r.ReviewsEach, &r.Reviewers, &r.OpensAt, &r.ClosesAt, &r.Counts, &r.AllocatedAt, &r.Questions)
+		&r.Release, &r.ReleasedAt, &r.ReviewsEach, &r.Reviewers, &r.OpensAt, &r.ClosesAt, &r.Counts, &r.AllocatedAt, &r.Questions,
+		&r.BlendWeight, &r.SelfRating, &r.FactorMin, &r.FactorMax)
 	if err != nil {
 		return r, err
 	}
@@ -163,36 +178,56 @@ func scanRound(row pgx.Row) (Round, error) {
 func (s *Service) roundOf(ctx context.Context, a activity, form string) (Round, error) {
 	r, err := scanRound(s.pool.QueryRow(ctx, `SELECT `+roundCols+` FROM grading.peer_rounds r WHERE r.kind = $1 AND r.item_id = $2 AND r.form = $3`, a.kind, a.id, form))
 	if errors.Is(err, pgx.ErrNoRows) {
-		r = Round{ClassroomID: a.classroomID, Kind: a.kind, ItemID: a.id, Form: form, ReviewsEach: 3, Reviewers: "takers", Counts: CountsFeedback, Questions: []string{},
+		r = Round{ClassroomID: a.classroomID, Kind: a.kind, ItemID: a.id, Form: form, ReviewsEach: 3, Reviewers: "takers", Counts: CountsFeedback, Questions: []string{}, FactorMin: 0.5, FactorMax: 1.5,
 			PeerConfig: PeerConfig{Criteria: []Criterion{}, Combine: CombineAverage, PerCriterion: true, ShowComments: true, Release: "closed"}}
 		err = nil
 	}
 	if r.Questions == nil {
 		r.Questions = []string{}
 	}
+	if form == FormContribution && r.ID == "" {
+		r.ReviewsEach = 0
+		r.Criteria = []Criterion{{ID: "c", Name: "Contribution", Max: 5}}
+	}
 	r.Title = a.title
 	return r, err
 }
 
-// checkForm is the form asked for: work unless answers.
+// checkForm is the form asked for: work unless answers or contribution.
 func checkForm(kind, form string) (string, error) {
 	switch form {
 	case "", FormWork:
+		if kind == PeerPresentation {
+			return "", httpx.ErrNotFound
+		}
 		return FormWork, nil
 	case FormAnswers:
-		if kind == PeerOffline {
-			return "", httpx.ErrNotFound // offline work has no answers
+		if kind == PeerOffline || kind == PeerPresentation {
+			return "", httpx.ErrNotFound // no answers to review
 		}
 		return FormAnswers, nil
+	case FormContribution:
+		if kind != PeerOffline && kind != PeerPresentation {
+			return "", httpx.ErrNotFound // course groups only (D-209)
+		}
+		return FormContribution, nil
 	}
 	return "", httpx.ErrNotFound
+}
+
+// groupActivity refuses contribution on work done alone.
+func groupActivity(a activity, form string) error {
+	if form == FormContribution && !a.group {
+		return httpx.NewError(http.StatusConflict, "not_group_work", "contribution needs group work")
+	}
+	return nil
 }
 
 func (s *Service) roundByID(ctx context.Context, id string) (Round, activity, error) {
 	if !isUUID(id) {
 		return Round{}, activity{}, httpx.ErrNotFound
 	}
-	r, err := scanRound(s.pool.QueryRow(ctx, `SELECT `+roundCols+` FROM grading.peer_rounds r WHERE r.id = $1 AND r.kind <> 'presentation'`, id))
+	r, err := scanRound(s.pool.QueryRow(ctx, `SELECT `+roundCols+` FROM grading.peer_rounds r WHERE r.id = $1 AND NOT (r.kind = 'presentation' AND r.form = 'work')`, id))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return r, activity{}, httpx.ErrNotFound
 	}
@@ -215,7 +250,31 @@ func (s *Service) SetRound(ctx context.Context, teacherID, kind, id, form string
 	if err != nil {
 		return Round{}, err
 	}
+	if err := groupActivity(a, form); err != nil {
+		return Round{}, err
+	}
 	bad := map[string]string{}
+	if form == FormContribution {
+		in.ReviewsEach = 0 // everyone in the group rates everyone else
+	}
+	if in.FactorMin == nil {
+		in.FactorMin = ptrF(0.5)
+	}
+	if in.FactorMax == nil {
+		in.FactorMax = ptrF(1.5)
+	}
+	if *in.FactorMin < 0 || *in.FactorMin > 1 {
+		bad["factor_min"] = "0 to 1"
+	}
+	if *in.FactorMax < 1 || *in.FactorMax > 5 {
+		bad["factor_max"] = "1 to 5"
+	}
+	if in.Counts == CountsBlend && form != FormContribution && (in.BlendWeight <= 0 || in.BlendWeight > 1 || in.BlendWeight != round(in.BlendWeight, 2)) {
+		bad["blend_weight"] = "more than 0 and at most 1"
+	}
+	if in.Counts != CountsBlend || form == FormContribution {
+		in.BlendWeight = 0
+	}
 	if form == FormAnswers {
 		qs, err := s.activityQuestions(ctx, a)
 		if err != nil {
@@ -252,8 +311,8 @@ func (s *Service) SetRound(ctx context.Context, teacherID, kind, id, form string
 	default:
 		bad["release"] = "immediate, closed or manual"
 	}
-	if in.Counts != CountsFeedback && in.Counts != CountsSeparate {
-		bad["counts"] = "feedback or separate"
+	if in.Counts != CountsFeedback && in.Counts != CountsSeparate && in.Counts != CountsBlend {
+		bad["counts"] = "feedback, separate or blend"
 	}
 	if in.ReviewsEach < 0 || in.ReviewsEach > 20 {
 		bad["reviews_each"] = "0 (everyone's) to 20"
@@ -271,13 +330,14 @@ func (s *Service) SetRound(ctx context.Context, teacherID, kind, id, form string
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		var rid string
 		if err := tx.QueryRow(ctx, `INSERT INTO grading.peer_rounds (classroom_id, kind, item_id, form, criteria, combine, show_names, per_criterion, show_comments,
-				release, released_at, reviews_each, reviewers, opens_at, closes_at, counts, questions)
-			VALUES ($1, $2, $3, $16, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $17::uuid[])
+				release, released_at, reviews_each, reviewers, opens_at, closes_at, counts, questions, blend_weight, self_rating, factor_min, factor_max)
+			VALUES ($1, $2, $3, $16, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $17::uuid[], $18, $19, $20, $21)
 			ON CONFLICT (kind, item_id, form) DO UPDATE SET criteria = $4, combine = $5, show_names = $6, per_criterion = $7, show_comments = $8,
-				release = $9, released_at = $10, reviews_each = $11, reviewers = $12, opens_at = $13, closes_at = $14, counts = $15, questions = $17::uuid[], updated_at = now()
+				release = $9, released_at = $10, reviews_each = $11, reviewers = $12, opens_at = $13, closes_at = $14, counts = $15, questions = $17::uuid[],
+				blend_weight = $18, self_rating = $19, factor_min = $20, factor_max = $21, updated_at = now()
 			RETURNING id::text`,
 			a.classroomID, kind, id, raw, in.Combine, in.ShowNames, in.PerCriterion, in.ShowComments, in.Release, in.ReleasedAt,
-			in.ReviewsEach, in.Reviewers, in.OpensAt, in.ClosesAt, in.Counts, form, in.Questions).Scan(&rid); err != nil {
+			in.ReviewsEach, in.Reviewers, in.OpensAt, in.ClosesAt, in.Counts, form, in.Questions, in.BlendWeight, in.SelfRating, *in.FactorMin, *in.FactorMax).Scan(&rid); err != nil {
 			return err
 		}
 		if err := retotal(ctx, tx, rid, raw); err != nil {
@@ -298,6 +358,35 @@ type target struct {
 	Name     string
 	Source   string // an answer's attempt, run or participant (D-208)
 	Question string // an answer's question
+	Group    string // contribution: the member's group (D-209)
+}
+
+func ptrF(v float64) *float64 { return &v }
+
+// contributionTargets are the members of the activity's groups.
+func (s *Service) contributionTargets(ctx context.Context, a activity) ([]target, error) {
+	rows, err := s.pool.Query(ctx, `SELECT DISTINCT ON (e.user_id) e.user_id::text, coalesce(u.name, ''), c.id::text, c.position, lower(c.name) AS cn
+		FROM content.categories c JOIN content.enrolment_categories ec ON ec.category_id = c.id
+		JOIN content.enrolments e ON e.id = ec.enrolment_id AND e.status = 'active' LEFT JOIN auth.users u ON u.id = e.user_id
+		WHERE c.classroom_id = $1 AND c.set_id IS NOT DISTINCT FROM $2::uuid ORDER BY e.user_id, c.position, cn`, a.classroomID, a.groupSet)
+	if err != nil {
+		return nil, err
+	}
+	out, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (target, error) {
+		t := target{Kind: "user"}
+		var pos int
+		var cn string
+		err := r.Scan(&t.ID, &t.Name, &t.Group, &pos, &cn)
+		t.Owners = []string{t.ID}
+		return t, err
+	})
+	sort.SliceStable(out, func(i, j int) bool {
+		if out[i].Group != out[j].Group {
+			return out[i].Group < out[j].Group
+		}
+		return strings.ToLower(out[i].Name) < strings.ToLower(out[j].Name)
+	})
+	return out, err
 }
 
 // sourceKind is the kind of piece of work answers come from in an activity.
@@ -323,6 +412,9 @@ func answerID(source, question string) string {
 // targets are the round's pieces of work, in a steady order: for answer
 // review, each answer to a picked question.
 func (s *Service) targets(ctx context.Context, r Round, a activity) ([]target, error) {
+	if r.Form == FormContribution {
+		return s.contributionTargets(ctx, a)
+	}
 	ts, err := s.workTargets(ctx, a)
 	if err != nil || r.Form != FormAnswers {
 		return ts, err
@@ -572,6 +664,9 @@ func (s *Service) RoundOf(ctx context.Context, teacherID, kind, id, form string)
 	if err != nil {
 		return RoundView{}, err
 	}
+	if err := groupActivity(a, form); err != nil {
+		return RoundView{}, err
+	}
 	r, err := s.roundOf(ctx, a, form)
 	if err != nil {
 		return RoundView{}, err
@@ -610,7 +705,7 @@ func (s *Service) Reshare(ctx context.Context, teacherID, kind, id, form string)
 
 func (s *Service) roundView(ctx context.Context, r Round, a activity) (RoundView, error) {
 	v := RoundView{Round: r, Targets: []RoundTarget{}, Reviewers: []RoundReviewer{}, Questions: []PeerQuestion{}}
-	if a.kind != PeerOffline {
+	if a.kind != PeerOffline && a.kind != PeerPresentation {
 		var err error
 		if v.Questions, err = s.activityQuestions(ctx, a); err != nil {
 			return v, err
