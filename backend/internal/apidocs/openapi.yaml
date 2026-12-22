@@ -2817,8 +2817,8 @@ paths:
       tags: [sessions]
       summary: Create a session with its own QR code and short link (FR-SS-01/02)
       description: The quiz must be Ready. Questions and settings are frozen into the session (ADR-14).
-      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { title: { type: string }, settings: { $ref: '#/components/schemas/Overrides' } } } } } }
-      responses: { '201': { description: 'Created', content: { application/json: { schema: { $ref: '#/components/schemas/Session' } } } }, '409': { $ref: '#/components/responses/Conflict' } }
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { title: { type: string }, settings: { $ref: '#/components/schemas/Overrides' }, opens_at: { type: [string, 'null'], format: date-time, description: 'Self-paced: when students may start; empty = now (D-205)' }, closes_at: { type: [string, 'null'], format: date-time, description: 'Makes it a self-paced questionnaire that ends at this time; admission auto, no countdown, log-only proctoring unless set (D-205)' } } } } } }
+      responses: { '201': { description: 'Created', content: { application/json: { schema: { $ref: '#/components/schemas/Session' } } } }, '400': { description: 'Closing time not in the future or not after the opening (bad_window)' }, '409': { $ref: '#/components/responses/Conflict' } }
   /api/teacher/sessions/{id}:
     get:
       operationId: getTeacherSessionsById
@@ -2834,6 +2834,14 @@ paths:
       parameters: [{ $ref: '#/components/parameters/id' }]
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/Overrides' } } } }
       responses: { '200': { description: 'OK', content: { application/json: { schema: { $ref: '#/components/schemas/Session' } } } }, '410': { $ref: '#/components/responses/Gone' } }
+  /api/teacher/sessions/{id}/window:
+    put:
+      operationId: putTeacherSessionsWindow
+      tags: [sessions]
+      summary: Move a self-paced questionnaire's opening and closing times (D-205)
+      parameters: [{ $ref: '#/components/parameters/id' }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [closes_at], properties: { opens_at: { type: [string, 'null'], format: date-time }, closes_at: { type: string, format: date-time } } } } } }
+      responses: { '200': { description: 'OK', content: { application/json: { schema: { $ref: '#/components/schemas/Session' } } } }, '400': { description: 'bad_window' }, '409': { description: 'Not a questionnaire (not_self_paced)' }, '410': { $ref: '#/components/responses/Gone' } }
   /api/teacher/sessions/{id}/admit:
     post:
       operationId: postTeacherSessionsAdmit
@@ -3326,6 +3334,7 @@ paths:
       responses:
         '200': { description: 'Current state', content: { application/json: { schema: { $ref: '#/components/schemas/StudentState' } } } }
         '403': { description: '`not_enrolled`, `enrolment_pending` or `enrolment_rejected`', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '409': { description: '`not_open_yet`: a questionnaire that opens later (D-205)', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
         '410': { $ref: '#/components/responses/Gone' }
         '422': { $ref: '#/components/responses/Invalid' }
   /api/attempts/{id}:
@@ -5455,6 +5464,8 @@ components:
         created_at: { type: string, format: date-time }
         ended_at: { type: [string, 'null'], format: date-time }
         results_released_at: { type: [string, 'null'], format: date-time }
+        opens_at: { type: string, format: date-time, description: 'Self-paced: students may start from then (D-205)' }
+        closes_at: { type: string, format: date-time, description: 'Set on a self-paced questionnaire, which ends at this time (D-205)' }
     AttemptState: { type: string, enum: [waiting, admitted, in_progress, paused, submitted, invalidated, not_started] }
     Attempt:
       type: object
