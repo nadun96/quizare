@@ -752,7 +752,23 @@ func (s *Service) roundView(ctx context.Context, r Round, a activity) (RoundView
 	if err != nil {
 		return v, err
 	}
-	if r.ReviewsEach == 0 { // everyone's work, but not one's own
+	if r.Form == FormContribution { // the others in their group (D-209)
+		for i := range list {
+			mine := map[string]bool{}
+			for _, t := range ts {
+				if t.ID == list[i].ID {
+					mine[t.Group] = true
+				}
+			}
+			n := 0
+			for _, t := range ts {
+				if mine[t.Group] && (t.ID != list[i].ID || r.SelfRating) {
+					n++
+				}
+			}
+			list[i].Owed = n
+		}
+	} else if r.ReviewsEach == 0 { // everyone's work, but not one's own
 		for i := range list {
 			n := 0
 			for _, t := range ts {
