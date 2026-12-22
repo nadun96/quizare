@@ -94,6 +94,34 @@ var (
 type SessionInput struct {
 	Title    string              `json:"title"`
 	Settings *settings.Overrides `json:"settings"`
+	// OpensAt and ClosesAt make it a self-paced questionnaire (D-205).
+	OpensAt  *time.Time `json:"opens_at"`
+	ClosesAt *time.Time `json:"closes_at"`
+}
+
+// Window is a self-paced questionnaire's dates (D-205).
+type Window struct {
+	OpensAt  *time.Time `json:"opens_at"`
+	ClosesAt *time.Time `json:"closes_at"`
+}
+
+var errWindow = httpx.NewError(http.StatusBadRequest, "bad_window", "the closing time must be in the future and after the opening time")
+
+func (s *Service) checkWindow(w Window) error {
+	if w.ClosesAt == nil || !w.ClosesAt.After(s.now()) || (w.OpensAt != nil && !w.ClosesAt.After(*w.OpensAt)) {
+		return errWindow
+	}
+	return nil
+}
+
+// selfPacedSettings fixes what a questionnaire needs: students are let in and
+// start at once, and proctoring only records unless the teacher chose (D-205).
+func selfPacedSettings(o *settings.Overrides) {
+	auto, zero, countdown, logOnly := "auto", 0, "countdown", "log_only"
+	o.AdmissionMode, o.CountdownSeconds, o.StartMode = &auto, &zero, &countdown
+	if o.ViolationPolicy == nil {
+		o.ViolationPolicy = &logOnly
+	}
 }
 
 const codeAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
@@ -169,15 +197,22 @@ func (s *Service) CreateSession(ctx context.Context, teacherID, quizID string, i
 	if in.Settings != nil {
 		sess.Settings = *in.Settings
 	}
+	if in.ClosesAt != nil || in.OpensAt != nil {
+		if err := s.checkWindow(Window{in.OpensAt, in.ClosesAt}); err != nil {
+			return nil, err
+		}
+		sess.OpensAt, sess.ClosesAt = in.OpensAt, in.ClosesAt
+		selfPacedSettings(&sess.Settings)
+	}
 	raw, err := json.Marshal(snap)
 	if err != nil {
 		return nil, err
 	}
 	for range 5 {
 		sess.JoinCode = newCode(6)
-		err = s.pool.QueryRow(ctx, `INSERT INTO live.sessions(quiz_id, teacher_id, classroom_id, title, join_code, settings, snapshot, created_at)
-			VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id, created_at`,
-			quizID, teacherID, tc.ClassroomID, sess.Title, sess.JoinCode, sess.Settings.JSON(), raw, s.now()).Scan(&sess.ID, &sess.CreatedAt)
+		err = s.pool.QueryRow(ctx, `INSERT INTO live.sessions(quiz_id, teacher_id, classroom_id, title, join_code, settings, snapshot, created_at, opens_at, closes_at)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id, created_at`,
+			quizID, teacherID, tc.ClassroomID, sess.Title, sess.JoinCode, sess.Settings.JSON(), raw, s.now(), sess.OpensAt, sess.ClosesAt).Scan(&sess.ID, &sess.CreatedAt)
 		var pe *pgconn.PgError
 		if errors.As(err, &pe) && pe.Code == "23505" {
 			continue
@@ -196,13 +231,13 @@ func (s *Service) CreateSession(ctx context.Context, teacherID, quizID string, i
 
 func (s *Service) joinURL(code string) string { return s.baseURL + "/j/" + code }
 
-const sessionCols = `id, quiz_id, teacher_id, classroom_id, title, join_code, status, settings, extension_sec, created_at, ended_at, released_at, started_at`
+const sessionCols = `id, quiz_id, teacher_id, classroom_id, title, join_code, status, settings, extension_sec, created_at, ended_at, released_at, started_at, opens_at, closes_at`
 
 func scanSession(r pgx.Row, withSnapshot bool) (*Session, error) {
 	var sess Session
 	var st, snap []byte
 	dst := []any{&sess.ID, &sess.QuizID, &sess.TeacherID, &sess.ClassroomID, &sess.Title, &sess.JoinCode, &sess.Status, &st,
-		&sess.ExtensionSec, &sess.CreatedAt, &sess.EndedAt, &sess.ReleasedAt, &sess.StartedAt}
+		&sess.ExtensionSec, &sess.CreatedAt, &sess.EndedAt, &sess.ReleasedAt, &sess.StartedAt, &sess.OpensAt, &sess.ClosesAt}
 	if withSnapshot {
 		dst = append(dst, &snap)
 	}
@@ -331,6 +366,9 @@ func (s *Service) UpdateSettings(ctx context.Context, teacherID, id string, o se
 	if err != nil {
 		return Session{}, err
 	}
+	if sess.SelfPaced() {
+		selfPacedSettings(&o) // a questionnaire keeps what it needs (D-205)
+	}
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		tag, err := tx.Exec(ctx, `UPDATE live.sessions SET settings=$2 WHERE id=$1 AND status <> 'ended'`, id, o.JSON())
 		if err != nil {
@@ -345,6 +383,35 @@ func (s *Service) UpdateSettings(ctx context.Context, teacherID, id string, o se
 		return Session{}, err
 	}
 	s.updateCached(id, func(x *Session) { x.Settings = o })
+	return s.sessionView(sess), nil
+}
+
+// SetWindow moves a questionnaire's dates (D-205). A live session has none.
+func (s *Service) SetWindow(ctx context.Context, teacherID, id string, w Window) (Session, error) {
+	sess, err := s.ownedSession(ctx, teacherID, id)
+	if err != nil {
+		return Session{}, err
+	}
+	if !s.sessionView(sess).SelfPaced() {
+		return Session{}, httpx.NewError(http.StatusConflict, "not_self_paced", "only a questionnaire has opening and closing times")
+	}
+	if err := s.checkWindow(w); err != nil {
+		return Session{}, err
+	}
+	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx, `UPDATE live.sessions SET opens_at=$2, closes_at=$3 WHERE id=$1 AND status <> 'ended'`, id, w.OpensAt, w.ClosesAt)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() == 0 {
+			return errSessionEnded
+		}
+		return s.event(ctx, tx, id, "", teacherID, "window_changed", w)
+	})
+	if err != nil {
+		return Session{}, err
+	}
+	s.updateCached(id, func(x *Session) { x.OpensAt, x.ClosesAt = w.OpensAt, w.ClosesAt })
 	return s.sessionView(sess), nil
 }
 
@@ -553,6 +620,9 @@ func (s *Service) Join(ctx context.Context, userID, code, studentNumber, teamID 
 	v := s.sessionView(sess)
 	if v.Status == SessionEnded {
 		return nil, errSessionEnded // BR-04
+	}
+	if v.OpensAt != nil && v.OpensAt.After(s.now()) {
+		return nil, httpx.NewError(http.StatusConflict, "not_open_yet", "this questionnaire opens on "+v.OpensAt.Format("2 Jan 2006 15:04"))
 	}
 	en, err := s.classrooms.EnsureEnrolled(ctx, v.ClassroomID, userID, studentNumber)
 	if err != nil {

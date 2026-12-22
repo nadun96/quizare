@@ -13,6 +13,8 @@ export type Item = {
 	status: string;
 	detail?: string;
 	href: string;
+	/** A quiz session open between two dates (D-205). */
+	self_paced?: boolean;
 };
 export type Summary = { role: string; counts: Record<ListName, number> };
 

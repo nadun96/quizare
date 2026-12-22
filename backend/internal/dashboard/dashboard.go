@@ -41,6 +41,7 @@ type Item struct {
 	Status    string     `json:"status"`       // live, opens, due, due_soon, overdue, missed, in_progress, not_started, to_mark, to_approve
 	Detail    string     `json:"detail,omitempty"`
 	Href      string     `json:"href"`
+	SelfPaced bool       `json:"self_paced,omitempty"` // a quiz session open between two dates (D-205)
 }
 
 // Summary counts each list.
@@ -123,7 +124,7 @@ func classify(now time.Time, opens, due *time.Time, started, finished bool) (lis
 func (s *Service) student(ctx context.Context, uid, classroom string, out map[string][]Item) error {
 	now := s.now()
 	// Quiz sessions open or live in their classrooms, unless they've finished.
-	rows, err := s.pool.Query(ctx, `SELECT s.id, s.title, c.name, coalesce(s.started_at, s.created_at), s.join_code, a.id, coalesce(a.state, '')
+	rows, err := s.pool.Query(ctx, `SELECT s.id, s.title, c.name, coalesce(s.started_at, s.created_at), s.join_code, a.id, coalesce(a.state, ''), s.opens_at, s.closes_at
 		FROM live.sessions s
 		JOIN content.classrooms c ON c.id = s.classroom_id AND c.archived_at IS NULL
 		JOIN content.enrolments e ON e.classroom_id = c.id AND e.user_id = $1 AND e.status = 'active'
@@ -140,7 +141,8 @@ func (s *Service) student(ctx context.Context, uid, classroom string, out map[st
 		var code string
 		var attempt *string
 		var state string
-		if err := r.Scan(&it.ID, &it.Title, &it.Classroom, &at, &code, &attempt, &state); err != nil {
+		var opens, closes *time.Time
+		if err := r.Scan(&it.ID, &it.Title, &it.Classroom, &at, &code, &attempt, &state, &opens, &closes); err != nil {
 			return err
 		}
 		it.Kind, it.Status, it.At = "quiz", "live", &at
@@ -149,7 +151,12 @@ func (s *Service) student(ctx context.Context, uid, classroom string, out map[st
 		} else {
 			it.Href, it.Detail = "/j/"+code, "Join with code "+code
 		}
-		out[ListLive] = append(out[ListLive], it)
+		list := ListLive
+		if closes != nil { // a questionnaire: placed by its dates like homework (D-205)
+			it.SelfPaced, it.Detail = true, "Questionnaire"
+			list, it.Status, it.At = classify(now, opens, closes, attempt != nil, false)
+		}
+		out[list] = append(out[list], it)
 		return nil
 	}); err != nil {
 		return err
