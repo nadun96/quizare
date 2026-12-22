@@ -363,7 +363,7 @@ func Build(cfg config.Config, log *slog.Logger, pool *pgxpool.Pool, opt Options)
 		}
 		out := make([]grading.PeerAnswer, 0, len(d.Items))
 		for _, it := range d.Items {
-			out = append(out, grading.PeerAnswer{Question: it.Question.StudentView(), Response: it.Response})
+			out = append(out, grading.PeerAnswer{QuestionID: it.Question.ID, Question: it.Question.StudentView(), Response: it.Response})
 		}
 		return out, nil
 	})

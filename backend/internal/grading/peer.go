@@ -188,6 +188,7 @@ func checkCriteria(list []Criterion, bad map[string]string) []Criterion {
 type PeerReview struct {
 	ID         string             `json:"id,omitempty"` // the allocation, for the teacher (D-207)
 	Excluded   bool               `json:"excluded,omitempty"`
+	About      string             `json:"about,omitempty"`    // the question, in answer review (D-208)
 	Reviewer   string             `json:"reviewer,omitempty"` // a name, when it may be shown
 	ReviewerID string             `json:"reviewer_id,omitempty"`
 	Scores     map[string]float64 `json:"scores,omitempty"`
@@ -244,14 +245,15 @@ func retotal(ctx context.Context, tx pgx.Tx, roundID string, criteria []byte) er
 // the round lets everyone review everything.
 func saveMark(ctx context.Context, q interface {
 	QueryRow(context.Context, string, ...any) pgx.Row
-}, roundID, reviewerID, targetKind, targetID string, scores map[string]float64, total float64, comment string) error {
+}, roundID, reviewerID string, t target, scores map[string]float64, total float64, comment string) error {
 	raw, _ := json.Marshal(scores)
 	return q.QueryRow(ctx, `WITH a AS (
-			INSERT INTO grading.peer_allocations (round_id, reviewer_id, target_kind, target_id) VALUES ($1, $2, $3, $4)
+			INSERT INTO grading.peer_allocations (round_id, reviewer_id, target_kind, target_id, source_id, question_id)
+			VALUES ($1, $2, $3, $4, nullif($8, '')::uuid, nullif($9, '')::uuid)
 			ON CONFLICT (round_id, reviewer_id, target_id) DO UPDATE SET target_kind = EXCLUDED.target_kind RETURNING id)
 		INSERT INTO grading.peer_marks (allocation_id, scores, total, comment) SELECT id, $5, $6, $7 FROM a
 		ON CONFLICT (allocation_id) DO UPDATE SET scores = $5, total = $6, comment = $7, updated_at = now() RETURNING allocation_id`,
-		roundID, reviewerID, targetKind, targetID, raw, round(total, 2), comment).Scan(new(string))
+		roundID, reviewerID, t.Kind, t.ID, raw, round(total, 2), comment, t.Source, t.Question).Scan(new(string))
 }
 
 func (s *Service) result(ctx context.Context, c PeerConfig, x GroupPres) (PeerResult, error) {
@@ -361,7 +363,7 @@ func (s *Service) Review(ctx context.Context, userID, submissionID string, in Pe
 	if len(bad) > 0 {
 		return httpx.Invalid(bad)
 	}
-	return saveMark(ctx, s.pool, t.ID, userID, "submission", x.ID, clean, total, in.Comment)
+	return saveMark(ctx, s.pool, t.ID, userID, target{peerTarget: peerTarget{ID: x.ID}, Kind: "submission"}, clean, total, in.Comment)
 }
 
 // MyPeer is a student's side of a task's peer review: what to review, and

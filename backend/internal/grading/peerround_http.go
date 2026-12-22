@@ -11,7 +11,7 @@ import (
 // peerRoundRoutes are the teacher's peer review panel (D-207).
 func (s *Service) peerRoundRoutes(r chi.Router) {
 	r.Method("GET", "/peer-review/{kind}/{id}", httpx.Handler(func(w http.ResponseWriter, r *http.Request) error {
-		v, err := s.RoundOf(r.Context(), uid(r), chi.URLParam(r, "kind"), chi.URLParam(r, "id"))
+		v, err := s.RoundOf(r.Context(), uid(r), chi.URLParam(r, "kind"), chi.URLParam(r, "id"), r.URL.Query().Get("form"))
 		return jsonOr(w, http.StatusOK, v, err)
 	}))
 	r.Method("PUT", "/peer-review/{kind}/{id}", httpx.Handler(func(w http.ResponseWriter, r *http.Request) error {
@@ -19,11 +19,11 @@ func (s *Service) peerRoundRoutes(r chi.Router) {
 		if err := httpx.Decode(w, r, &in); err != nil {
 			return err
 		}
-		v, err := s.SetRound(r.Context(), uid(r), chi.URLParam(r, "kind"), chi.URLParam(r, "id"), in)
+		v, err := s.SetRound(r.Context(), uid(r), chi.URLParam(r, "kind"), chi.URLParam(r, "id"), r.URL.Query().Get("form"), in)
 		return jsonOr(w, http.StatusOK, v, err)
 	}))
 	r.Method("POST", "/peer-review/{kind}/{id}/allocate", httpx.Handler(func(w http.ResponseWriter, r *http.Request) error {
-		v, err := s.Reshare(r.Context(), uid(r), chi.URLParam(r, "kind"), chi.URLParam(r, "id"))
+		v, err := s.Reshare(r.Context(), uid(r), chi.URLParam(r, "kind"), chi.URLParam(r, "id"), r.URL.Query().Get("form"))
 		return jsonOr(w, http.StatusOK, v, err)
 	}))
 	r.Method("PUT", "/peer-marks/{id}/excluded", httpx.Handler(func(w http.ResponseWriter, r *http.Request) error {
