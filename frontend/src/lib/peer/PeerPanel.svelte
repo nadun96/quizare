@@ -12,7 +12,7 @@
 	import { toast } from '../ui/toast.svelte';
 	import { blankRound, blendText, COUNTS, criteriaFor, formsFor, peerState, progressText, ROUND_RELEASES, roundInput, roundProblem, windowLine, type PeerForm, type PeerKind, type Round, type RoundView } from './peer';
 
-	let { kind, itemId, group = false }: { kind: PeerKind; itemId: string; group?: boolean } = $props();
+	let { kind, itemId, group = false, title = '' }: { kind: PeerKind; itemId: string; group?: boolean; title?: string } = $props();
 	const forms = $derived(formsFor(kind, group));
 	const FORM_LABEL: Record<PeerForm, string> = { work: 'Whole work', answers: 'Single answers', contribution: 'Teammates’ contribution' };
 	let v = $state<RoundView | null>(null);
@@ -94,16 +94,15 @@
 
 <section class="card card-border bg-base-100 p-4 vstack gap-3" aria-labelledby="peer-round-h">
 	<div class="flex flex-wrap items-center gap-2">
-		<h2 id="peer-round-h" class="m-0 text-base flex items-center gap-2 grow"><Icon name="users" size={16} />{tr("Peer review")}</h2>
+		<h2 id="peer-round-h" class="m-0 text-base flex items-center gap-2 grow"><Icon name="users" size={16} />{title || tr("Peer review")}</h2>
 		{#if v && v.round.id}<span class="badge badge-soft" class:badge-success={phase === 'open'}>{windowLine(v.round) || tr("Off")}</span>{/if}
 	</div>
-	<p class="m-0 small muted">{tr("Classmates mark each other’s work on your criteria, without seeing names. With no criteria, there’s no peer review.")}</p>
 	{#if forms.length > 1}
 		<div class="join" role="tablist" aria-label={tr("What classmates review")}>
 			{#each forms as f (f)}<button class="btn btn-sm join-item" class:btn-primary={form === f} role="tab" aria-selected={form === f} onclick={() => (form = f)}>{tr(FORM_LABEL[f])}</button>{/each}
 		</div>
 	{/if}
-	{#if contrib}<p class="m-0 small muted">{tr("Each member rates the others in their group on how much they gave to the group’s work.")}</p>{/if}
+	<p class="m-0 small muted">{contrib ? tr("Each member rates the others in their group on how much they gave to the group’s work. With no criteria, there’s no peer review.") : tr("Classmates mark each other’s work on your criteria, without seeing names. With no criteria, there’s no peer review.")}</p>
 	{#if !v}
 		<p class="m-0 small muted">{loadErr || tr("Loading…")}</p>
 	{:else}
