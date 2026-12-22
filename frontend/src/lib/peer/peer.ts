@@ -5,12 +5,16 @@ import type { Criterion, PeerReview } from '$lib/classpres/peer';
 // teacher's criteria.
 
 export type { Criterion, PeerReview };
-export type PeerKind = 'session' | 'tutorial' | 'offline';
+export type PeerKind = 'session' | 'tutorial' | 'offline' | 'poll';
+export type PeerForm = 'work' | 'answers';
+export type PeerQuestion = { id: string; text: string; type: string; marks: number; criteria: Criterion[] };
 export type Round = {
 	id: string;
 	kind: PeerKind;
 	item_id: string;
+	form: PeerForm;
 	title: string;
+	questions: string[];
 	criteria: Criterion[];
 	combine: 'sum' | 'average' | 'percent';
 	show_names: boolean;
@@ -28,17 +32,17 @@ export type Round = {
 export type TeacherReview = PeerReview & { id: string; excluded?: boolean };
 export type RoundTarget = { target_id: string; label: string; reviews: TeacherReview[]; count: number; mark: number; out_of: number };
 export type RoundReviewer = { id: string; name: string; done: number; owed: number };
-export type RoundView = { round: Round; targets: RoundTarget[]; reviewers: RoundReviewer[] };
+export type RoundView = { round: Round; targets: RoundTarget[]; reviewers: RoundReviewer[]; questions: PeerQuestion[] };
 
 export type MyRound = {
 	round: { id: string; kind: PeerKind; title: string; criteria: Criterion[]; opens_at: string | null; closes_at: string | null; open: boolean; classroom_id: string };
 	to_review: { target_id: string; label: string; done: boolean; mine: PeerReview | null }[];
-	received: { released: boolean; count: number; mark: number; out_of: number; reviews: PeerReview[] } | null;
+	received: { released: boolean; count: number; mark: number; out_of: number; reviews: (PeerReview & { about?: string })[] } | null;
 };
 export type TargetWork = { target_id: string; label: string; answers: { question: { id: string; type: string; text: string; body: unknown }; response: unknown }[]; mine: PeerReview | null };
 
 export const blankRound = (kind: PeerKind, item: string): Round => ({
-	id: '', kind, item_id: item, title: '', criteria: [], combine: 'average', show_names: false, per_criterion: true, show_comments: true,
+	id: '', kind, item_id: item, form: 'work', title: '', questions: [], criteria: [], combine: 'average', show_names: false, per_criterion: true, show_comments: true,
 	release: 'closed', released_at: null, reviews_each: 3, reviewers: 'takers', opens_at: null, closes_at: null, counts: 'feedback', allocated_at: null
 });
 
@@ -99,4 +103,23 @@ export function progressText(list: RoundReviewer[]): string {
 export function markPicks(max: number): number[] | null {
 	if (!Number.isInteger(max) || max > 10) return null;
 	return Array.from({ length: max + 1 }, (_, i) => i);
+}
+
+/** The criteria to start an answer review from: the question's rubric, else one criterion of its marks (5 when it has none). */
+export function criteriaFor(q: PeerQuestion): Criterion[] {
+	if (q.criteria.length) return q.criteria.map((c) => ({ ...c }));
+	return [{ id: 'c1', name: tr("Answer"), max: q.marks > 0 ? q.marks : 5 }];
+}
+
+/** A poll answer as words: its text, its chosen options' text, or a number. */
+export function pollAnswerText(body: unknown, value: unknown): string {
+	if (value == null) return '';
+	if (typeof value === 'string' || typeof value === 'number') return String(value);
+	const v = value as { text?: string; selected?: string[]; value?: unknown; words?: string[] };
+	const opts = ((body as { options?: { id: string; text: string }[] })?.options ?? []);
+	if (v.text) return v.text;
+	if (v.selected) return v.selected.map((id) => opts.find((o) => o.id === id)?.text ?? id).join(', ');
+	if (v.words) return v.words.join(', ');
+	if (v.value != null) return String(v.value);
+	return JSON.stringify(value);
 }
